@@ -95,6 +95,7 @@ import {
 import { logger } from "@/utils/logger";
 import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
 import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 import {
   buildGridVisibility,
   createGridProxy,
@@ -378,6 +379,21 @@ export const fireSelectionToggle = (
   const writes = collectScriptWrites(before, record);
   if (writes) {
     commitWrites(record, writes);
+  }
+};
+
+/** Datasource parameter with the extra properties a grid fetches (classic `_extraProperties`). */
+export const EXTRA_PROPERTIES_PARAM = "_extraProperties";
+
+/**
+ * Asks the datasource for the property fields of the grid tab (e.g. `currency.standardPrecision`, read by the
+ * Doubtful Debt selection script), as Classic and the window grids do (ETP-6210): without them the rows lack the
+ * values a process script reads.
+ */
+export const applyTabExtraProperties = (options: Record<string, unknown>, fields?: Record<string, Field>): void => {
+  const extraProperties = buildTabExtraProperties(fields);
+  if (extraProperties) {
+    options[EXTRA_PROPERTIES_PARAM] = extraProperties;
   }
 };
 
@@ -2249,6 +2265,7 @@ const WindowReferenceGrid = ({
 
     // 8. Handle sorting: the tab clauses as _orderBy/_sqlOrderBy, _sortBy only for a user sort (Classic)
     applyPickGridOrder(options, sorting, stableRawColumns, stableWindowReferenceTab);
+    applyTabExtraProperties(options, stableWindowReferenceTab?.fields);
 
     if (options.ad_org_id) {
       options._org = options.ad_org_id;

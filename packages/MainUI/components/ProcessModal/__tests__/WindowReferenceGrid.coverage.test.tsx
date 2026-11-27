@@ -9,7 +9,7 @@ jest.mock("@/app/actions/revalidate", () => ({
 }));
 
 import { render, screen, fireEvent } from "@testing-library/react";
-import type { Column, EntityData } from "@workspaceui/api-client/src/api/types";
+import type { Column, EntityData, Field } from "@workspaceui/api-client/src/api/types";
 import {
   getBooleanEditProps,
   GridTopToolbar,
@@ -25,6 +25,8 @@ import {
   evaluateFieldReadOnlyLogic,
   buildGridCriteria,
   applyPickGridOrder,
+  applyTabExtraProperties,
+  EXTRA_PROPERTIES_PARAM,
   fireSelectionToggle,
   SQL_ORDER_BY_PARAM,
   buildDeselectedRecord,
@@ -203,6 +205,28 @@ describe("WindowReferenceGrid Coverage Tests", () => {
         sortBy: "-col1",
         isSorting: true,
       });
+    });
+  });
+
+  describe("applyTabExtraProperties", () => {
+    it("asks for the property fields of the grid tab, as the window grids do", () => {
+      const options: Record<string, unknown> = {};
+      const fields = {
+        precision: { name: "Standard Precision", column: { propertyPath: "currency.standardPrecision" } },
+        amount: { name: "Amount", column: { propertyPath: "amount" } },
+      } as unknown as Record<string, Field>;
+
+      applyTabExtraProperties(options, fields);
+
+      expect(options).toEqual({ [EXTRA_PROPERTIES_PARAM]: "currency.standardPrecision" });
+    });
+
+    it("adds nothing when the tab has no property fields", () => {
+      const options: Record<string, unknown> = {};
+
+      applyTabExtraProperties(options, undefined);
+
+      expect(options).toEqual({});
     });
   });
 
