@@ -38,6 +38,8 @@ export const BUSINESS_PARTNER = {
   VENDOR_A: { id: "4028E6C72959682B01295F40BDDF02E3", name: "Vendor A" },
   VENDOR_B: { id: "4028E6C72959682B01295F40C2A202E7", name: "Vendor B" },
   CUSTOMER_A: { id: "4028E6C72959682B01295F40C3CB02EC", name: "Customer A" },
+  /** Vendor of the sample goods receipt `SAMPLE_DOCUMENT.GOODS_RECEIPT_COMPLETED`. */
+  VENDOR_SPORTS: { id: "5D452A19885D492A8A0F7DD4A609AD79", name: "Vendor sports" },
   CUSTOMER_BARCELONA: { id: "4028E6C72959682B01295F40CFE1031B", name: "Customer Barcelona" },
   /** No pending invoices or orders: a payment received from it is left as credit, touching no document. */
   CUSTOMER_GERMANY: { id: "4028E6C72959682B01295F40CF060317", name: "Customer Germany" },
@@ -53,6 +55,8 @@ export const PRODUCT = {
   LAPTOP: { id: "901CAFF074954746970719E6A2910638", name: "Laptop" },
   /** Service linked to products and price rule based, with three product categories; specs only read it. */
   WARRANTY: { id: "D67EF9E66FF447E88176DF0C054A9D3F", name: "Warranty" },
+  /** Returnable stocked product with no stock nor documents: the return specs receive and ship their own units. */
+  VOLLEY_BALL: { id: "D0856C76130B4746A68D40397A62CA74", name: "Volley Ball" },
 } as const satisfies Record<string, SampleRecord>;
 
 export const PAYMENT_METHOD = {
@@ -146,6 +150,10 @@ export const SAMPLE_DOCUMENT = {
   SALES_ORDER_DRAFT: "50015",
   /** Booked (Completed) sales order. */
   SALES_ORDER_COMPLETED: "50017",
+  /** Completed goods receipt of Vendor sports, Spain warehouse: specs copy its header, never process it. */
+  GOODS_RECEIPT_COMPLETED: "10000002",
+  /** Completed goods shipment of Customer A, Spain warehouse: specs copy its header, never process it. */
+  GOODS_SHIPMENT_COMPLETED: "500006",
 } as const;
 
 /** Sample orders a spec opens by id (deep links); the document number is in `SAMPLE_DOCUMENT`. */
@@ -175,6 +183,11 @@ export const ORGANIZATION_ID = {
   SPAIN: "357947E87C284935AD1D783CF6F099A1",
 } as const;
 
+/** C_UOM_ID of the units of measure of the sample products. */
+export const UOM_ID = {
+  UNIT: "100",
+} as const;
+
 /** A storage bin (locator): `id` is the M_Locator_ID, `value` its search key. */
 export interface StorageBin {
   readonly id: string;
@@ -185,6 +198,8 @@ export interface StorageBin {
 export const LOCATOR = {
   /** Spain warehouse (organization Spain). */
   L01: { id: "193476BDD14E4A11B651B4E3E8D767C8", value: "L01" },
+  /** Return bin of the Spain warehouse, where a customer return is received. */
+  RETURN_BIN: { id: "67C3E9C2ADF74AC7A48C0F94CE571AB9", value: "Return bin" },
 } as const satisfies Record<string, StorageBin>;
 
 /**
