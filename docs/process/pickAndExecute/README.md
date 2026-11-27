@@ -798,8 +798,7 @@ empty cells (Goods Movement's *New Storage Bin*). An empty cell now shows the ed
 **Options of Table / TableDir cells.** Their options come from `ComboTableDatasourceService`, which loads the AD_Field
 to know its column and validation rule: the request now carries `fieldId` (as Classic `params.fieldId`), its search
 is a top-level `_identifier` criterion (the only one that datasource reads), the empty entry it adds for an optional
-field is dropped (the editor has its own), and `windowId` / `inpwindowId` are the window of the grid tab instead of
-the tab id. Without `fieldId` the datasource failed and every list was empty (Return Reason, Condition of the goods).
+field is dropped (the editor has its own), and `windowId` is the window of the grid tab instead of the tab id. Without `fieldId` the datasource failed and every list was empty (Return Reason, Condition of the goods).
 
 **Row context.** `buildGridRowContext(row, fields, header, pickAndExecuteTableId)` mirrors Classic
 `getContextInfo(rowNum)`: the header context, `inpPickAndExecuteTableId` and every field of the row by its input name
