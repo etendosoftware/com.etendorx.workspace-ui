@@ -122,18 +122,17 @@ const constructPayload = (
   parameters: any,
   isSelector: boolean,
   selectorId: string | undefined,
-  shouldSendOrg: boolean,
-  windowId: string | undefined = tabId
+  shouldSendOrg: boolean
 ) => {
   const payload: any = {
     _startRow: "0",
     _endRow: "75",
     _operationType: "fetch",
     moduleId: field.module,
-    windowId,
+    windowId: tabId,
     tabId: field.tab || tabId,
     inpTabId: field.tab || tabId,
-    inpwindowId: windowId,
+    inpwindowId: tabId,
     inpTableId: field.column?.table,
     initiatorField: field.hqlName,
     _constructor: "AdvancedCriteria",
@@ -430,9 +429,12 @@ const GridCellEditorBase = ({
           parametersRef.current,
           isSelector,
           selectorId,
-          shouldSendOrg,
-          tab?.window || tabId
+          shouldSendOrg
         );
+        // The combo datasource resolves window-scoped context values with the window of the grid tab
+        if (tab?.window) {
+          payload.windowId = tab.window;
+        }
 
         const data = await fetchOptionsFromDatasource(apiUrl, payload, searchQuery);
         return mapResponseToOptions(data);
