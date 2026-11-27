@@ -193,12 +193,14 @@ const fetchOptionsFromDatasource = async (apiUrl: string, payload: any, searchQu
 const mapResponseToOptions = (data: any) => {
   const responseData = data.response?.data || data.data || [];
   // The combo datasource opens an optional field's list with an empty entry: the editor has its own one
-  return responseData.filter((item: any) => item?.id !== undefined).map((item: any) => ({
-    id: item.id,
-    value: item.id,
-    label: item._identifier || item.name || item.id,
-    ...item,
-  }));
+  return responseData
+    .filter((item: any) => item?.id !== undefined)
+    .map((item: any) => ({
+      id: item.id,
+      value: item.id,
+      label: item._identifier || item.name || item.id,
+      ...item,
+    }));
 };
 
 export interface GridCellEditorProps {
