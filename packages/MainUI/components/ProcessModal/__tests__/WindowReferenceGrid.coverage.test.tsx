@@ -24,7 +24,9 @@ import {
   applyRecordValues,
   evaluateFieldReadOnlyLogic,
   buildGridCriteria,
-  resolveSortBy,
+  applyPickGridOrder,
+  fireSelectionToggle,
+  SQL_ORDER_BY_PARAM,
   buildDeselectedRecord,
   applyEditToRows,
   applyEditToReadStore,
@@ -172,55 +174,76 @@ describe("WindowReferenceGrid Coverage Tests", () => {
     });
   });
 
-  describe("resolveSortBy", () => {
+  describe("applyPickGridOrder", () => {
     const rawColumns = [{ id: "col1", columnName: "col1", header: "Col 1" }] as Column[];
+    const ORDER_CLAUSE = "obSelected desc, lineNo";
+    const SQL_ORDER_CLAUSE = "2, 3";
 
-    it("returns getSortByString result when sorting is active", () => {
-      const sorting = [{ id: "col1", desc: false }];
-      const result = resolveSortBy(sorting, rawColumns, [], undefined);
-      expect(result).toBe("col1");
+    const order = (sorting: { id: string; desc: boolean }[], tab?: Record<string, string | null>) => {
+      const options: Record<string, unknown> = {};
+      applyPickGridOrder(options, sorting, rawColumns, tab);
+      return options;
+    };
+
+    it("sends the tab clauses as _orderBy and _sqlOrderBy and no default _sortBy", () => {
+      expect(order([], { hqlorderbyclause: ORDER_CLAUSE, sQLOrderByClause: SQL_ORDER_CLAUSE })).toEqual({
+        _orderBy: ORDER_CLAUSE,
+        [SQL_ORDER_BY_PARAM]: SQL_ORDER_CLAUSE,
+      });
     });
 
-    it("returns descending sort when desc=true", () => {
-      const sorting = [{ id: "col1", desc: true }];
-      const result = resolveSortBy(sorting, rawColumns, [], undefined);
-      expect(result).toBe("-col1");
+    it("sends nothing without clauses nor a user sort", () => {
+      expect(order([], { hqlorderbyclause: null, sQLOrderByClause: "" })).toEqual({});
+      expect(order([])).toEqual({});
     });
 
-    it("returns tabOrderBy when no sorting and no criteria", () => {
-      const result = resolveSortBy([], rawColumns, [], "documentDate");
-      expect(result).toBe("documentDate");
+    it("adds the user sort as _sortBy next to the tab clause", () => {
+      expect(order([{ id: "col1", desc: true }], { hqlorderbyclause: ORDER_CLAUSE })).toEqual({
+        _orderBy: ORDER_CLAUSE,
+        sortBy: "-col1",
+        isSorting: true,
+      });
+    });
+  });
+
+  describe("fireSelectionToggle", () => {
+    it("commits the values a subscriber wrote on the row, as a Classic selection function", () => {
+      const record = { id: "1", pending: 2, receiving: null } as unknown as EntityData;
+      const commit = jest.fn();
+
+      fireSelectionToggle(
+        [
+          (row) => {
+            (row as Record<string, unknown>).receiving = 2;
+          },
+        ],
+        record,
+        true,
+        commit
+      );
+
+      expect(commit).toHaveBeenCalledWith(record, { receiving: 2 });
     });
 
-    it("returns -documentNo fallback when no sorting and criteria present", () => {
-      const result = resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined);
-      expect(result).toBe("-documentNo");
-    });
+    it("commits nothing when the subscribers wrote nothing, and keeps going after one fails", () => {
+      const record = { id: "1" } as EntityData;
+      const commit = jest.fn();
+      const second = jest.fn();
 
-    it("returns tabOrderBy over -documentNo fallback when both apply", () => {
-      const result = resolveSortBy([], rawColumns, [{ fieldName: "x" }], "myOrder");
-      expect(result).toBe("myOrder");
-    });
+      fireSelectionToggle(
+        [
+          () => {
+            throw new Error("boom");
+          },
+          second,
+        ],
+        record,
+        false,
+        commit
+      );
 
-    it("returns undefined when no sorting, no criteria and no tabOrderBy", () => {
-      const result = resolveSortBy([], rawColumns, [], undefined);
-      expect(result).toBeUndefined();
-    });
-
-    it("returns the classic default sort field without a tab order-by clause, even with criteria", () => {
-      expect(resolveSortBy([], rawColumns, [], undefined, "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [], null, "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [], "", "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined, "lineNo")).toBe("lineNo");
-    });
-
-    it("keeps the tab order-by clause and the user sort over the default sort field", () => {
-      expect(resolveSortBy([], rawColumns, [], "myOrder", "lineNo")).toBe("myOrder");
-      expect(resolveSortBy([{ id: "col1", desc: true }], rawColumns, [], undefined, "lineNo")).toBe("-col1");
-    });
-
-    it("keeps the documentNo fallback when the default sort field is empty", () => {
-      expect(resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined, "")).toBe("-documentNo");
+      expect(second).toHaveBeenCalledWith(record, false);
+      expect(commit).not.toHaveBeenCalled();
     });
   });
 

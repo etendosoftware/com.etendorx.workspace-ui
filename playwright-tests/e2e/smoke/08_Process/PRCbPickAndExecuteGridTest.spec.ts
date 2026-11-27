@@ -17,11 +17,6 @@ const LINE_AMOUNT = 'input[aria-label="Amount"]';
 /** The 40.00 of the payment no invoice takes: as Classic, Execute waits until it says what to do with it. */
 const OVERPAYMENT_ACTION = "Overpayment Action";
 const LEAVE_AS_CREDIT = "Leave the credit to be used later";
-/**
- * Classic default sort of the grid (no order-by clause, `OBViewGridComponent.getSortField`): its first identifier
- * field, Order No., ascending (ETP-4641).
- */
-const GRID_DEFAULT_SORT = "salesOrderNo";
 
 /** Types an amount in the cell editor of a selected row and leaves the cell. */
 async function editLineAmount(cell: Locator, amount: string): Promise<void> {
@@ -30,7 +25,8 @@ async function editLineAmount(cell: Locator, amount: string): Promise<void> {
 }
 
 /**
- * Pick-and-Execute grid of a process modal: it opens sorted by its classic default field, the amount follows
+ * Pick-and-Execute grid of a process modal: it opens in the order of its datasource, as Classic (the grid sends only
+ * the tab order-by clause, never a default sort field; ETP-6343), the amount follows
  * the row selection, a numeric cell can be edited, and a migrated onProcess validation stops the execution. The bare core has no
  * migrated onProcess, so the spec injects one into the Add Payment definition the window
  * metadata carries; the payment request is blocked as a safety net and must never be sent.
@@ -56,7 +52,7 @@ test.describe("Pick and Execute grid - selection, cell edit and onProcess abort 
     const gridParams = await runAndCaptureGridFetch(page, TABS.ADD_PAYMENT_ORDER_INVOICES, () =>
       app.toolbar.process("Add Details")
     );
-    expect(gridParams._sortBy, "the grid is not sorted by its classic default field").toBe(GRID_DEFAULT_SORT);
+    expect(gridParams._sortBy, "the grid sends a default sort Classic never sends").toBeUndefined();
     expect(override.applied, "the Add Payment definition was not found in the window metadata").toBeGreaterThan(0);
     const modal = app.processModal.root;
     const invoiceNumber = data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING;

@@ -37,6 +37,8 @@ import { buildSelectorDefaultContext } from "@/utils/form/selectors/utils";
 import { buildEtendoContext } from "@/utils/contextUtils";
 import { useSelected } from "@/hooks/useSelected";
 import { useLanguage } from "@/contexts/language";
+import { COMBO_TABLE_DATASOURCE } from "@/hooks/datasource/constants";
+import { addRowContextToParams, buildCellEditorField, buildGridRowContext } from "./utils/gridCellContext";
 
 // Field name used to attach the user's incremental search query as a criteria
 // to selector-definition-backed datasource fetches. Matches the column shown in
@@ -61,6 +63,20 @@ const loadSelectorDefaults = async (
   const criteria = buildCriteriaFromDefaults(defaults, selectorDefinitionId);
   return { defaults, criteria };
 };
+
+/** References whose options come from a selector definition (Selector, Product), compared by id. */
+const SELECTOR_REFERENCE_IDS: ReadonlySet<string> = new Set([
+  FIELD_REFERENCE_CODES.SELECTOR.id,
+  FIELD_REFERENCE_CODES.PRODUCT.id,
+]);
+
+/** Whether the reference of a field is a selector one (its metadata gives the reference id). */
+export const isSelectorReference = (reference: unknown): boolean =>
+  typeof reference === "string" && SELECTOR_REFERENCE_IDS.has(reference);
+
+/** Whether the options of a field come from the combo datasource, which resolves them by the AD_Field (`fieldId`). */
+// biome-ignore lint/suspicious/noExplicitAny: Dynamic field metadata
+const usesComboDatasource = (field: any): boolean => field.selector?.datasourceName === COMBO_TABLE_DATASOURCE;
 
 // Helper functions extracted to avoid recreation
 // biome-ignore lint/suspicious/noExplicitAny: Dynamic payload structure from datasource API
@@ -106,17 +122,18 @@ const constructPayload = (
   parameters: any,
   isSelector: boolean,
   selectorId: string | undefined,
-  shouldSendOrg: boolean
+  shouldSendOrg: boolean,
+  windowId: string | undefined = tabId
 ) => {
   const payload: any = {
     _startRow: "0",
     _endRow: "75",
     _operationType: "fetch",
     moduleId: field.module,
-    windowId: tabId,
+    windowId,
     tabId: field.tab || tabId,
     inpTabId: field.tab || tabId,
-    inpwindowId: tabId,
+    inpwindowId: windowId,
     inpTableId: field.column?.table,
     initiatorField: field.hqlName,
     _constructor: "AdvancedCriteria",
@@ -129,8 +146,29 @@ const constructPayload = (
 
   applyParameters(payload, parameters, effectiveRecordValues);
   applySelectorConfig(payload, isSelector, field, selectorId);
+  // The combo datasource loads the AD_Field to know its column and validation rule (Classic `params.fieldId`)
+  if (usesComboDatasource(field)) {
+    payload.fieldId = field.selector.fieldId ?? field.id;
+  }
 
   return payload;
+};
+
+/**
+ * Search criteria of an options request. The combo datasource only reads a top-level `_identifier` criterion
+ * (Classic `ComboTableDatasourceService`); other datasources take the advanced criteria on the name.
+ */
+const buildSearchCriteriaParam = (payload: Record<string, unknown>, searchQuery: string): string => {
+  if (payload.fieldId) {
+    return JSON.stringify({ fieldName: SEARCH_FIELD_NAME, operator: "iContains", value: searchQuery });
+  }
+  return JSON.stringify({
+    fieldName: "_dummy",
+    operator: "equals",
+    value: new Date().getTime(),
+    _constructor: "AdvancedCriteria",
+    criteria: [{ fieldName: "name", operator: "iContains", value: searchQuery }],
+  });
 };
 
 const fetchOptionsFromDatasource = async (apiUrl: string, payload: any, searchQuery?: string) => {
@@ -142,29 +180,8 @@ const fetchOptionsFromDatasource = async (apiUrl: string, payload: any, searchQu
     }
   }
 
-  const criteria: any[] = [];
   if (searchQuery) {
-    criteria.push({
-      fieldName: "name",
-      operator: "iContains",
-      value: searchQuery,
-    });
-  }
-
-  if (criteria.length > 0) {
-    params.append(
-      "criteria",
-      JSON.stringify({
-        fieldName: "_dummy",
-        operator: "equals",
-        value: new Date().getTime(),
-        _constructor: "AdvancedCriteria",
-        criteria: criteria,
-      })
-    );
-  }
-
-  if (searchQuery) {
+    params.append("criteria", buildSearchCriteriaParam(payload, searchQuery));
     params.append("_sortBy", "_identifier");
   }
 
@@ -175,7 +192,8 @@ const fetchOptionsFromDatasource = async (apiUrl: string, payload: any, searchQu
 
 const mapResponseToOptions = (data: any) => {
   const responseData = data.response?.data || data.data || [];
-  return responseData.map((item: any) => ({
+  // The combo datasource opens an optional field's list with an empty entry: the editor has its own one
+  return responseData.filter((item: any) => item?.id !== undefined).map((item: any) => ({
     id: item.id,
     value: item.id,
     label: item._identifier || item.name || item.id,
@@ -233,6 +251,19 @@ const GridCellEditorBase = ({
   // Lives on the component instance; cleared when the editor unmounts.
   const defaultsCacheRef = useRef<Map<string, Promise<SelectorDefaultsCacheEntry>>>(new Map());
 
+  // Classic filters the selectors and combos of a cell with the context of its row
+  // (`OBPickAndExecuteGrid.getContextInfo(editRow)`): the header record plus the row values.
+  const getRowContext = useCallback(
+    () =>
+      buildGridRowContext(
+        row.original ?? {},
+        tab?.fields ? Object.values(tab.fields) : fields,
+        effectiveRecordValuesRef.current ?? {},
+        tab?.table
+      ),
+    [row, tab, fields, effectiveRecordValuesRef]
+  );
+
   // Find matched field definition
   const matchingField =
     fields.find((f) => f.name === col.header) ||
@@ -259,10 +290,7 @@ const GridCellEditorBase = ({
       // Identifier update logic for TableDir/Search
       if (
         selectedOption &&
-        (fieldType === FieldType.TABLEDIR ||
-          fieldType === FieldType.SEARCH ||
-          reference === FIELD_REFERENCE_CODES.PRODUCT ||
-          reference === FIELD_REFERENCE_CODES.SELECTOR)
+        (fieldType === FieldType.TABLEDIR || fieldType === FieldType.SEARCH || isSelectorReference(reference))
       ) {
         const identifierLabel = selectedOption.label || selectedOption._identifier;
         row.original[`${col.columnName}$_identifier`] = identifierLabel;
@@ -321,7 +349,8 @@ const GridCellEditorBase = ({
       // the context via `JSON.stringify` makes the cache self-invalidate when
       // the upstream values change, while still deduplicating keystroke spam
       // (between letters the context is identical → cache hit).
-      const context = buildSelectorDefaultContext(effectiveRecordValuesRef.current ?? {}, tab ?? null, session);
+      const rowContext = getRowContext();
+      const context = buildSelectorDefaultContext(rowContext, tab ?? null, session);
       const cacheKey = `${field.id ?? selectorDefinitionId}|${JSON.stringify(context)}`;
       let cached = defaultsCacheRef.current.get(cacheKey);
       if (!cached) {
@@ -337,7 +366,7 @@ const GridCellEditorBase = ({
         language,
         sorting: [],
         currentTab: tab ?? null,
-        formValues: effectiveRecordValuesRef.current ?? {},
+        formValues: rowContext,
         columnFilters: [],
         defaultCriteria: criteria,
         defaultFilterResponse: defaults,
@@ -351,6 +380,7 @@ const GridCellEditorBase = ({
         // by giving `getHiddenDefaultCriteria` an empty visible-keys set.
         gridColumns: [],
       });
+      addRowContextToParams(params, rowContext);
 
       if (searchQuery) {
         const existing = Array.isArray(params.criteria) ? (params.criteria as SelectorCriteria[]) : [];
@@ -371,7 +401,7 @@ const GridCellEditorBase = ({
       const result = (await datasource.get(targetEntity, params)) as { data?: unknown };
       return mapResponseToOptions(result.data ?? result);
     },
-    [effectiveRecordValuesRef, tab, session, graph, language]
+    [getRowContext, tab, session, graph, language]
   );
 
   const loadOptions = useCallback(
@@ -382,7 +412,7 @@ const GridCellEditorBase = ({
         }
 
         const fieldRef = field.column?.reference || field.reference;
-        const isSelector = fieldRef === FIELD_REFERENCE_CODES.SELECTOR || fieldRef === FIELD_REFERENCE_CODES.PRODUCT;
+        const isSelector = isSelectorReference(fieldRef);
         const selectorId = field.selector?._selectorDefinitionId;
         const datasourceName = field.selector?.datasourceName;
 
@@ -393,12 +423,13 @@ const GridCellEditorBase = ({
         const payload = constructPayload(
           field,
           tabId,
-          effectiveRecordValuesRef.current,
+          getRowContext(),
           session,
           parametersRef.current,
           isSelector,
           selectorId,
-          shouldSendOrg
+          shouldSendOrg,
+          tab?.window || tabId
         );
 
         const data = await fetchOptionsFromDatasource(apiUrl, payload, searchQuery);
@@ -408,7 +439,7 @@ const GridCellEditorBase = ({
         return [];
       }
     },
-    [tabId, session, effectiveRecordValuesRef, parametersRef, shouldSendOrg, loadOptionsViaSelector]
+    [tabId, tab, session, getRowContext, parametersRef, shouldSendOrg, loadOptionsViaSelector]
   );
 
   if (!matchingField) {
@@ -453,7 +484,7 @@ const GridCellEditorBase = ({
             fieldType={fieldType}
             value={row.original[col.columnName]}
             onChange={handleChange}
-            field={{ ...matchingField, type: fieldType }}
+            field={buildCellEditorField(matchingField, row.original ?? {}, col, fieldType)}
             rowId={row.id}
             columnId={cell.column.id}
             loadOptions={loadOptions}
@@ -483,7 +514,7 @@ const GridCellEditorBase = ({
           isOpen={isSearchModalOpen}
           onClose={() => setIsSearchModalOpen(false)}
           onSelect={handleModalSelect}
-          getValues={() => effectiveRecordValuesRef.current ?? {}}
+          getValues={getRowContext}
           currentTab={tab ?? null}
           data-testid="SelectorModal__618d78"
         />
