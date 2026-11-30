@@ -195,6 +195,17 @@ const fieldReference = (fieldName: string) => `(currentValues["${fieldName}"] ??
 const NOT_EQUALS_ALIAS_PATTERN = /(@[#$]?[a-zA-Z_]\w*@)\s*[\^-]\s*(?=['"@])/g;
 
 /**
+ * Name of the helper `compileExpression` defines for the expressions: it returns undefined for an empty value
+ * ("" or null) and the value itself for any other.
+ */
+export const EMPTY_AS_UNDEFINED_FUNCTION = "emptyAsUndefined";
+
+// A field read, as the parser writes it or as the expressions spell it (`context.Name`, `context["Name"]`,
+// `currentValues["Name"]`), compared with the literal undefined.
+const FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
+  /(\((?:currentValues|context)\[[^\]]+\]\s*\?\?\s*(?:currentValues|context)\[[^\]]+\]\)|(?:currentValues|context)(?:\.[$\w]+|\[\s*(['"])[^'"\]]+\2\s*\]))\s*(===|!==|==|!=)\s*undefined\b/g;
+
+/**
  * Transforms Etendo dynamic expression syntax to valid JavaScript code.
  *
  * This function converts Etendo/OB expression syntax used in displayLogic,
@@ -299,7 +310,8 @@ export const parseDynamicExpression = (expr: string) => {
   // Stub OB.getFilterExpression calls as they require server-side execution
   const expr6 = expr5.replace(/OB\.getFilterExpression\s*\([^)]*\)/g, "null");
 
-  return expr6;
+  // Classic treats an empty field as "undefined", so a comparison of a field with undefined reads it that way
+  return expr6.replace(FIELD_COMPARED_WITH_UNDEFINED_PATTERN, `${EMPTY_AS_UNDEFINED_FUNCTION}($1) $3 undefined`);
 };
 
 export const buildQueryString = ({
