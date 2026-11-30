@@ -25,8 +25,9 @@ import type { UseFormReturn } from "react-hook-form";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 import { convertToISODateFormat } from "@/utils/process/processDefaultsUtils";
 import { parseCsvIds } from "@/utils/form/selectors/multiSelectorCsv";
-import { mapKeysWithDefaults } from "@/utils/processes/manual/utils";
+import { mapKeysWithDefaults, needsPaymentConversion, transformDates } from "@/utils/processes/manual/utils";
 import { PROCESS_DEFINITION_DATA, WINDOW_SPECIFIC_KEYS } from "@/utils/processes/definition/constants";
+import type { TransformableValue } from "@/utils/processes/manual/types";
 import type { ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
 import type { GridSelectionStructure } from "../ProcessDefinitionModal";
 
@@ -202,13 +203,19 @@ export function useProcessPayload({
       const formValues = getMappedFormValues();
       resolveDocAction(formValues);
 
-      return mapKeysWithDefaults({
+      const values = {
         ...extraValues,
         ...formValues,
         ...populatedGrids,
-      });
+      };
+
+      // The payment conversion renames parameters, adds payment ones and turns "Y"/"N" into booleans: only the
+      // payment processes expect that. Every other process gets its own parameters and rows, as Classic sends them.
+      return needsPaymentConversion(parameters)
+        ? mapKeysWithDefaults(values)
+        : (transformDates(values as TransformableValue) as Record<string, any>);
     },
-    [getPopulatedGrids, getMappedFormValues, resolveDocAction]
+    [getPopulatedGrids, getMappedFormValues, resolveDocAction, parameters]
   );
 
   const buildProcessSpecificFields = useCallback(

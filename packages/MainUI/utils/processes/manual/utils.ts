@@ -360,6 +360,30 @@ export function mapKeysWithDefaults(source: SourceObject): TargetObject {
   return transformDates(result) as TargetObject;
 }
 
+/**
+ * Parameters that only the payment processes (Add Payment and Add Details) define. They are what tells the
+ * payment conversion of `mapKeysWithDefaults` apart from every other process.
+ */
+const PAYMENT_PROCESS_PARAMETERS = new Set([
+  "Actual Payment",
+  "actual_payment",
+  "Overpayment Action",
+  "overpayment_action",
+]);
+
+/**
+ * True when the process is one of the payment processes, the only ones that need `mapKeysWithDefaults`: it
+ * renames their parameters, adds the payment ones they expect and turns "Y"/"N" into booleans. Any other process
+ * receives its own parameters and grid rows as they are, as Classic sends them.
+ */
+export function needsPaymentConversion(parameters: Record<string, { name?: string; dBColumnName?: string }>): boolean {
+  return Object.values(parameters).some(
+    (parameter) =>
+      PAYMENT_PROCESS_PARAMETERS.has(parameter.name ?? "") ||
+      PAYMENT_PROCESS_PARAMETERS.has(parameter.dBColumnName ?? "")
+  );
+}
+
 export function transformDates(obj: TransformableValue): TransformableValue {
   if (typeof obj === "string") {
     const dateRegex = /^(\d{2})-(\d{2})-(\d{4})$/;
