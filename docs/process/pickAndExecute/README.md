@@ -410,7 +410,7 @@ otherwise            → fallbackCell  (or InteractiveGridCellRenderer)
 
 The exported pure helper `shouldRenderCellEditor(isSelected, isFieldReadOnly, isLocallyAdded)` encapsulates this decision so it's testable in isolation.
 
-**Yes/No cells (ETP-6343).** A Yes/No cell that is not being edited (a read-only column, or an editable one in an
+**Yes/No cells (ETC-55).** A Yes/No cell that is not being edited (a read-only column, or an editable one in an
 unselected row) shows plain "Yes" / "No" text, and nothing for an empty value, as Classic
 `OB.Utilities.getYesNoDisplayValue` (`BooleanTextCell`, `resolveYesNoLabel`). Before, it showed a tag with a check
 or cross icon that looked like a checkbox (Manage Stock's *Allocated*). The editable cell of a selected row keeps its
@@ -747,7 +747,7 @@ sort the user chose (`getSortByString`, which looks each sort item up against `c
 `column.columnName` or `column.header` and prefixes `-` for descending).
 
 Classic never applies a default sort field to these grids (the `sortField` of the grid template is not read by
-`OBPickAndExecuteGrid`). Before ETP-6343 the new UI sent the tab clause, the tab's `defaultSortField` (ETP-4641) or
+`OBPickAndExecuteGrid`). Before ETC-55 the new UI sent the tab clause, the tab's `defaultSortField` (ETP-4641) or
 `-documentNo` as `_sortBy`; a datasource that orders its own rows re-sorted them on that `_sortBy` (Manage Stock
 listed the storage-bin stock last instead of first). PRCb now checks that no default `_sortBy` is sent.
 
@@ -787,7 +787,7 @@ dimension values; every other parameter keeps its raw display logic.
 (`applyExternalParams`), mirroring Classic `OBPickAndExecuteGrid.transformRequest`. See
 [new-javascript-code §8.3](../definition/new-javascript-code.md#83-nested-process-modal-stack).
 
-### 8.18 Row values, selector cells and selection scripts (ETP-6343)
+### 8.18 Row values, selector cells and selection scripts (ETC-55)
 
 **Value of a selector cell.** `GridCellEditor` hands the editor the field built by `buildCellEditorField`: the
 identifier of the row value (`<property>$_identifier`, or the one an edit wrote under the DB column name) under the key

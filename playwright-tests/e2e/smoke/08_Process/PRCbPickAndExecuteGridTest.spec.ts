@@ -26,7 +26,7 @@ async function editLineAmount(cell: Locator, amount: string): Promise<void> {
 
 /**
  * Pick-and-Execute grid of a process modal: it opens in the order of its datasource, as Classic (the grid sends only
- * the tab order-by clause, never a default sort field; ETP-6343), the amount follows
+ * the tab order-by clause, never a default sort field; ETC-55), the amount follows
  * the row selection, a numeric cell can be edited, and a migrated onProcess validation stops the execution. The bare core has no
  * migrated onProcess, so the spec injects one into the Add Payment definition the window
  * metadata carries; the payment request is blocked as a safety net and must never be sent.
