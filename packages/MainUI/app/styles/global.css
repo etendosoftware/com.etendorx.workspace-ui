@@ -810,9 +810,10 @@ html.theme-transitioning *::after {
 
 /*
  * The menu search marks its focus on its own rounded field: the offset ring drew a square box around the input,
- * apart from the field, on every click (a text field matches :focus-visible on click too).
+ * apart from the field, on every click (a text field matches :focus-visible on click too). The selector repeats
+ * `:not([type="hidden"])` to outweigh the `:is(...)` rule above, which takes the weight of its heaviest entry.
  */
-.drawer-search input:focus-visible {
+.drawer-search input:not([type="hidden"]):focus-visible {
   outline: none;
 }
 
