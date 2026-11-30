@@ -1,4 +1,10 @@
-import { mapKeysWithDefaults, transformDates, columnNameToInpKey, getParams } from "@/utils/processes/manual/utils";
+import {
+  mapKeysWithDefaults,
+  transformDates,
+  columnNameToInpKey,
+  getParams,
+  needsPaymentConversion,
+} from "@/utils/processes/manual/utils";
 
 describe("transformDates", () => {
   it("converts dd-mm-yyyy string to yyyy-mm-dd", () => {
@@ -263,5 +269,22 @@ describe("getParams", () => {
     });
     // .getAll() must return a single entry; the backend value wins.
     expect(result.getAll("inpadClientId")).toEqual(["OVERRIDDEN"]);
+  });
+});
+
+describe("needsPaymentConversion", () => {
+  it.each([
+    ["Add Payment by name", { p: { name: "Actual Payment" } }],
+    ["Add Payment by column", { p: { name: "x", dBColumnName: "actual_payment" } }],
+    ["Add Details by its overpayment action", { p: { name: "Overpayment Action" } }],
+  ])("is true for %s", (_label, parameters) => {
+    expect(needsPaymentConversion(parameters)).toBe(true);
+  });
+
+  it.each([
+    ["a process without parameters", {}],
+    ["a process with its own Currency and Payment Method", { a: { name: "Currency" }, b: { name: "Payment Method" } }],
+  ])("is false for %s", (_label, parameters) => {
+    expect(needsPaymentConversion(parameters)).toBe(false);
   });
 });

@@ -117,6 +117,7 @@ import { useProcessFICCallout, type FICCalloutResponse } from "./hooks/useProces
 import { compileOnRefreshFunction, type OnRefreshFunction } from "./processView";
 import { useGridRowValidation } from "./hooks/useGridRowValidation";
 import { useFormDefaultsSync } from "./hooks/useFormDefaultsSync";
+import { ProcessDefaultsReadyContext } from "./ProcessDefaultsReadyContext";
 import { withUniqueParameterNames } from "@/utils/processes/definition/uniqueParameterNames";
 import { useParameterChangeHooks } from "./hooks/useParameterChangeHooks";
 import { useActionDispatchContext } from "./hooks/useActionDispatchContext";
@@ -2028,71 +2029,74 @@ function ProcessDefinitionModalContent({
     const headerDescription = resolveProcessModalDescription(processDefinition, type);
 
     return (
-      <FormProvider {...form} data-testid="FormProvider__761503">
-        <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
-          <div
-            className="bg-white rounded-lg shadow-lg w-full max-w-[90vw] max-h-[90vh] overflow-hidden flex flex-col"
-            data-testid="process-modal">
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
-              <div className="flex flex-col gap-1">
-                <h3 id={titleId} className="text-lg font-bold" data-testid="process-modal-title">
-                  {button.name}
-                </h3>
-                {!!headerDescription && <p className="text-sm text-gray-600">{headerDescription}</p>}
-              </div>
-              {!scriptButtonState.closeHidden && (
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  aria-label={t("common.close")}
-                  className="p-1 rounded-full hover:bg-(--color-baseline-10)"
-                  disabled={isPending}
-                  data-testid="process-modal-close-button">
-                  <CloseIcon data-testid="CloseIcon__761503" />
-                </button>
-              )}
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-4 min-h-[12rem]">
-              {/* In-modal message bar driven by migrated scripts (view.messageBar / messageBar). */}
-              {/* Only the topmost modal shows the bar: a nested process's messages are its own. */}
-              {isTopmostModal && <ProcessMessageBar data-testid="ProcessMessageBar__761503" />}
-              <div className={`relative h-full ${isPending ? "animate-pulse cursor-progress cursor-to-children" : ""}`}>
-                {(loading || initializationLoading) && !result && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10 transition-opacity duration-200">
-                    <Loading data-testid="Loading__761503" />
-                  </div>
+      <ProcessDefaultsReadyContext.Provider value={!initializationLoading}>
+        <FormProvider {...form} data-testid="FormProvider__761503">
+          <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
+            <div
+              className="bg-white rounded-lg shadow-lg w-full max-w-[90vw] max-h-[90vh] overflow-hidden flex flex-col"
+              data-testid="process-modal">
+              {/* Header */}
+              <div className="flex items-center justify-between p-4 border-b border-gray-200">
+                <div className="flex flex-col gap-1">
+                  <h3 id={titleId} className="text-lg font-bold" data-testid="process-modal-title">
+                    {button.name}
+                  </h3>
+                  {!!headerDescription && <p className="text-sm text-gray-600">{headerDescription}</p>}
+                </div>
+                {!scriptButtonState.closeHidden && (
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    aria-label={t("common.close")}
+                    className="p-1 rounded-full hover:bg-(--color-baseline-10)"
+                    disabled={isPending}
+                    data-testid="process-modal-close-button">
+                    <CloseIcon data-testid="CloseIcon__761503" />
+                  </button>
                 )}
-                <div className="h-full">
-                  {renderResponse()}
-                  {renderParameters()}
+              </div>
+
+              {/* Content */}
+              <div className="flex-1 overflow-auto p-4 min-h-[12rem]">
+                {/* In-modal message bar driven by migrated scripts (view.messageBar / messageBar). */}
+                {/* Only the topmost modal shows the bar: a nested process's messages are its own. */}
+                {isTopmostModal && <ProcessMessageBar data-testid="ProcessMessageBar__761503" />}
+                <div
+                  className={`relative h-full ${isPending ? "animate-pulse cursor-progress cursor-to-children" : ""}`}>
+                  {(loading || initializationLoading) && !result && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10 transition-opacity duration-200">
+                      <Loading data-testid="Loading__761503" />
+                    </div>
+                  )}
+                  <div className="h-full">
+                    {renderResponse()}
+                    {renderParameters()}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Footer */}
-            <ProcessModalFooter
-              isReportAndProcess={type === PROCESS_TYPES.REPORT_AND_PROCESS}
-              isOBUIAPPReport={isOBUIAPPReport}
-              reportActions={reportActions}
-              showActions={!result || !isFinalSuccess}
-              isPending={isPending}
-              scriptButtonState={scriptButtonState}
-              availableButtons={availableButtons}
-              isActionButtonDisabled={Boolean(isActionButtonDisabled)}
-              getActionButtonContent={getActionButtonContent}
-              onClose={handleClose}
-              onExecute={handleExecuteGuarded}
-              onReportProcessExecute={handleReportProcessExecuteGuarded}
-              t={t}
-              getLabel={getLabel}
-              data-testid="ProcessModalFooter__761503"
-            />
+              {/* Footer */}
+              <ProcessModalFooter
+                isReportAndProcess={type === PROCESS_TYPES.REPORT_AND_PROCESS}
+                isOBUIAPPReport={isOBUIAPPReport}
+                reportActions={reportActions}
+                showActions={!result || !isFinalSuccess}
+                isPending={isPending}
+                scriptButtonState={scriptButtonState}
+                availableButtons={availableButtons}
+                isActionButtonDisabled={Boolean(isActionButtonDisabled)}
+                getActionButtonContent={getActionButtonContent}
+                onClose={handleClose}
+                onExecute={handleExecuteGuarded}
+                onReportProcessExecute={handleReportProcessExecuteGuarded}
+                t={t}
+                getLabel={getLabel}
+                data-testid="ProcessModalFooter__761503"
+              />
+            </div>
           </div>
-        </div>
-      </FormProvider>
+        </FormProvider>
+      </ProcessDefaultsReadyContext.Provider>
     );
   };
 

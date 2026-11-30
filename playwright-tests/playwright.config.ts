@@ -116,6 +116,8 @@ export default defineConfig({
         "**/smoke/08_Process/PRCg*",
         // PRCh opens processes from the menu: grid full screen, a file request and a multi-selector request; nothing is run
         "**/smoke/08_Process/PRCh*",
+        // PRCi opens two processes from the menu and reads their initial values: nothing is run
+        "**/smoke/08_Process/PRCi*",
         "**/smoke/09_Form/**",
         "**/smoke/10_Grid/**",
         "**/smoke/11_Navigation/**",

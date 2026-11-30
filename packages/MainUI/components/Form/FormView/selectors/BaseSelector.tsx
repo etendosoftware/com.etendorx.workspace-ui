@@ -29,7 +29,7 @@ import {
   toCalloutFieldValue,
 } from "@/utils/callouts/calloutHighlight";
 import { globalCalloutManager } from "@/services/callouts";
-import { buildPayloadByInputName, parseDynamicExpression } from "@/utils";
+import { buildPayloadByInputName, EMPTY_AS_UNDEFINED_FUNCTION, parseDynamicExpression } from "@/utils";
 import { logger } from "@/utils/logger";
 import { getEvaluationContext } from "@/utils/evaluation/sharedEvaluationContext";
 import { isDebugCallouts } from "@/utils/debug";
@@ -64,6 +64,9 @@ export const compileExpression = (expression: string) => {
   try {
     // Shim for legacy OpenBravo/Etendo functions used in expressions
     const obShim = `
+      var ${EMPTY_AS_UNDEFINED_FUNCTION} = function(val) {
+        return val === "" || val === null ? undefined : val;
+      };
       var normalize = function(val) {
         if (typeof val === "boolean") return val ? "Y" : "N";
         return val;
