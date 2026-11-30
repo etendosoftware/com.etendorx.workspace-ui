@@ -226,7 +226,7 @@ describe("WindowReferenceGrid Coverage Tests", () => {
     it("adds nothing when the tab has no property fields", () => {
       const options: Record<string, unknown> = {};
 
-      applyTabExtraProperties(options, undefined);
+      applyTabExtraProperties(options);
 
       expect(options).toEqual({});
     });
