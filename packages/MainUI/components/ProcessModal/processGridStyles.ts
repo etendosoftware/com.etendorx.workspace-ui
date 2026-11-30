@@ -40,6 +40,14 @@ export const GRID_BAR_BUTTON_SX = {
   "&.Mui-disabled": { color: "var(--color-transparent-neutral-30)" },
 } as const;
 
+/**
+ * The window grid draws a decorative funnel on the filter band of the checkbox column; a process grid renders a
+ * real clear-filters button there instead (`SelectColumnHeader`), so the drawing is hidden.
+ */
+export const PROCESS_GRID_HEAD_CELL_SX = {
+  "&:has(.MuiCheckbox-root)::after": { display: "none" },
+} as const;
+
 /** Bar above a process grid: card surface with the soft line of the grid, instead of a grey band. */
 export const GRID_BAR_CLASSES =
   "flex items-center justify-between border-b border-(--ui-line-soft) bg-(--ui-card-bg) h-[2.5rem] text-(--ui-text)";
@@ -62,7 +70,7 @@ export const getProcessGridSx = (sx: GridSx, height: number) => ({
     height: `${height}px`,
     maxHeight: `${height}px`,
   } as SxProps<Theme>,
-  headCell: sx.tableHeadCell,
+  headCell: [sx.tableHeadCell, PROCESS_GRID_HEAD_CELL_SX] as SxProps<Theme>,
   bodyCell: sx.tableBodyCell,
   body: sx.tableBody,
 });

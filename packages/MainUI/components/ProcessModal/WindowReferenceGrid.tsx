@@ -73,6 +73,7 @@ import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
 import { collectScriptWrites } from "./utils/gridCellContext";
 import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
+import { buildSelectColumnDef } from "./SelectColumnHeader";
 import { applyNumericMandatoryDefaults, collectMissingMandatory } from "./utils/validateMandatoryFields";
 import { WindowReferenceGridProvider, useWindowReferenceGridContext } from "./WindowReferenceGridContext";
 import { getFieldReference } from "@/utils";
@@ -3828,6 +3829,8 @@ const WindowReferenceGrid = ({
   const canDelete = windowReferenceTab?.obuiappCanDelete === true && !isReadOnlyTab;
   const enableRowSelectionFromMetadata = windowReferenceTab?.obuiappShowSelect !== false;
   const deleteRowLabel = t("processModal.gridToolbar.deleteRow");
+  const clearColumnFiltersLabel = t("processModal.gridToolbar.clearColumnFilters");
+  const allowsMultipleSelection = tabAllowsMultipleSelection(windowReferenceTab);
 
   // The Actions column is rendered iff at least one row would actually paint
   // a button. Hidden in two cases:
@@ -3885,7 +3888,7 @@ const WindowReferenceGrid = ({
       enableColumnResizing: true,
       enableGlobalFilter: false,
       enableRowSelection: enableRowSelectionFromMetadata,
-      enableMultiRowSelection: tabAllowsMultipleSelection(windowReferenceTab),
+      enableMultiRowSelection: allowsMultipleSelection,
       positionToolbarAlertBanner: "none",
       enablePagination: false,
       enableStickyHeader: true,
@@ -3949,6 +3952,7 @@ const WindowReferenceGrid = ({
       enableRowActions: showRowActions,
       positionActionsColumn: "first",
       displayColumnDefOptions: {
+        "mrt-row-select": buildSelectColumnDef(clearColumnFiltersLabel, allowsMultipleSelection),
         "mrt-row-actions": {
           size: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           minSize: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
@@ -3998,6 +4002,8 @@ const WindowReferenceGrid = ({
       canAdd,
       canDelete,
       deleteRowLabel,
+      clearColumnFiltersLabel,
+      allowsMultipleSelection,
       enableRowSelectionFromMetadata,
       enableEditingPredicate,
       showRowActions,
