@@ -827,6 +827,11 @@ subscribers and commits whatever they wrote on the record (`collectScriptWrites`
 written without its identifier drops the identifier of the previous value, so the cell resolves the new label instead
 of showing a stale one. Scripts can also call `grid.setEditValue`.
 
+**Deselecting discards the row edits.** As Classic `selectionChanged` (`discardEdits`), a deselected row gets back the
+values the datasource delivered, once the selection scripts ran: the user edits and the script writes are dropped,
+labels included (`buildDiscardedEdits`, from the rows kept on each delivery). The amount fields (`payment`, `amount`,
+`paymentAmount`) stay with the deselect reset of `buildDeselectedRecord`. No validator or cell hook runs, as in Classic.
+
 **Selection scripts ported (com.etendoerp.metadata.template).** The values a selected row gets come from each
 process's Classic selection function, ported as `EM_ETMETA_PAYSCRIPT_LOGIC` + the grid parameter's
 `EM_ETMETA_ON_GRID_LOAD` (`grid.onSelectionToggle`, `grid.setColumnValidator`, `grid.setColumnOnChange`):
