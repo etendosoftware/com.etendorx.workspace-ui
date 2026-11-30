@@ -8,6 +8,7 @@ import { useFormValidation } from "@/hooks/useFormValidation";
 import { useFormContext } from "react-hook-form";
 import { FormMode } from "@workspaceui/api-client/src/api/types";
 import en from "@workspaceui/componentlibrary/src/locales/en";
+import { FORM_FIELDS_ROOT_ATTRIBUTE, FORM_FIELD_NAME_ATTRIBUTE } from "@/utils/form/focus";
 
 /**
  * Test helpers
@@ -493,6 +494,90 @@ describe("FormActions", () => {
       const registeredActions = mockRegisterActions.mock.calls.at(-1)[0];
       await registeredActions.new();
     };
+
+    describe("with the focus still in a form field (ETC-53)", () => {
+      const calloutManager = () => require("@/services/callouts").globalCalloutManager;
+      const IDLE = { isRunning: false, queueLength: 0, pendingCount: 0 };
+
+      /** A form field whose control has the focus, as when the user types and presses a save shortcut. */
+      const renderFocusedField = (container: HTMLElement): HTMLInputElement => {
+        const root = document.createElement("div");
+        root.setAttribute(FORM_FIELDS_ROOT_ATTRIBUTE, "");
+        root.innerHTML = `<div ${FORM_FIELD_NAME_ATTRIBUTE}="quantity"><input /></div>`;
+        container.appendChild(root);
+        const input = root.querySelector("input") as HTMLInputElement;
+        input.focus();
+        return input;
+      };
+
+      /** Records the order of the field blur and the save. */
+      const trackBlurAndSave = (input: HTMLInputElement) => {
+        const events: string[] = [];
+        input.addEventListener("blur", () => events.push("blur"));
+        const onSave = jest.fn(async () => {
+          events.push("save");
+          return true;
+        });
+        return { events, onSave };
+      };
+
+      /** Renders the form actions with a focused field, tracking the field blur and the save. */
+      const renderWithFocusedField = () => {
+        const { container, rerender } = renderFormActions(props);
+        const input = renderFocusedField(container);
+        const tracked = trackBlurAndSave(input);
+        rerender(<FormActions {...props} onSave={tracked.onSave} />);
+        return { input, ...tracked };
+      };
+
+      afterEach(() => {
+        calloutManager().getState.mockReturnValue(IDLE);
+        calloutManager().waitForIdle.mockImplementation(() => Promise.resolve());
+        mockHasFormChanges = false;
+      });
+
+      it("Ctrl+S leaves the field before saving and gives it the focus back", async () => {
+        const { input, events } = renderWithFocusedField();
+
+        fireEvent.keyDown(input, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(events).toEqual(["blur", "save"]));
+        await waitFor(() => expect(document.activeElement).toBe(input));
+      });
+
+      it("waits for the callout the field runs when it is left, then saves", async () => {
+        let finishCallout = () => {};
+        const { input, onSave } = renderWithFocusedField();
+        // Leaving the field queues its callout
+        input.addEventListener("blur", () => {
+          calloutManager().getState.mockReturnValue({ ...IDLE, queueLength: 1 });
+          calloutManager().waitForIdle.mockImplementation(
+            () =>
+              new Promise<void>((resolve) => {
+                finishCallout = resolve;
+              })
+          );
+        });
+
+        fireEvent.keyDown(input, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        expect(onSave).not.toHaveBeenCalled();
+
+        finishCallout();
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledWith({ showModal: true }));
+      });
+
+      it("Ctrl+Shift+X leaves the field before saving", async () => {
+        mockHasFormChanges = true;
+        const { input, events } = renderWithFocusedField();
+
+        fireEvent.keyDown(input, { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true });
+
+        await waitFor(() => expect(events).toEqual(["blur", "save"]));
+      });
+    });
 
     it("Ctrl+N no longer creates a record: New is the toolbar's Ctrl+D", async () => {
       const mockOnNew = jest.fn();

@@ -35,6 +35,17 @@ const MODULE_FORM_URL = "/com.example.module.ad_forms/ModuleForm.html";
 const CLASSIC_URL = "https://classic/url";
 const FORM_MENU_ID = "MENU_FORM";
 const POPUP_TEXTS = { title: "Blocked", openLabel: "Open" };
+const FORM_TITLE = "Settle";
+
+/** Checks the Classic tab of a form bookmark: the tab Classic opens for a Form menu entry. */
+const expectFormBookmark = (url: string, formUrl: string, formId: string) => {
+  expect(url).toContain("kiosk=true");
+  expect(url).toContain("viewId:__OBClassicWindow__");
+  expect(url).toContain(`obManualURL:__${formUrl}__`);
+  expect(url).toContain("command:__DEFAULT__");
+  expect(url).toContain(`tabTitle:__${FORM_TITLE}__`);
+  expect(url).toContain(`formId:__${formId}__`);
+};
 
 const buildItem = (overrides: Partial<ExtendedMenu> = {}): ExtendedMenu => ({
   id: "MENU_ID",
@@ -58,25 +69,24 @@ describe("legacyMenuEntry", () => {
   });
 
   describe("getManualProcessConfig", () => {
-    it("loads the form address resolved by the backend, a module path included, untouched", () => {
+    it("opens the form address resolved by the backend in a Classic tab of the kiosk application", () => {
       const config = getManualProcessConfig(
-        buildItem({ type: FORM, formId: "F1", formUrl: MODULE_FORM_URL }),
+        buildItem({ type: FORM, name: FORM_TITLE, formId: "F1", formUrl: MODULE_FORM_URL }),
         TOKEN,
         BASE_URL
       );
 
-      expect(config).toEqual({
-        url: `${BASE_URL}/meta/legacy/security/Menu.html?url=${MODULE_FORM_URL}&noprefs=true&hideMenu=true&Command=DEFAULT&token=${TOKEN}`,
-        size: "large",
-      });
+      expect(config?.size).toBe("large");
+      expect(config?.url.startsWith(`${BASE_URL}/meta/legacy/redirect?location=`)).toBe(true);
+      expect(config?.url.endsWith(`&token=${TOKEN}`)).toBe(true);
+      expectFormBookmark(new URL(config?.url ?? "").searchParams.get("location") ?? "", MODULE_FORM_URL, "F1");
     });
 
     it("falls back to the bundled form address when the backend sends none", () => {
-      const config = getManualProcessConfig(buildItem({ type: FORM, formId: "110" }), null, BASE_URL);
+      const config = getManualProcessConfig(buildItem({ type: FORM, name: FORM_TITLE, formId: "110" }), null, BASE_URL);
 
-      expect(config?.url).toBe(
-        `${BASE_URL}/meta/legacy/security/Menu.html?url=/ad_forms/GenerateShipmentsmanual.html&noprefs=true&hideMenu=true&Command=DEFAULT`
-      );
+      expect(config?.url.startsWith(`${BASE_URL}?kiosk=true`)).toBe(true);
+      expectFormBookmark(config?.url ?? "", "/ad_forms/GenerateShipmentsmanual.html", "110");
     });
 
     it("returns null for a form without any known address", () => {

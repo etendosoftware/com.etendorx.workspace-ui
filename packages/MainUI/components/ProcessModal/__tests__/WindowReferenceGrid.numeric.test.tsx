@@ -38,6 +38,13 @@ describe("WindowReferenceGrid numeric columns", () => {
       expect(getReadOnlyCell(buildColumn(TEXT_REFERENCE, numericCell))).not.toBe(numericCell);
     });
 
+    it("shows a Yes/No column as its Yes/No text, never as the plain or numeric cell", () => {
+      const booleanCell = getReadOnlyCell(buildColumn("20", numericCell));
+
+      expect(booleanCell).not.toBe(numericCell);
+      expect(booleanCell).not.toBe(getReadOnlyCell(buildColumn(TEXT_REFERENCE)));
+    });
+
     it("falls back to plain text when a numeric column has no cell to keep", () => {
       const cell = getReadOnlyCell(buildColumn(AMOUNT_REFERENCE));
 

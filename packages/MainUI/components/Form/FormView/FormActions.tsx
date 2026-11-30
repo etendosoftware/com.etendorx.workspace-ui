@@ -35,6 +35,7 @@ import { TOOLBAR_ACTION_OWNERS } from "@/utils/toolbar/actionOwnership";
 import { DIRTY_SOURCE_KINDS, buildDirtySourceKey } from "@/utils/window/dirtyState";
 import { useUnsavedChangesTabGuard } from "@/contexts/UnsavedChangesTabGuard";
 import { useTranslation } from "@/hooks/useTranslation";
+import { releaseFocusedFormField, restoreFormFieldFocus } from "@/utils/form/focus";
 
 /** Placeholder of the field list in the invalid-URL message. */
 const FIELDS_PLACEHOLDER = "{{fields}}";
@@ -46,6 +47,9 @@ interface InvalidField {
 }
 
 const joinFieldLabels = (fields: InvalidField[]): string => fields.map((field) => field.fieldLabel).join(", ");
+
+/** Resolves on the next macrotask, once React has applied the state updates of the current event. */
+const nextTurn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 interface FormActionsProps {
   tab: Tab;
@@ -196,9 +200,17 @@ export function FormActions({
     async (options: SaveOptions): Promise<boolean> => {
       if (saveInFlightRef.current) return false;
       saveInFlightRef.current = true;
+      // Like Classic's saveRow: leave the field being edited first, so its value is committed and its callout
+      // runs (Ctrl+S keeps the focus in the field, the Save button does not), and give it the focus back after
+      const focusedControl = releaseFocusedFormField();
       try {
         // Set saving state: the Save button shows it while the save waits for the callouts and runs
         setSaveButtonState((prev) => ({ ...prev, isSaving: true }));
+
+        if (focusedControl) {
+          // The values the field commits when it is left reach the form state on the next turn
+          await nextTurn();
+        }
 
         // Wait if any callouts are currently running
         const globalCalloutState = globalCalloutManager.getState();
@@ -249,6 +261,7 @@ export function FormActions({
         // Clear saving state
         saveInFlightRef.current = false;
         setSaveButtonState((prev) => ({ ...prev, isSaving: false }));
+        restoreFormFieldFocus(focusedControl);
       }
     },
     [

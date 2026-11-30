@@ -39,12 +39,37 @@ export const WINDOWS = {
   // ── Sales ────────────────────────────────────────────────────────────────
   salesOrder: { search: "sales", menuId: "129", breadcrumb: /Sales Order/i },
   goodsShipment: { search: "goods S", menuId: "180", breadcrumb: /Goods Shipment/i },
+  returnFromCustomer: {
+    search: "return from",
+    menuId: "FF8080813302598D0133026072770003",
+    breadcrumb: /Return from Customer/i,
+  },
+  returnMaterialReceipt: {
+    search: "return mat",
+    menuId: "53C26F9057764F6DA861E00B14758E53",
+    breadcrumb: /Return Material Receipt/i,
+  },
   goodsTransaction: { search: "goods t", menuId: "292", breadcrumb: /Goods Transaction/i },
   salesInvoice: { search: "sales i", menuId: "178", breadcrumb: /Sales Invoice/i },
 
   // ── Procurement ──────────────────────────────────────────────────────────
   purchaseOrder: { search: "purcha", menuId: "205", breadcrumb: /Purchase Order/i },
   goodsReceipt: { search: "goods r", menuId: "204", breadcrumb: /Goods Receipt/i },
+  returnToVendor: {
+    search: "return to vendor",
+    menuId: "F5C274DEAE9048DCAD48473D2F622CEC",
+    breadcrumb: /Return to Vendor/i,
+  },
+  returnToVendorShipment: {
+    search: "return to vendor s",
+    menuId: "A5A76D4C0D084A80AFB9A2A8F4A0A8AE",
+    breadcrumb: /Return to Vendor Shipment/i,
+  },
+  stockReservation: {
+    search: "stock res",
+    menuId: "383A3256E1CD4839A8AE36B3077FF071",
+    breadcrumb: /Stock Reservation/i,
+  },
   purchaseInvoice: { search: "purcha", menuId: "206", breadcrumb: /Purchase Invoice/i },
   requisition: { search: "requi", menuId: "800216", breadcrumb: /Requisition/i },
   manageRequisitions: { search: "requi", menuId: "1004400000", breadcrumb: /Manage Requisitions/i, landing: "grid" },
@@ -109,6 +134,11 @@ export const WINDOW_IDS = {
   ORGANIZATION: "110",
   CURRENCY: "115",
   CONVERSION_RATES: "116",
+  GOODS_RECEIPT: "184",
+  GOODS_SHIPMENT: "169",
+  RETURN_FROM_CUSTOMER: "FF808081330213E60133021822E40007",
+  RETURN_MATERIAL_RECEIPT: "123271B9AD60469BAE8A924841456B63",
+  RETURN_TO_VENDOR_SHIPMENT: "273673D2ED914C399A6C51DB758BE0F9",
 } as const;
 
 /**
@@ -138,6 +168,16 @@ export const TABS = {
   PRODUCT_COSTING: "800057",
   PRODUCT_AVERAGE_COST_TRANSACTIONS: "9175CE3AFD764112BDB6E0647EB67FDF",
   PRODUCT_TRANSACTIONS: "289",
+  GOODS_RECEIPT_HEADER: "296",
+  GOODS_RECEIPT_LINES: "297",
+  GOODS_SHIPMENT_HEADER: "257",
+  GOODS_SHIPMENT_LINES: "258",
+  RETURN_FROM_CUSTOMER_HEADER: "AF4090093CFF1431E040007F010048A5",
+  RETURN_FROM_CUSTOMER_LINES: "AF4090093D471431E040007F010048A5",
+  RETURN_MATERIAL_RECEIPT_HEADER: "30576C6ABD12419F9D19D497216FC9B8",
+  RETURN_MATERIAL_RECEIPT_LINES: "CF6D6C7B85EB473CB88E757E14D1D022",
+  RETURN_TO_VENDOR_SHIPMENT_HEADER: "728DBD16A1F14A4D82335E37BA433E33",
+  RETURN_TO_VENDOR_SHIPMENT_LINES: "C9BD6AF9E06F4BE4B4799D09965481DC",
   /** Order Invoices grid of the Add Payment process (Pick and Execute window "Order Invoice P&E"). */
   ADD_PAYMENT_ORDER_INVOICES: "BE20AB937FC64221A86E93ECA0DF1C1D",
   SALES_INVOICE_ACCOUNTING: "A399D7976DD74832A0D56586E46D149A",

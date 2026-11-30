@@ -141,14 +141,14 @@ describe("RecentlyViewedRenderer", () => {
       openSpy.mockRestore();
     });
 
-    it("opens a form in its Classic popup with the address of the live menu entry", () => {
+    it("opens a form in its Classic popup, as a Classic tab with the address of the live menu entry", () => {
       jest.mocked(Metadata.getCachedMenu).mockReturnValue([liveFormEntry, liveProcessEntry]);
       render(<RecentlyViewedRenderer />);
 
       clickItem(FORM_MENU_ID);
 
       expect(openSpy).toHaveBeenCalledWith(
-        expect.stringContaining(`url=${MODULE_FORM_URL}&`),
+        expect.stringContaining(`obManualURL:__${MODULE_FORM_URL}__`),
         "Test",
         "width=950,height=700"
       );

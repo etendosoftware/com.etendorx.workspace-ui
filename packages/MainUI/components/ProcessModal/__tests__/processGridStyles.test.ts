@@ -15,7 +15,13 @@
  *************************************************************************
  */
 
-import { PROCESS_GRID_FRAME_SX, type GridSx, getProcessGridRowSx, getProcessGridSx } from "../processGridStyles";
+import {
+  PROCESS_GRID_FRAME_SX,
+  PROCESS_GRID_HEAD_CELL_SX,
+  type GridSx,
+  getProcessGridRowSx,
+  getProcessGridSx,
+} from "../processGridStyles";
 
 const windowGridSx: GridSx = {
   tablePaper: { display: "flex", borderLeft: "1px solid red" },
@@ -29,9 +35,13 @@ describe("processGridStyles", () => {
   it("reuses the header, cell and body styles of the window grid", () => {
     const sx = getProcessGridSx(windowGridSx, 300);
 
-    expect(sx.headCell).toBe(windowGridSx.tableHeadCell);
+    expect(sx.headCell).toEqual({ ...(windowGridSx.tableHeadCell as object), ...PROCESS_GRID_HEAD_CELL_SX });
     expect(sx.bodyCell).toBe(windowGridSx.tableBodyCell);
     expect(sx.body).toBe(windowGridSx.tableBody);
+  });
+
+  it("hides the decorative funnel of the checkbox column, replaced by the clear-filters button", () => {
+    expect(PROCESS_GRID_HEAD_CELL_SX).toEqual({ "&:has(.MuiCheckbox-root)::after": { display: "none" } });
   });
 
   it("keeps the window grid surface but closes its frame, since the grid stands alone in the modal", () => {
