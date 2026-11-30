@@ -288,6 +288,16 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(toColumnFilterSeedValue(undefined, { value: "X" })).toBe("X");
     });
 
+    it("seeds a date default as the column's date filter with its operator", () => {
+      const dateColumn = { id: "Expected Date", columnName: "expectedDate", reference: "15" } as unknown as Column;
+
+      expect(toColumnFilterSeedValue(dateColumn, { operator: "lessOrEqual", value: "24-11-2026" })).toBe(
+        " - 2026-11-24"
+      );
+      expect(toColumnFilterSeedValue(dateColumn, { operator: "notEqual", value: "24-11-2026" })).toBe("24-11-2026");
+      expect(toColumnFilterSeedValue(TEXT_COLUMN, { operator: "lessOrEqual", value: "24-11-2026" })).toBe("24-11-2026");
+    });
+
     it("collects only the boolean defaults applied as column filters", () => {
       const fields = collectBooleanFilterFields({ Cleared: "No", description: "No", missing: "true" }, COLUMNS);
 

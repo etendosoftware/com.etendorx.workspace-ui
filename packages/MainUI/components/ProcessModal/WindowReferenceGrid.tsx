@@ -72,6 +72,7 @@ import { getPayScriptRules } from "./callouts/genericPayScriptCallout";
 import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
 import { collectScriptWrites } from "./utils/gridCellContext";
+import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
 import { applyNumericMandatoryDefaults, collectMissingMandatory } from "./utils/validateMandatoryFields";
 import { WindowReferenceGridProvider, useWindowReferenceGridContext } from "./WindowReferenceGridContext";
 import { getFieldReference } from "@/utils";
@@ -1645,13 +1646,27 @@ function resolveBooleanSeedValue(column: Column | undefined, logic: unknown): st
 }
 
 /**
+ * The date filter a filter expression seeds into a date column, honoring its
+ * operator (`{ operator: "lessOrEqual", value: "24-11-2026" }` → " - 2026-11-24"),
+ * or `undefined` when the column is not a date or the value is not a date.
+ */
+function resolveDateSeedValue(column: Column | undefined, logic: unknown): string | undefined {
+  if (!column || !LegacyColumnFilterUtils.isDateField(column.columnName, column)) return undefined;
+  const operator = (logic as { operator?: unknown } | null)?.operator;
+  return toDateFilterSeedValue(operator, readFilterExpressionValue(logic));
+}
+
+/**
  * Value seeded into the MRT column filter for a default filter expression. As
  * in Classic (`setFilterEditorCriteria`), a Yes/No default becomes the column's
- * Yes/No selection, so the user can clear or change it; any other value is
+ * Yes/No selection, so the user can clear or change it; a date default becomes
+ * the column's date filter with the expression's operator; any other value is
  * seeded as before.
  */
 export function toColumnFilterSeedValue(column: Column | undefined, logic: unknown): unknown {
-  return resolveBooleanSeedValue(column, logic) ?? readFilterExpressionValue(logic);
+  return (
+    resolveBooleanSeedValue(column, logic) ?? resolveDateSeedValue(column, logic) ?? readFilterExpressionValue(logic)
+  );
 }
 
 /**
