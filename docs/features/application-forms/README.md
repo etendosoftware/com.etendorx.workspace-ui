@@ -1,4 +1,4 @@
-# Application Forms (ETP-6011)
+# Application Forms (ETP-6011, ETC-53)
 
 How the new UI opens the menu entries of type **Form**: classic Application Forms (`AD_FORM`), such
 as *Generate Shipments (manual)* or *Settle / Protest Remittances*.
@@ -10,9 +10,13 @@ entries do:
 
 1. The menu metadata (`/meta/menu`, built by `MenuBuilder`) gives each Form entry its `formId` and a
    `formUrl`. The `formUrl` is the address the form is served at.
-2. The client loads `/meta/legacy/security/Menu.html?url=<formUrl>&noprefs=true&hideMenu=true&Command=DEFAULT&token=…`
-   in a popup (`width=950,height=700`). The Classic `security/Menu` servlet frames
-   `<context path> + <formUrl>`, the same way the Classic menu does.
+2. The client opens, in a popup (`width=950,height=700`), the Classic application in kiosk mode with one
+   Classic tab: the same `OBClassicWindow` tab the Classic menu opens for a Form entry
+   (`obManualURL = <formUrl>`, `command = DEFAULT`, `formId`, `tabTitle` = the entry name). The URL is
+   built by `buildEtendoClassicBookmarkUrl`, the one ProcessManual and Report entries already use:
+   `/meta/legacy/redirect?location=<context>/?kiosk=true#<bookmark>&token=…`. That tab loads
+   `security/Menu.html?url=<formUrl>&noprefs=true&hideMenu=true&Command=DEFAULT`, which frames
+   `<context path> + <formUrl>`, as in Classic.
 3. When the browser blocks the popup, a notice offers to open it manually with the same URL.
 
 Forms open the same way from every entry point:
@@ -38,6 +42,27 @@ Forms open the same way from every entry point:
 The client uses `formUrl` as is. The bundled `utils/processes/forms/data.json` is only a fallback for
 backends that do not send `formUrl`.
 
+## Why the Classic application (ETC-53)
+
+Until ETC-53 the popup loaded `security/Menu.html` directly, as its top page. Forms without
+SmartClient components worked, but forms that embed them did not. *Settle / Protest Remittances*
+showed the *Business Partner* label without its field, reported errors while loading and did not
+let the user change or extend the selection of its grid. The cause is that Classic always runs a
+form inside its application:
+
+- The SmartClient resources a form loads (`OBCLKER_Kernel/StaticResources` in classic mode) take the
+  `OB` object, with its labels (`OB.I18N.labels`), from the Classic application window
+  (`getFrame('LayoutMDI')`). Without that window, the labels are missing, the resources stop
+  loading and no SmartClient component (such as the `OBUISEL` selectors) is created.
+- The Classic scripts of the form (`getFrame`, `setProcessingMode`...) expect the real frames of
+  `Menu.html` under the Classic application. When the form's `onLoadDo` fails, the rest of the
+  initialization of the page does not run.
+
+Opening the Classic tab inside the Classic application, as the Classic menu does, gives every form,
+from core or from any module, the context it was written for, with no per-form code. The other
+approaches were discarded: imitating the Classic application inside the popup would only copy part
+of that context, and would break again with other forms.
+
 ### Why the default mapping
 
 Core forms are mapped under `/ad_forms/`, so the derived address happened to work for them. Forms
@@ -58,7 +83,9 @@ cache reset) or the server restarted, so the new `formUrl` is served.
 
 ## Differences with Classic
 
-- The form opens in a popup window, not inside a Classic tab.
+- The form opens in a popup window that shows the Classic application in kiosk mode, with the form as
+  its only tab, instead of a tab of the Classic main window. Loading the Classic application makes the
+  first opening slower than a bare form page.
 - From the Home "Recently Viewed" widget, process-like entries (Process Definition, Report and
   Process, Pick and Execute) still open as before. They need the process modal, which only the
   drawer menu hosts. Forms, ProcessManual, Report and View entries open as from the menu.
@@ -69,7 +96,8 @@ cache reset) or the server restarted, so the new `formUrl` is served.
 |---|---|
 | Form address (backend) | `com.etendoerp.metadata/src/com/etendoerp/metadata/builders/MenuBuilder.java` (`addFormInfo`, `resolveFormUrl`) |
 | Backend tests | `com.etendoerp.metadata/src-test/src/com/etendoerp/metadata/builders/MenuBuilderTest.java` |
-| Classic popup URLs and openers | `packages/MainUI/utils/menu/legacyMenuEntry.ts` |
+| Classic popup URLs and openers | `packages/MainUI/utils/menu/legacyMenuEntry.ts` (`buildFormUrl`) |
+| Classic tab bookmark URL | `packages/MainUI/utils/url/utils.ts` (`buildEtendoClassicBookmarkUrl`) |
 | Classic entry opener hook | `packages/MainUI/hooks/useOpenLegacyMenuEntry.ts` |
 | Drawer menu dispatch | `packages/MainUI/components/Sidebar.tsx` (`handleClick`) |
 | Home widget | `packages/MainUI/screens/Home/widgets/renderers/RecentlyViewedRenderer.tsx` |
