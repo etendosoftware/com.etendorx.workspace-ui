@@ -807,3 +807,15 @@ html.theme-transitioning *::after {
   outline: 2px solid var(--ui-focus-ring);
   outline-offset: 2px;
 }
+
+/*
+ * The menu search marks its focus on its own rounded field: the offset ring drew a square box around the input,
+ * apart from the field, on every click (a text field matches :focus-visible on click too).
+ */
+.drawer-search input:focus-visible {
+  outline: none;
+}
+
+.drawer-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--ui-focus-ring);
+}
