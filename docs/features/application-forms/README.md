@@ -98,6 +98,7 @@ cache reset) or the server restarted, so the new `formUrl` is served.
 | Backend tests | `com.etendoerp.metadata/src-test/src/com/etendoerp/metadata/builders/MenuBuilderTest.java` |
 | Classic popup URLs and openers | `packages/MainUI/utils/menu/legacyMenuEntry.ts` (`buildFormUrl`) |
 | Classic tab bookmark URL | `packages/MainUI/utils/url/utils.ts` (`buildEtendoClassicBookmarkUrl`) |
+| E2E (`@regression`) | `playwright-tests/e2e/regression/11_Navigation/NAVfApplicationFormFromMenuTest.spec.ts`: a core form opens inside the Classic application |
 | Classic entry opener hook | `packages/MainUI/hooks/useOpenLegacyMenuEntry.ts` |
 | Drawer menu dispatch | `packages/MainUI/components/Sidebar.tsx` (`handleClick`) |
 | Home widget | `packages/MainUI/screens/Home/widgets/renderers/RecentlyViewedRenderer.tsx` |
