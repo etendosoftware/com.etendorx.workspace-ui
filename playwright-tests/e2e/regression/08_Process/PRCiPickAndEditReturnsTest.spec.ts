@@ -39,6 +39,20 @@ async function selectorOptions(page: Page, row: Locator, label: string): Promise
   return texts.map((text) => text.trim()).filter(Boolean);
 }
 
+/**
+ * Deselecting a row discards its edits, as Classic `discardEdits`: twice, so a first edit never becomes the value
+ * the row gets back. Leaves the row selected with the delivered value.
+ */
+async function expectDeselectDiscardsEdits(app: App, row: Locator, label: string, edited: string): Promise<void> {
+  const delivered = await numericCell(row, label).inputValue();
+  for (const round of [1, 2]) {
+    await numericCell(row, label).fill(edited);
+    await app.grid.setRowSelected(row, false);
+    await app.grid.setRowSelected(row, true);
+    await expect(numericCell(row, label), `deselect ${round} keeps the edited ${label}`).toHaveValue(delivered);
+  }
+}
+
 /** Creates the header of a return document for `partnerId` and returns its document number. */
 async function createReturnHeader(app: App, window: WindowKey, partnerId: string): Promise<string> {
   await app.sidebar.navigateTo(window);
@@ -130,6 +144,7 @@ test.describe("Pick/Edit grids of returns and reservations @regression @process"
     // Return from Customer: the selector of the selected shipment line shows its value and offers the reasons
     const returnNo = await createReturnHeader(app, "returnFromCustomer", data.BUSINESS_PARTNER.CUSTOMER_A.id);
     const shipmentLine = await pickLine(app, SHIPMENT_NUMBER, shipmentNo);
+    await expectDeselectDiscardsEdits(app, shipmentLine, RETURNED, RETURNED_QUANTITY);
     const reasonCell = shipmentLine.getByRole("combobox", { name: RETURN_REASON, exact: true });
     await expect(reasonCell, "the cell shows the label of its field").not.toContainText(RETURN_REASON);
     const reasons = await selectorOptions(page, shipmentLine, RETURN_REASON);
