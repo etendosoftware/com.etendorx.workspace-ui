@@ -35,7 +35,7 @@ describe("processGridStyles", () => {
   it("reuses the header, cell and body styles of the window grid", () => {
     const sx = getProcessGridSx(windowGridSx, 300);
 
-    expect(sx.headCell).toEqual([windowGridSx.tableHeadCell, PROCESS_GRID_HEAD_CELL_SX]);
+    expect(sx.headCell).toEqual({ ...(windowGridSx.tableHeadCell as object), ...PROCESS_GRID_HEAD_CELL_SX });
     expect(sx.bodyCell).toBe(windowGridSx.tableBodyCell);
     expect(sx.body).toBe(windowGridSx.tableBody);
   });

@@ -70,7 +70,8 @@ export const getProcessGridSx = (sx: GridSx, height: number) => ({
     height: `${height}px`,
     maxHeight: `${height}px`,
   } as SxProps<Theme>,
-  headCell: [sx.tableHeadCell, PROCESS_GRID_HEAD_CELL_SX] as SxProps<Theme>,
+  // One object: MRT spreads the cell sx into its own, so an sx array would drop the window grid styles.
+  headCell: { ...(sx.tableHeadCell as object), ...PROCESS_GRID_HEAD_CELL_SX } as SxProps<Theme>,
   bodyCell: sx.tableBodyCell,
   body: sx.tableBody,
 });
