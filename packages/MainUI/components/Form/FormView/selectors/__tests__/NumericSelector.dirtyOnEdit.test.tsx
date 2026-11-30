@@ -76,10 +76,11 @@ describe("NumericSelector - dirtyOnEdit", () => {
   describe("an entry that changes nothing (ETP-6338)", () => {
     /** The default values of the form, and what the form holds at the end. */
     const renderWith = (defaultValue: unknown, ui: React.ReactElement) => {
-      let values: Record<string, unknown> = {};
+      let read: () => Record<string, unknown> = () => ({});
       const Capture = () => {
         const { getValues } = useFormContext();
-        values = getValues();
+        // What the form holds now, not what it held at the last render
+        read = getValues;
         return null;
       };
       const Form = () => {
@@ -93,7 +94,7 @@ describe("NumericSelector - dirtyOnEdit", () => {
         );
       };
       render(<Form />);
-      return () => values[FIELD_NAME];
+      return () => read()[FIELD_NAME];
     };
 
     it("does not mark the field as edited when it is entered and left", () => {
@@ -126,6 +127,35 @@ describe("NumericSelector - dirtyOnEdit", () => {
 
       expect(screen.getByTestId("dirty")).toHaveTextContent("true");
       expect(held()).toBe(3);
+    });
+  });
+
+  describe("a form that already has changes (ETC-63)", () => {
+    it("holds the typed number before the field is left, so the callout of the field reads it", () => {
+      let read: () => Record<string, unknown> = () => ({});
+      const Capture = () => {
+        read = useFormContext().getValues;
+        return null;
+      };
+      const Form = () => {
+        const methods = useForm({ defaultValues: { [FIELD_NAME]: 2, other: "" } });
+        // Another field was edited: the form is dirty, as a new line is once its product is chosen
+        methods.setValue("other", "changed", { shouldDirty: true });
+        return (
+          <FormProvider {...methods}>
+            <UnifiedNumericSelector field={field} />
+            <Capture />
+          </FormProvider>
+        );
+      };
+      render(<Form />);
+      const input = screen.getByRole("textbox");
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: "1" } });
+
+      // No blur yet: the callout of the field runs when the field is left, before the blur handler of the selector
+      expect(read()[FIELD_NAME]).toBe(1);
     });
   });
 });
