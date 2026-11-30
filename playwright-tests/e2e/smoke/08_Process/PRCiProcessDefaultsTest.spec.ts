@@ -1,6 +1,8 @@
 import { expect, test } from "../../support/fixtures";
 
 const PLACEHOLDER = "Select an option";
+/** An organization that is not the first of the list in alphabetical order ("Spain"), where a first option would show. */
+const SESSION_ORGANIZATION = "USA";
 
 /**
  * Initial values of the parameters of a process, as Classic (ETP-6344). A parameter the process gives a default
@@ -8,12 +10,17 @@ const PLACEHOLDER = "Select an option";
  * starts empty, and the organization of the session is not poured into it.
  */
 test.describe("Process parameters - default values @smoke @process", () => {
-  test("Generate Invoices starts on the organization of the session", async ({ app, page }) => {
-    await app.sidebar.search("generate invoices");
-    await page.getByRole("button", { name: "Generate Invoices" }).first().click();
+  test.describe("session in another organization", () => {
+    test.use({ session: { login: true, role: { organizationName: SESSION_ORGANIZATION } } });
 
-    // The role of the suite works in the organization "Spain": the first one in alphabetical order is another
-    await expect(app.field.selector("Invoice Organization")).toContainText("Spain", { timeout: 30_000 });
+    test("Generate Invoices starts on the organization of the session", async ({ app, page }) => {
+      await app.sidebar.search("generate invoices");
+      await page.getByRole("button", { name: "Generate Invoices" }).first().click();
+
+      await expect(app.field.selector("Invoice Organization")).toContainText(SESSION_ORGANIZATION, {
+        timeout: 30_000,
+      });
+    });
   });
 
   test("Valued Stock Report starts with an empty organization, not an internal code", async ({ app, page }) => {
