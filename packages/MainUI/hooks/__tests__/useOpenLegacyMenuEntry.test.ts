@@ -42,10 +42,12 @@ describe("useOpenLegacyMenuEntry", () => {
     jest.clearAllMocks();
   });
 
-  it("opens a form in its Classic popup with the address resolved by the backend", () => {
+  it("opens a form in its Classic popup, as a Classic tab with the address resolved by the backend", () => {
     expect(openEntry(buildItem({ type: "Form", formId: "F1", formUrl: MODULE_FORM_URL }))).toBe(true);
 
-    expect(openLegacyManualProcess).toHaveBeenCalledWith(expect.stringContaining(`url=${MODULE_FORM_URL}&`), {
+    const formUrl = jest.mocked(openLegacyManualProcess).mock.calls[0][0];
+    expect(decodeURIComponent(formUrl)).toContain(`obManualURL:__${MODULE_FORM_URL}__`);
+    expect(openLegacyManualProcess).toHaveBeenCalledWith(formUrl, {
       title: "drawer.legacyWindowPopupBlocked",
       openLabel: "drawer.openLegacyWindow",
     });

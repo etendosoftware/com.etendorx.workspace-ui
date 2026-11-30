@@ -1329,6 +1329,25 @@ describe("buildEtendoClassicBookmarkUrl", () => {
     expect(result).toContain("#");
   });
 
+  describe("formId", () => {
+    const buildFormBookmark = (formId?: string) =>
+      buildEtendoClassicBookmarkUrl({ baseUrl, processUrl, tabTitle, kioskMode: true, token: null, formId });
+
+    it("should add the formId to the Classic tab when it is provided", () => {
+      expect(buildFormBookmark("F1")).toContain("formId:__F1__");
+    });
+
+    it("should build the same URL as before when formId is not provided", () => {
+      const result = buildFormBookmark();
+
+      expect(result).not.toContain("formId");
+      expect(result).toBe(
+        buildEtendoClassicBookmarkUrl({ baseUrl, processUrl, tabTitle, kioskMode: true, token: null })
+      );
+      expect(result).toContain("obManualURL:__/ad_actionButton/ExpenseSOrder.html__,command:__DEFAULT__");
+    });
+  });
+
   describe("params", () => {
     // The SmartClient hash parser (isc.JSON.decode after __→") does NOT run
     // decodeURIComponent on the fragment. Any %26/%3D left there propagates
