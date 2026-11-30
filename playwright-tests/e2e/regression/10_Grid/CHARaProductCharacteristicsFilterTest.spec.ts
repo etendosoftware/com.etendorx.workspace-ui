@@ -173,11 +173,11 @@ test.describe("Grid - Product characteristics filter @regression @grid", () => {
     const filter = app.characteristicsFilter;
     await filter.open();
 
-    // Two characteristics: only the products with both, as one exists criterion per characteristic.
-    // The request of the first value can still be in flight when the second is checked, so the request
-    // that carries both criteria is looked for among all of them instead of taking the next one.
+    // Two characteristics: only the products with both, as one exists criterion per characteristic. The first
+    // value waits for its own request, and the request that carries both criteria is looked for among all of
+    // them instead of taking the next one: on a slow machine a request can still be in flight after the click.
     const fetches = collectGridFetches(app.page, PRODUCT_TAB);
-    await filter.toggle(BIO);
+    await filter.toggleAndCapture(PRODUCT_TAB, BIO);
     await filter.toggle(ML_330);
     const characteristicsCriteriaOf = (params: DatasourceRequestParams) =>
       datasourceCriteria(params).find(
