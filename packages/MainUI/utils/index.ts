@@ -200,10 +200,13 @@ const NOT_EQUALS_ALIAS_PATTERN = /(@[#$]?[a-zA-Z_]\w*@)\s*[\^-]\s*(?=['"@])/g;
  */
 export const EMPTY_AS_UNDEFINED_FUNCTION = "emptyAsUndefined";
 
-// A field read, as the parser writes it or as the expressions spell it (`context.Name`, `context["Name"]`,
-// `currentValues["Name"]`), compared with the literal undefined.
-const FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
-  /(\((?:currentValues|context)\[[^\]]+\]\s*\?\?\s*(?:currentValues|context)\[[^\]]+\]\)|(?:currentValues|context)(?:\.[$\w]+|\[\s*(['"])[^'"\]]+\2\s*\]))\s*(===|!==|==|!=)\s*undefined\b/g;
+// A field read compared with the literal undefined, in the two ways it can be written. Two simple patterns, as one
+// that holds both is too complex to read: the read the parser writes for `@Name@`, and the one the expressions
+// spell as `context.Name` or `context["Name"]`.
+const PARSED_FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
+  /(\((?:currentValues|context)\[[^\]]+\] \?\? (?:currentValues|context)\[[^\]]+\]\))\s*([!=]==?)\s*undefined\b/g;
+const CONTEXT_FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
+  /((?:currentValues|context)(?:\.[$\w]+|\["[^"\]]+"\]|\['[^'\]]+'\]))\s*([!=]==?)\s*undefined\b/g;
 
 /**
  * Transforms Etendo dynamic expression syntax to valid JavaScript code.
@@ -311,7 +314,10 @@ export const parseDynamicExpression = (expr: string) => {
   const expr6 = expr5.replace(/OB\.getFilterExpression\s*\([^)]*\)/g, "null");
 
   // Classic treats an empty field as "undefined", so a comparison of a field with undefined reads it that way
-  return expr6.replace(FIELD_COMPARED_WITH_UNDEFINED_PATTERN, `${EMPTY_AS_UNDEFINED_FUNCTION}($1) $3 undefined`);
+  const emptyAsUndefined = `${EMPTY_AS_UNDEFINED_FUNCTION}($1) $2 undefined`;
+  return expr6
+    .replace(PARSED_FIELD_COMPARED_WITH_UNDEFINED_PATTERN, emptyAsUndefined)
+    .replace(CONTEXT_FIELD_COMPARED_WITH_UNDEFINED_PATTERN, emptyAsUndefined);
 };
 
 export const buildQueryString = ({
