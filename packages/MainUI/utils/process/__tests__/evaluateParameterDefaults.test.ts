@@ -199,11 +199,11 @@ describe("seedSessionColumnDefaults", () => {
     expect(values[CLIENT_NAME]).toBe("client-1");
   });
 
-  it("seeds AD_Org_ID from the #-prefixed session key when blank", () => {
+  it("does not seed AD_Org_ID: a parameter without a default starts empty, as in Classic (ETP-6344)", () => {
     const params = { org: orgParam };
     const values: Record<string, unknown> = {};
     seedSessionColumnDefaults(values, params, SESSION);
-    expect(values[ORG_NAME]).toBe("org-1");
+    expect(ORG_NAME in values).toBe(false);
   });
 
   it("falls back to the un-prefixed session key", () => {

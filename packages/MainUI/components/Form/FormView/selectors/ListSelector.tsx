@@ -19,10 +19,19 @@ import { useMemo } from "react";
 import { useWatch } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { filterActiveListOptions, restrictListOptionsToEntries, type ListEntry } from "@/utils/form/listOptions";
+import { useDefaultFirstOption } from "@/hooks/useDefaultFirstOption";
 import Select from "./components/Select/Select";
 import type { SelectProps } from "./components/types";
 
-export const ListSelector = ({ field, isReadOnly }: { field: Field; isReadOnly: boolean }) => {
+export const ListSelector = ({
+  field,
+  isReadOnly,
+  isProcessModal,
+}: {
+  field: Field;
+  isReadOnly: boolean;
+  isProcessModal?: boolean;
+}) => {
   // `entries` are the values the server allows for the field (validation rule applied), refreshed by callouts.
   const [currentValue, entries] = useWatch({ name: [field.hqlName, `${field.hqlName}$_entries`] }) as [
     unknown,
@@ -40,6 +49,9 @@ export const ListSelector = ({ field, isReadOnly }: { field: Field; isReadOnly: 
 
     return [];
   }, [field.refList, currentValue, entries]);
+
+  // A mandatory list of a process starts on its first option when nothing else sets it, as Classic does
+  useDefaultFirstOption({ field, options, loading: false, enabled: Boolean(isProcessModal) });
 
   return (
     <Select name={field.hqlName} options={options} isReadOnly={isReadOnly} field={field} data-testid="Select__2483fb" />

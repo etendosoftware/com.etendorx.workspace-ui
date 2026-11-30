@@ -221,8 +221,10 @@ export function seedBooleanParameterDefaults(
 
 // Process-parameter columns whose value Classic auto-fills from the request/session
 // context even when the parameter carries no `defaultValue` expression. The session
-// stores them under the "#"-prefixed key (e.g. "#AD_Client_ID").
-const SESSION_COLUMN_NAMES: readonly string[] = ["AD_Client_ID", "AD_Org_ID"];
+// stores them under the "#"-prefixed key (e.g. "#AD_Client_ID"). The organization is not here: a process
+// parameter of it starts with the default the process defines, and empty when it has none (Valued Stock
+// Report, ETP-6344) instead of the organization of the session.
+const SESSION_COLUMN_NAMES: readonly string[] = ["AD_Client_ID"];
 const SESSION_KEY_PREFIX = "#";
 
 /** A value counts as empty when it is null, undefined or the empty string. */
@@ -240,7 +242,7 @@ function resolveSessionColumnValue(column: string, session: Record<string, unkno
 }
 
 /**
- * Seeds session-global columns (AD_Client_ID / AD_Org_ID) that have no `defaultValue`
+ * Seeds the session-global column AD_Client_ID, when the parameter has no `defaultValue`
  * expression. Classic pre-fills these from the request/session context, but
  * DefaultsProcessActionHandler returns nothing for a parameter without an expression,
  * so a mandatory "Client"/"Organization" parameter would start empty. This mirrors
