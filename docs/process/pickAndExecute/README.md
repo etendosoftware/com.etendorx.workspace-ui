@@ -768,6 +768,21 @@ Classic puts it in the filter editor (`setFilterEditorCriteria`):
 Every other default keeps both channels as before. In the current dictionary this affects Match Statement's
 *Match* (`cleared = No`) and Copy from Orders' *Sales Transaction*.
 
+**Date filter expressions (ETC-56).** On a **date** column, `toColumnFilterSeedValue` seeds the value of the
+[date column filter](../../features/date-column-filter/README.md) and honors the operator of the expression
+(`components/ProcessModal/utils/dateFilterSeed.ts`):
+
+| Expression | Seeded value | Request | Column shows |
+|------------|--------------|---------|--------------|
+| `equals`, or a plain value | `2026-11-24` | `equals` (whole day) | `24/11/2026` |
+| `greaterOrEqual` | `2026-11-24 - ` | `greaterOrEqual` | `From 24/11/2026` |
+| `lessOrEqual` | ` - 2026-11-24` | `lessOrEqual` (end of the day) | `To 24/11/2026` |
+
+The date may come as the record context gives it (`dd-MM-yyyy`, what `view.getContextInfo()` returns) or as an ISO
+date or date-time. It is never read in the browser locale: before, `24-11-2026` was seeded as typed, sent as
+`equals` and read as `mm-dd` in a US browser, so the request failed ("Data Not Found"). Another operator, or a
+value that is not a real date, is seeded as before. The user removes the filter from the column, as any other.
+
 **Mandatory parameters.** The Execute button of a Pick & Execute process is enabled only when every visible mandatory
 parameter holds an actual value (`isMandatoryParameterMissing` with `requireActualValue`, as reports already did),
 following Classic `allRequiredParametersSet`. A default *expression* alone no longer counts, so a default that
@@ -895,6 +910,11 @@ Two shapes:
 - **Explicit id list** — `{ ids: ["id1", "id2"] }`.
 
 Filter expressions from `onLoad` are stored in `onLoadFilterExpressionsRef` and re-applied to the grid's filter state so the user sees the same slice the auto-select acted on.
+
+They are only seeded as column filters (not as hidden criteria), so the user can remove them. *Select Invoices
+and Orders* (Remittance) returns `{ "pending payments": { expectedDate: { operator: "lessOrEqual", value:
+<due date> } } }`, the criterion Classic adds in `OB.REM.ProcessPP.onLoadGrid` with `grid.setCriteria`; it becomes
+the "To <due date>" filter of the *Expected Date* column (see "Date filter expressions" in § 8.16).
 
 ### 9.5 Callouts and the payscript pipeline
 
