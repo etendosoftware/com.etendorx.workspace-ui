@@ -178,7 +178,7 @@ Two regression specs in `playwright-tests/e2e/regression/12_Session/` check the 
 login, session and preferences. See the [E2E suite](../../testing/playwright-e2e/README.md#feature-probes) for
 the data they use.
 
-- PREFa, in three files that run side by side (ETP-6295), each on preferences only its own tests read:
+- PREFa, in three files that run side by side (ETC-51), each on preferences only its own tests read:
   - `PREFaProductPreferencesTest.spec.ts`: accounting and translation tabs, the tree fetch limit (a broad filter on
     Account Tree is refused with `OBUIAPP_TooManyNodes`, with the limit of 200 the core ships) and
     `ShowProductCharacteristicsParents` (with 1, a grouped value of the product form shows its group, with a

@@ -81,7 +81,7 @@ test.describe("Form - autosave when changing tab or record @smoke @form", () => 
     await app.formSections.open(MORE_INFORMATION);
     await app.field.fill(ORDER_REFERENCE, FIRST_REFERENCE);
     // Saving an existing record reloads it into the form too, and that reload replaces the values: on a slow
-    // machine it came after the next value was typed and put the first one back (ETP-6295)
+    // machine it came after the next value was typed and put the first one back (ETC-51)
     await runAndWaitForFormInitialization(app.page, () => app.toolbar.save());
     // Saved: both saves answered, and the form has taken the saved record back as its reference
     await expect.poll(() => answered.length).toBe(2);

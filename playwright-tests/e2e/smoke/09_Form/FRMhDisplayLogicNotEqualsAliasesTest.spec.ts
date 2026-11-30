@@ -35,7 +35,7 @@ async function openCountry(app: App, name: string): Promise<void> {
  */
 test.describe("Form - display logic with the not-equals aliases ^ and - @smoke @form", () => {
   // Independent tests (each test overrides the tab metadata in its own page only): spread them over the workers instead of
-  // running them one after another in one worker, the tail of suite-01-base in CI (ETP-6295)
+  // running them one after another in one worker, the tail of suite-01-base in CI (ETC-51)
   test.describe.configure({ mode: "parallel" });
 
   for (const operator of NOT_EQUALS_OPERATORS) {

@@ -11,7 +11,7 @@ export const EXTRA_LOAD_PCT = 15;
 
 /**
  * A round whose container was held back this long by its CPU quota (cgroup throttling) had less CPU than
- * the others. Provisional: calibrated with the runs of the automatic PR check (ETP-6295).
+ * the others. Provisional: calibrated with the runs of the automatic PR check (ETC-51).
  */
 export const THROTTLED_WARN_MS = 2000;
 /** CPU statistics of the cgroup the process runs in (cgroup v2), present inside a container. */

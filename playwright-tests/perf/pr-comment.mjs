@@ -1,4 +1,4 @@
-// Publishes the report of the automatic "Performance" check (ETP-6295) as a comment of the PR, updating the
+// Publishes the report of the automatic "Performance" check (ETC-51) as a comment of the PR, updating the
 // same comment on every run instead of adding a new one. Run by the Playwright pipeline after perf:compare:
 //   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo PR_NUMBER=12 RESULT_FILE=… [REPORT_FILE=…] [BUILD_URL=…] \
 //     node perf/pr-comment.mjs

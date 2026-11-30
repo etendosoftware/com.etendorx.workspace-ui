@@ -1,8 +1,8 @@
 # Automatic "Performance" check of PRs
 
-- **Ticket:** ETP-6295 (epic ETP-6116, committee item N3, 2026-11-12)
+- **Ticket:** ETC-51 (epic ETP-6116, committee item N3, 2026-11-12)
 - **Repositories:** this one (`playwright-tests/perf/`) and `com.etendoerp.jenkins.pipelines`
-  (`playwright-automation/Jenkinsfile`, branch `feature/ETP-6295`)
+  (`playwright-automation/Jenkinsfile`, branch `feature/ETC-51`)
 
 ## Behavior
 

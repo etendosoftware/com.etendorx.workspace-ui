@@ -250,21 +250,21 @@ In the final runs `suite-01-base` takes ~151 s (was ~93 s); the leaf projects ru
 change. 142 tests passed in every run, none flaky. The budget for a PR is ~2 minutes more, so the CI job still runs
 everything; leaving the regression tier out of PRs would save ~36 s (see [Keeping the PR time](#keeping-the-pr-time)).
 
-### CI and the ETP-6295 changes
+### CI and the ETC-51 changes
 
-Jenkins builds 2227–2242 (before ETP-6295), read from their archived reports: **Run Playwright Tests** took 56 min
+Jenkins builds 2227–2242 (before ETC-51), read from their archived reports: **Run Playwright Tests** took 56 min
 (median, 47–78). `suite-01-base` took 24 min of wall time for 68 min of tests (the 3 workers always busy, every test
 ~9 times slower than locally: the pod is CPU-bound), `suite-05-regression` 12 min, the rest 3–7 min each. A login
 took 14.3 s per test, half of it in the profile menu; 9 attempts hung until the test timeout (6 of them on the
 profile menu click) and passed on the retry in ~20 s; PREFa, CHARa, FRMk, the mocked NAVa and GRDl failed their first
 attempt in most builds.
 
-ETP-6295 skips the profile menu when the login already landed there, bounds a stuck step to 60 s, records video and
+ETC-51 skips the profile menu when the login already landed there, bounds a stuck step to 60 s, records video and
 trace from the first retry in CI, starts PROe and FINe with their group, splits PREFa, runs the independent tests of
 the longest `suite-01-base` files in parallel and fixes the waits behind the CHARa, FRMk and SALa failures. Measured
 locally on a database installed from scratch, with `CI=1` (2 retries), same machine and database for both:
 
-| Project | `main` | ETP-6295 |
+| Project | `main` | ETC-51 |
 |---|---|---|
 | `suite-00-performance` | 0.96 min | 0.43 min |
 | `suite-01-base` (wall / tests) | 6.0 / 17.7 min | 3.7 / 11.1 min |
@@ -283,7 +283,7 @@ Apply in order, and stop as soon as the budget is met. Every pipeline change mus
 2. **Change-based selection**: a versioned map of path globs to area tags, diffed against the target branch
    (clones are shallow: fetch the base first); shared code (stores, contexts, api-client, `e2e/support`) runs
    everything.
-3. **Balance the projects**: split specs much longer than the rest of their project. Done in ETP-6295: PROe and
+3. **Balance the projects**: split specs much longer than the rest of their project. Done in ETC-51: PROe and
    FINe start with their group, PREFa is three files, independent tests of the longest `suite-01-base` files run in
    parallel.
 4. **Cache the environment**: installing the ERP costs more than the whole test stage; a prebuilt database and

@@ -2,7 +2,7 @@
  * The role, organization and warehouse a login opened, read from the `meta/session` answer the UI loads right
  * after it. The `app` fixture compares them with the profile a test asks for and only opens the profile menu
  * (and saves it as the user's default) when they differ: in a run, every login after the first already lands
- * in the default the first one saved. In CI that menu cost ~7 s of every test (ETP-6295).
+ * in the default the first one saved. In CI that menu cost ~7 s of every test (ETC-51).
  */
 
 /** The request the UI sends to load the session after logging in. */

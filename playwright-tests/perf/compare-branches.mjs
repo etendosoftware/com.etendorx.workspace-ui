@@ -45,7 +45,7 @@ const BASE_PORT = Number(process.env.BASE_PORT || 3201);
 const HEAD_PORT = Number(process.env.HEAD_PORT || 3202);
 const SKIP_BUILD = process.env.SKIP_BUILD === "1";
 const STRICT = process.env.STRICT === "1";
-// Automatic PR check (ETP-6295): where the pipeline reads the outcome and the report
+// Automatic PR check (ETC-51): where the pipeline reads the outcome and the report
 const RESULT_FILE = process.env.RESULT_FILE || "";
 const REPORT_FILE = process.env.REPORT_FILE || "";
 const WORKTREES_DIR = process.env.PERF_WORKTREES_DIR || path.join(os.homedir(), ".cache", "workspace-ui-perf-compare");

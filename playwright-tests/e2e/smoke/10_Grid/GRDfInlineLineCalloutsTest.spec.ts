@@ -45,7 +45,7 @@ const DOCUMENT_TARGETS = {
  */
 test.describe("Grid - callouts in the inline editing of document lines @smoke @grid", () => {
   // Independent tests (each test creates and deletes its own order (`created` is per worker)): spread them over the workers instead of
-  // running them one after another in one worker, the tail of suite-01-base in CI (ETP-6295)
+  // running them one after another in one worker, the tail of suite-01-base in CI (ETC-51)
   test.describe.configure({ mode: "parallel" });
 
   let created: { target: Target; id: string } | undefined;

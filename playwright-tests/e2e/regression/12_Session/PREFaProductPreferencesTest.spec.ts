@@ -44,7 +44,7 @@ test.afterEach(async ({ api }) => {
 });
 
 // PREFa is split in three files so its parts run side by side instead of being the last spec of
-// suite-05-regression (ETP-6295): ...ProductPreferences (Product window and tree), ...ReadOnlyTabPreferences
+// suite-05-regression (ETC-51): ...ProductPreferences (Product window and tree), ...ReadOnlyTabPreferences
 // (Goods Transaction window) and ...SessionPreferences (login, logout and filter messages). Each file changes
 // preferences that only its own tests read.
 /**

@@ -18,7 +18,7 @@ const IS_CI = Boolean(process.env.CI);
  * Longest a single action (click, fill, waitFor…) or navigation may take, unless the call gives its own timeout.
  * Without it a stuck step (a click on an element that never becomes actionable) burned the whole test timeout,
  * 360–720 s, before the retry recovered it in ~20 s. The slowest passing steps in CI were a 14 s click, a 22 s
- * typed text and a 6 s navigation (Jenkins builds 2227–2242, ETP-6295): 60 s leaves a slow pod 3–10 times that.
+ * typed text and a 6 s navigation (Jenkins builds 2227–2242, ETC-51): 60 s leaves a slow pod 3–10 times that.
  */
 const ACTION_TIMEOUT_MS = 60_000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
@@ -32,7 +32,7 @@ const FAILURE_EVIDENCE = IS_CI ? "on-first-retry" : "retain-on-failure";
 /**
  * Specs that take much longer than the rest of their group, each in a project of its own that starts with the
  * group: in one project the files start in alphabetical order, so they used to start last and run alone at the
- * end (PROe ~2 min, FINe ~4 min in CI, ETP-6295). The rest of the group is limited to GROUP_WORKERS so the third
+ * end (PROe ~2 min, FINe ~4 min in CI, ETC-51). The rest of the group is limited to GROUP_WORKERS so the third
  * worker is always free for the long spec, whatever order Playwright queues the projects of a phase in.
  */
 const LANDED_COST_SPEC = "**/03_Procurement/PROeOrderToLandedCostTest*";

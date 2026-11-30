@@ -130,7 +130,7 @@ export async function createProductsWithCharacteristics(
   dataSet: CharacteristicsDataSet,
   products: ProductSpec[]
 ): Promise<void> {
-  // Products do not depend on each other: created side by side, each one in order (ETP-6295)
+  // Products do not depend on each other: created side by side, each one in order (ETC-51)
   await Promise.all(products.map((product) => createProductWithCharacteristics(api, dataSet, product)));
 }
 

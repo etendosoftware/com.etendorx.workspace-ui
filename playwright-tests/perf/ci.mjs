@@ -1,4 +1,4 @@
-// The outcome of a perf:compare run for the automatic "Performance" check of a PR (ETP-6295). The pipeline
+// The outcome of a perf:compare run for the automatic "Performance" check of a PR (ETC-51). The pipeline
 // reads RESULT_FILE to set the GitHub status, so a run that could not measure says so instead of looking like
 // a pass or a regression. See README.md ("Automatic check on PRs").
 import fs from "node:fs";

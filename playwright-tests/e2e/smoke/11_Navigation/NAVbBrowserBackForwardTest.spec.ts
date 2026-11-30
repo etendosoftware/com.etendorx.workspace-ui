@@ -36,7 +36,7 @@ async function openOrderThenProduct(app: App, order: string, product: string): P
  */
 test.describe("Navigation - browser Back and Forward between windows and records @smoke @nav", () => {
   // Independent tests (read-only: the sample orders are never saved): spread them over the workers instead of
-  // running them one after another in one worker, the tail of suite-01-base in CI (ETP-6295)
+  // running them one after another in one worker, the tail of suite-01-base in CI (ETC-51)
   test.describe.configure({ mode: "parallel" });
 
   test("Back and Forward restore the window and the record of each step", async ({ app }) => {

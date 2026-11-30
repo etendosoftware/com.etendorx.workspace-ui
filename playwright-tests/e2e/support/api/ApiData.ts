@@ -170,7 +170,7 @@ const INVALID_CSRF_TOKEN = "InvalidCSRFToken";
 /**
  * Whether Classic rejected a datasource write for its CSRF token. Right after a login the app's own startup
  * requests can still be settling the server-side session, and a write sent meanwhile is rejected without
- * being applied (ETP-6295), so it is safe to send it again.
+ * being applied (ETC-51), so it is safe to send it again.
  */
 export function isInvalidCsrfTokenAnswer(body: unknown): boolean {
   return (body as { response?: WriteResponse })?.response?.error?.message === INVALID_CSRF_TOKEN;

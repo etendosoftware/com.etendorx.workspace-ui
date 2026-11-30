@@ -1,5 +1,5 @@
 // Tells the Playwright pipeline whether a PR changes performance-sensitive code (sensitive-paths.txt), before
-// it posts a "Performance" status: a PR that changes none gets no check at all (ETP-6295).
+// it posts a "Performance" status: a PR that changes none gets no check at all (ETC-51).
 //   BASE_REF=origin/main node perf/sensitive-check.mjs
 // Exit code: 0 = sensitive files changed, 10 = none, 2 = cannot tell (no base branch, not a checkout).
 import { execFileSync } from "node:child_process";

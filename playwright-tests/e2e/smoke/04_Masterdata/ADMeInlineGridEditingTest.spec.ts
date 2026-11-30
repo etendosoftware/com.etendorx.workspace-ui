@@ -23,7 +23,7 @@ const sentData = (request: Request) => JSON.parse(request.postData() ?? "{}").da
 
 test.describe("Master Data - Inline grid editing @smoke", () => {
   // Independent tests (each test edits its own uniqueValue() records): spread them over the workers instead of
-  // running them one after another in one worker, the tail of suite-01-base in CI (ETP-6295)
+  // running them one after another in one worker, the tail of suite-01-base in CI (ETC-51)
   test.describe.configure({ mode: "parallel" });
 
   test("Enter saves a new row exactly once", async ({ app, data, page }) => {
