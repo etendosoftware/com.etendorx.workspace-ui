@@ -518,6 +518,23 @@ export function buildDeselectedRecord(
   return { updated, changed };
 }
 
+/**
+ * Keeps a copy of each row the first time the datasource delivers it, for `buildDiscardedEdits`. A copy, because a
+ * cell edit writes on the row object in place (GridCellEditor) and the first edit of a row still holds the
+ * delivered object; only the first delivery, because a later sync can carry those in-place edits.
+ *
+ * @param delivered - The copies kept so far, by row id (mutated)
+ * @param rows - The rows the datasource delivered
+ */
+export function rememberDeliveredRows(delivered: Map<string, EntityData>, rows: EntityData[] | undefined): void {
+  for (const row of rows ?? []) {
+    const id = row?.id == null ? null : String(row.id);
+    if (id !== null && !delivered.has(id)) {
+      delivered.set(id, { ...row });
+    }
+  }
+}
+
 // Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
 const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
 
@@ -1970,7 +1987,8 @@ const WindowReferenceGrid = ({
   // Survives filter apply/remove and infinite-scroll page resets; cleared only when
   // the user explicitly deselects a row or calls handleClearSelections.
   const persistentSelectionRef = useRef<Map<string, EntityData>>(new Map());
-  // Rows as the datasource delivered them, by id: a deselected row gets these values back (buildDiscardedEdits).
+  // Copies of the rows as the datasource delivered them, by id: a deselected row gets these values back
+  // (buildDiscardedEdits).
   const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
@@ -2782,11 +2800,7 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
-    for (const record of rawRecords || []) {
-      if (record?.id != null) {
-        deliveredRowsRef.current.set(String(record.id), record);
-      }
-    }
+    rememberDeliveredRows(deliveredRowsRef.current, rawRecords);
     const prepared = (rawRecords || []).map((record: EntityData) =>
       record?.obSelected ? buildSelectedRecord(record) : record
     );

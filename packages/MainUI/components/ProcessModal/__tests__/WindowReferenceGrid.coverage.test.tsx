@@ -31,6 +31,7 @@ import {
   SQL_ORDER_BY_PARAM,
   buildDeselectedRecord,
   buildDiscardedEdits,
+  rememberDeliveredRows,
   applyEditToRows,
   applyEditToReadStore,
   buildValidatorCandidate,
@@ -561,6 +562,27 @@ describe("buildDiscardedEdits", () => {
   it("restores nothing for an unedited row or a row that was never delivered", () => {
     expect(buildDiscardedEdits({ ...delivered }, delivered)).toBeNull();
     expect(buildDiscardedEdits({ ...delivered, returned: 2 }, undefined)).toBeNull();
+  });
+});
+
+describe("rememberDeliveredRows", () => {
+  it("keeps the delivered values although a cell edit writes on the row object later", () => {
+    const delivered = new Map<string, EntityData>();
+    const row: EntityData = { id: "L1", returned: 0 };
+    rememberDeliveredRows(delivered, [row]);
+    row.returned = 4;
+    expect(buildDiscardedEdits(row, delivered.get("L1"))).toEqual({ returned: 0 });
+  });
+
+  it("does not take the values of a later delivery of the same row", () => {
+    const delivered = new Map<string, EntityData>();
+    rememberDeliveredRows(delivered, [{ id: "L1", returned: 0 }]);
+    rememberDeliveredRows(delivered, [
+      { id: "L1", returned: 4 },
+      { id: "L2", returned: 1 },
+    ]);
+    expect(delivered.get("L1")).toEqual({ id: "L1", returned: 0 });
+    expect(delivered.get("L2")).toEqual({ id: "L2", returned: 1 });
   });
 });
 
