@@ -29,9 +29,9 @@ interface UseDefaultFirstOptionParams {
   /** Restricts the behavior to process modals; standard windows keep their own defaults. */
   enabled: boolean;
   /**
-   * Whether an empty value takes the first option. A list does, as a mandatory Classic list. A table or foreign
-   * key does not, because Classic leaves it empty when the process gives it no default: it takes its option only
-   * when it has just one, and it replaces a value that is not among its options. Defaults to true.
+   * Whether an empty value takes the first option. A table or foreign key of a process does not, because Classic
+   * leaves it empty when the process gives it no default (Valued Stock Report, ETP-6344): it only replaces a value
+   * that is not among its options. Defaults to true.
    */
   selectWhenEmpty?: boolean;
 }
@@ -78,7 +78,7 @@ export const useDefaultFirstOption = ({
 
     const currentValue = getValues(fieldName);
     const isEmpty = currentValue === undefined || currentValue === null || currentValue === "";
-    if (!selectWhenEmpty && isEmpty && options.length !== 1) {
+    if (!selectWhenEmpty && isEmpty) {
       return;
     }
     if (isValueInOptions(currentValue, options)) {

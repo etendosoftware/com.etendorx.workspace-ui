@@ -15,12 +15,9 @@
  *************************************************************************
  */
 
-import { useEffect, useRef } from "react";
-import { useFormContext } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import Select from "@/components/Form/FormView/selectors/components/Select/Select";
 import { useTableDirDatasource } from "@/hooks/datasource/useTableDirDatasource";
-import { useProcessDefaultsReady } from "@/components/ProcessModal/ProcessDefaultsReadyContext";
 import { useDefaultFirstOption } from "@/hooks/useDefaultFirstOption";
 import { useSelectFieldOptions } from "@/hooks/useSelectFieldOptions";
 import type { ProcessSelectorContext } from "@/hooks/types";
@@ -50,31 +47,6 @@ export const TableDirSelector = ({
   });
   const options = useSelectFieldOptions(field, records);
   const columns = getPickListColumns(field.selector?.pickListColumns);
-
-  // A mandatory parameter of a process that starts empty asks for its options when the modal opens, not when it is
-  // focused: Classic loads them at once, so a parameter with a single option (the action of Add Payment) starts on it
-  const { getValues } = useFormContext();
-  const defaultsReady = useProcessDefaultsReady();
-  const optionsRequested = useRef(false);
-  const fieldName = field.hqlName || field.columnName || field.name;
-  useEffect(() => {
-    if (!isProcessModal || !defaultsReady || !field.isMandatory || optionsRequested.current) return;
-    if (loading || options.length > 0 || staticOptions !== undefined) return;
-    const value = getValues(fieldName);
-    if (value !== undefined && value !== null && value !== "") return;
-    optionsRequested.current = true;
-    refetch();
-  }, [
-    isProcessModal,
-    defaultsReady,
-    field.isMandatory,
-    loading,
-    options.length,
-    staticOptions,
-    getValues,
-    fieldName,
-    refetch,
-  ]);
 
   useDefaultFirstOption({ field, options, loading, enabled: Boolean(isProcessModal), selectWhenEmpty: false });
 

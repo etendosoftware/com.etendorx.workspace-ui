@@ -354,14 +354,7 @@ const ProcessParameterSelectorImpl = ({
               <GenericSelector parameter={parameter} readOnly={isReadOnly} data-testid="GenericSelector__dac06b" />
             );
           }
-          return (
-            <ListSelector
-              field={mappedField}
-              isReadOnly={isReadOnly}
-              isProcessModal={true}
-              data-testid="ListSelector__dac06b"
-            />
-          );
+          return <ListSelector field={mappedField} isReadOnly={isReadOnly} data-testid="ListSelector__dac06b" />;
 
         case "uploadfile":
           return (
