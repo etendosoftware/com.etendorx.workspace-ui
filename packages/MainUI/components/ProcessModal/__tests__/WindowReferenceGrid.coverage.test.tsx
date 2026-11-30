@@ -30,6 +30,7 @@ import {
   fireSelectionToggle,
   SQL_ORDER_BY_PARAM,
   buildDeselectedRecord,
+  buildDiscardedEdits,
   applyEditToRows,
   applyEditToReadStore,
   buildValidatorCandidate,
@@ -525,6 +526,41 @@ describe("syncPersistentSelection", () => {
     const record = makeRecord({ id: 7 as unknown as string });
     syncPersistentSelection(cache, [record], { "7": true });
     expect(cache.get("7")).toBe(record);
+  });
+});
+
+describe("buildDiscardedEdits", () => {
+  const delivered: EntityData = {
+    id: "L1",
+    returned: 0,
+    returnReason: null,
+    returnReason$_identifier: null,
+    amount: 0,
+  };
+
+  it("gives back the delivered values of the user edits and the script writes, with their labels", () => {
+    const current: EntityData = {
+      ...delivered,
+      returned: 3,
+      returnReason: "R1",
+      returnReason$_identifier: "Damaged",
+      obSelected: false,
+    };
+    expect(buildDiscardedEdits(current, delivered)).toEqual({
+      returned: 0,
+      returnReason: null,
+      returnReason$_identifier: null,
+    });
+  });
+
+  it("leaves the amount fields and the selection flag to the deselect reset", () => {
+    const current: EntityData = { ...delivered, amount: 5, payment: 5, obSelected: false };
+    expect(buildDiscardedEdits(current, delivered)).toBeNull();
+  });
+
+  it("restores nothing for an unedited row or a row that was never delivered", () => {
+    expect(buildDiscardedEdits({ ...delivered }, delivered)).toBeNull();
+    expect(buildDiscardedEdits({ ...delivered, returned: 2 }, undefined)).toBeNull();
   });
 });
 

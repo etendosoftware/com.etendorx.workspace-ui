@@ -518,6 +518,35 @@ export function buildDeselectedRecord(
   return { updated, changed };
 }
 
+// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
+const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
+
+/**
+ * Values that give a deselected row back the values the datasource delivered, as Classic
+ * `OBPickAndExecuteGrid.selectionChanged` does with `discardEdits`: the user edits and the values the selection
+ * script wrote (with their `$_identifier` labels) are dropped. The amount fields are left to the deselect reset.
+ *
+ * @param current - The row as the grid holds it now
+ * @param delivered - The row as the datasource delivered it; without it nothing is restored
+ * @returns The fields to restore, or null when the row has no edits
+ */
+export function buildDiscardedEdits(
+  current: EntityData,
+  delivered: EntityData | undefined
+): Record<string, EntityValue> | null {
+  if (!delivered) {
+    return null;
+  }
+  const restored: Record<string, EntityValue> = {};
+  const keys = new Set([...Object.keys(current), ...Object.keys(delivered)]);
+  for (const key of keys) {
+    if (!DISCARD_KEPT_FIELDS.has(key) && !Object.is(current[key], delivered[key])) {
+      restored[key] = delivered[key] as EntityValue;
+    }
+  }
+  return Object.keys(restored).length > 0 ? restored : null;
+}
+
 /**
  * WindowReferenceGrid Component
  * Displays a grid of referenced records that can be selected
@@ -1941,6 +1970,8 @@ const WindowReferenceGrid = ({
   // Survives filter apply/remove and infinite-scroll page resets; cleared only when
   // the user explicitly deselects a row or calls handleClearSelections.
   const persistentSelectionRef = useRef<Map<string, EntityData>>(new Map());
+  // Rows as the datasource delivered them, by id: a deselected row gets these values back (buildDiscardedEdits).
+  const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
   // Merge recordValues (static context) with currentValues (live form state)
@@ -2751,6 +2782,11 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
+    for (const record of rawRecords || []) {
+      if (record?.id != null) {
+        deliveredRowsRef.current.set(String(record.id), record);
+      }
+    }
     const prepared = (rawRecords || []).map((record: EntityData) =>
       record?.obSelected ? buildSelectedRecord(record) : record
     );
@@ -3476,28 +3512,46 @@ const WindowReferenceGrid = ({
   // (record, state) for each added (true) / removed (false) id. A removed record
   // may be off the current page, so it is resolved from the persistent cache then
   // from localRecords. Updates the baseline for the next diff.
-  const emitSelectionToggles = useCallback((selection: EntityData[]) => {
-    const currentIds = new Set(selection.map((r) => String(r.id)));
-    const byId = new Map(selection.map((r) => [String(r.id), r] as const));
-    const fire = (record: EntityData, state: boolean) =>
-      fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
-        handleRecordChangeRef.current?.(row, writes, { programmatic: true })
-      );
-    for (const id of currentIds) {
-      if (!prevSelectionIdsRef.current.has(id)) {
-        const record = byId.get(id);
-        if (record) fire(record, true);
-      }
+  // Classic `discardEdits` on deselect: once the selection scripts ran, the row gets the delivered values back.
+  // It is not an edit, so no validator or cell hook runs (Classic discards without change events).
+  const discardRowEdits = useCallback((id: string) => {
+    const rows = gridApiRef.current?.rows ?? localRecordsRef.current;
+    const current = rows.find((r) => String(r.id) === id);
+    const restored = current ? buildDiscardedEdits(current, deliveredRowsRef.current.get(id)) : null;
+    if (!restored) {
+      return;
     }
-    for (const id of prevSelectionIdsRef.current) {
-      if (!currentIds.has(id)) {
-        const record =
-          persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
-        if (record) fire(record, false);
-      }
-    }
-    prevSelectionIdsRef.current = currentIds;
+    const updatedRows = applyEditToRows(rows, id, restored);
+    publishDeliveredRows(gridApiRef, localRecordsRef, updatedRows);
+    setLocalRecords(updatedRows);
   }, []);
+
+  const emitSelectionToggles = useCallback(
+    (selection: EntityData[]) => {
+      const currentIds = new Set(selection.map((r) => String(r.id)));
+      const byId = new Map(selection.map((r) => [String(r.id), r] as const));
+      const fire = (record: EntityData, state: boolean) =>
+        fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
+          handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+        );
+      for (const id of currentIds) {
+        if (!prevSelectionIdsRef.current.has(id)) {
+          const record = byId.get(id);
+          if (record) fire(record, true);
+        }
+      }
+      for (const id of prevSelectionIdsRef.current) {
+        if (!currentIds.has(id)) {
+          const record =
+            persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
+          if (record) fire(record, false);
+          discardRowEdits(id);
+        }
+      }
+      prevSelectionIdsRef.current = currentIds;
+    },
+    [discardRowEdits]
+  );
 
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).
