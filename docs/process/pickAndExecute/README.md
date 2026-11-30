@@ -783,6 +783,18 @@ date or date-time. It is never read in the browser locale: before, `24-11-2026` 
 `equals` and read as `mm-dd` in a US browser, so the request failed ("Data Not Found"). Another operator, or a
 value that is not a real date, is seeded as before. The user removes the filter from the column, as any other.
 
+**Clear all column filters (ETC-56).** The funnel on the filter band of the checkbox column is a button
+(`SelectColumnHeader.tsx`, wired through `displayColumnDefOptions["mrt-row-select"]`). It removes every column
+filter at once (typed, picked in a list or calendar, or seeded by the defaults or the onLoad), which refetches the
+grid. Its tooltip is `processModal.gridToolbar.clearColumnFilters` and it is disabled while no column filter is
+applied. In the window grid the same funnel is only a drawing; the process grid hides it
+(`PROCESS_GRID_HEAD_CELL_SX`) and draws the button in its place, next to the select-all checkbox (multiple
+selection only).
+
+- **Difference with Classic:** the funnel of the Classic filter row also turns the implicit filter off. Here it
+  leaves the implicit filter alone, which keeps its own button in the grid bar, so one button never does both.
+- A grid whose tab hides the checkbox column (`obuiappShowSelect = false`) has no funnel.
+
 **Mandatory parameters.** The Execute button of a Pick & Execute process is enabled only when every visible mandatory
 parameter holds an actual value (`isMandatoryParameterMissing` with `requireActualValue`, as reports already did),
 following Classic `allRequiredParametersSet`. A default *expression* alone no longer counts, so a default that
