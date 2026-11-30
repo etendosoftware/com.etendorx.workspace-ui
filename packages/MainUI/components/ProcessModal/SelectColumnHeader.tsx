@@ -18,6 +18,7 @@
 import { FilterAlt } from "@mui/icons-material";
 import { Box, IconButton, Tooltip } from "@mui/material";
 import type { EntityData } from "@workspaceui/api-client/src/api/types";
+import { GRID_BAR_BUTTON_SX } from "./processGridStyles";
 import { type MRT_ColumnDef, MRT_SelectCheckbox, type MRT_TableInstance } from "material-react-table";
 
 /** Height of each band of the grid header (labels on top, filters below), as in `components/Table/styles.ts`. */
@@ -35,12 +36,12 @@ const FILTER_BAND_SX = {
   justifyContent: "center",
 } as const;
 
+/** The round grid-bar button, smaller to fit the 28px filter band, in the ink of the drawn funnel. */
 const CLEAR_BUTTON_SX = {
+  ...GRID_BAR_BUTTON_SX,
   width: "1.5rem",
   height: "1.5rem",
   color: "var(--ui-text)",
-  "&:hover": { backgroundColor: "var(--color-dynamic-main)", color: "var(--color-baseline-0)" },
-  "&.Mui-disabled": { color: "var(--color-transparent-neutral-30)" },
 } as const;
 
 interface ClearColumnFiltersButtonProps {
