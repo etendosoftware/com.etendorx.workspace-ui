@@ -205,7 +205,7 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
   // Field type mapping corrected - reference "10" now properly maps to TEXT
 
   const formMethods = useFormContext();
-  const { getValues, setValue, register, formState } = formMethods;
+  const { getValues, setValue, register, formState, getFieldState } = formMethods;
   const { isFormInitializing, isSettingInitialValues, setIsSettingInitialValues } = useFormInitializationContext();
   const { tab, record, parentRecord, parentTab, setAuxiliaryInputs } = useTabContext();
   const fieldsByColumnName = useMemo(() => getFieldsByColumnName(tab), [tab]);
@@ -458,7 +458,8 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
       if (isSettingInitialValues) return false;
 
       if (formMode === FormMode.NEW) {
-        const fieldState = formState.dirtyFields[field.hqlName];
+        // Read live: a value committed in the same blur is not yet in the dirty fields of this render
+        const fieldState = getFieldState(field.hqlName).isDirty;
         if (!fieldState) {
           if (isDebugCallouts()) {
             logger.debug(`[Callout] Skipped (field not dirty in NEW mode): ${field.hqlName}`, {
@@ -481,6 +482,7 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
       isSettingInitialValues,
       formMode,
       formState.dirtyFields,
+      getFieldState,
       dependentPropertyFields.length,
     ]
   );
@@ -593,7 +595,9 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
         {...{ [FORM_FIELD_NAME_ATTRIBUTE]: field.hqlName }}
         title={field.helpComment || ""}
         aria-describedby={field.helpComment ? `${field.name}-help` : ""}
-        onBlurCapture={(e) => {
+        // Bubbling, not capture: the control commits the value it holds (an autocompleted date, a math
+        // expression) in its own blur, which must run before the callout reads it
+        onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) {
             runCallout(true);
           }

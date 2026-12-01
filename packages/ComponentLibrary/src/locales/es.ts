@@ -436,6 +436,7 @@ const es = {
   processModal: {
     gridToolbar: {
       addRow: "Agregar fila",
+      clearColumnFilters: "Borrar todos los filtros de columna",
       deleteRow: "Eliminar fila",
       processingMessage: "Procesando...",
       fallbackMessage: {

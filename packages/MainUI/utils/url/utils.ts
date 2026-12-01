@@ -364,6 +364,19 @@ const buildObManualURL = (processUrl: string, params?: string): string => {
 };
 
 /**
+ * Builds the params of the {@code OBClassicWindow} bookmark tab, as the Classic menu does
+ * ({@code ob-application-menu.js}). {@code formId} is only added when given, because the bookmark
+ * serializes a missing value as {@code null}.
+ */
+const buildClassicTabParams = (obManualURL: string, tabTitle: string, formId?: string): Record<string, string> => {
+  const tabParams: Record<string, string> = { obManualURL, command: "DEFAULT", tabTitle };
+  if (formId) {
+    tabParams.formId = formId;
+  }
+  return tabParams;
+};
+
+/**
  * Builds a complete Etendo Classic URL using bookmark navigation.
  *
  * The generated URL:
@@ -417,6 +430,7 @@ export const buildEtendoClassicBookmarkUrl = ({
   kioskMode,
   token,
   params,
+  formId,
 }: {
   baseUrl: string;
   processUrl: string;
@@ -424,14 +438,12 @@ export const buildEtendoClassicBookmarkUrl = ({
   kioskMode: boolean;
   token: string | null;
   params?: string;
+  /** Application Form id of the entry: Classic passes it to the tab of every Form menu entry. */
+  formId?: string;
 }): string => {
   const processTab: EtendoBookmarkTab = {
     viewId: "OBClassicWindow",
-    params: {
-      obManualURL: buildObManualURL(processUrl, params),
-      command: "DEFAULT",
-      tabTitle: tabTitle,
-    },
+    params: buildClassicTabParams(buildObManualURL(processUrl, params), tabTitle, formId),
   };
 
   const bookmarkData = {

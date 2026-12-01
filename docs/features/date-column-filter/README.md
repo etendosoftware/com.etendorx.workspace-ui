@@ -63,6 +63,9 @@ The value stored for the column, and sent to the criteria builder, keeps the for
 A date typed in the column is converted to `YYYY-MM-DD` before it is applied, so the backend never receives an
 ambiguous `dd/mm` or `mm/dd` value.
 
+The same values are seeded from the date filter expressions of Pick and Execute grids, with their operator
+(ETC-56): see [Pick and Execute](../../process/pickAndExecute/README.md), § 8.16 "Date filter expressions".
+
 ## Decisions
 
 - **A "One date / Range" switch** rather than "one click = one day". The window always shows which kind of filter

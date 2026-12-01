@@ -429,6 +429,7 @@ const en = {
   processModal: {
     gridToolbar: {
       addRow: "Add row",
+      clearColumnFilters: "Clear all column filters",
       deleteRow: "Delete row",
       processingMessage: "Processing...",
       fallbackMessage: {

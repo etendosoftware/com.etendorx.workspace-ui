@@ -41,6 +41,10 @@ light and the dark theme) on `:focus-visible`. The rule is outside any cascade l
 `outline-none` utilities. Do not add `outline-none` or `focus:outline-none` to hide it. A component can still add
 its own extra cue (a background, a border), but the ring is always there.
 
+One exception: the menu search of the sidebar draws its focus as a thin border inside its own rounded field
+(`.drawer-search` in `global.css`), because the offset ring drew a square box apart from the field on every click (a
+text field matches `:focus-visible` on click too). The focus is still visible.
+
 ## Tests
 
 - **Unit**: query by role and name (`getByRole("button", { name })`), not by test id: if the role or the name is

@@ -64,6 +64,57 @@ export const DATASOURCE = {
     windowId: WINDOW_IDS.PRODUCT_CHARACTERISTIC,
     tabId: TABS.CHARACTERISTIC_HEADER,
   },
+  GOODS_RECEIPT: {
+    entity: "MaterialMgmtShipmentInOut",
+    windowId: WINDOW_IDS.GOODS_RECEIPT,
+    tabId: TABS.GOODS_RECEIPT_HEADER,
+  },
+  GOODS_RECEIPT_LINE: {
+    entity: "MaterialMgmtShipmentInOutLine",
+    windowId: WINDOW_IDS.GOODS_RECEIPT,
+    tabId: TABS.GOODS_RECEIPT_LINES,
+  },
+  GOODS_SHIPMENT: {
+    entity: "MaterialMgmtShipmentInOut",
+    windowId: WINDOW_IDS.GOODS_SHIPMENT,
+    tabId: TABS.GOODS_SHIPMENT_HEADER,
+  },
+  GOODS_SHIPMENT_LINE: {
+    entity: "MaterialMgmtShipmentInOutLine",
+    windowId: WINDOW_IDS.GOODS_SHIPMENT,
+    tabId: TABS.GOODS_SHIPMENT_LINES,
+  },
+  RETURN_FROM_CUSTOMER: {
+    entity: "Order",
+    windowId: WINDOW_IDS.RETURN_FROM_CUSTOMER,
+    tabId: TABS.RETURN_FROM_CUSTOMER_HEADER,
+  },
+  /** Lines of a customer return (`C_OrderLine`), what its Pick/Edit Lines process creates. */
+  RETURN_FROM_CUSTOMER_LINE: {
+    entity: "OrderLine",
+    windowId: WINDOW_IDS.RETURN_FROM_CUSTOMER,
+    tabId: TABS.RETURN_FROM_CUSTOMER_LINES,
+  },
+  RETURN_MATERIAL_RECEIPT: {
+    entity: "MaterialMgmtShipmentInOut",
+    windowId: WINDOW_IDS.RETURN_MATERIAL_RECEIPT,
+    tabId: TABS.RETURN_MATERIAL_RECEIPT_HEADER,
+  },
+  RETURN_MATERIAL_RECEIPT_LINE: {
+    entity: "MaterialMgmtShipmentInOutLine",
+    windowId: WINDOW_IDS.RETURN_MATERIAL_RECEIPT,
+    tabId: TABS.RETURN_MATERIAL_RECEIPT_LINES,
+  },
+  RETURN_TO_VENDOR_SHIPMENT: {
+    entity: "MaterialMgmtShipmentInOut",
+    windowId: WINDOW_IDS.RETURN_TO_VENDOR_SHIPMENT,
+    tabId: TABS.RETURN_TO_VENDOR_SHIPMENT_HEADER,
+  },
+  RETURN_TO_VENDOR_SHIPMENT_LINE: {
+    entity: "MaterialMgmtShipmentInOutLine",
+    windowId: WINDOW_IDS.RETURN_TO_VENDOR_SHIPMENT,
+    tabId: TABS.RETURN_TO_VENDOR_SHIPMENT_LINES,
+  },
   CHARACTERISTIC_VALUE: {
     entity: "CharacteristicValue",
     windowId: WINDOW_IDS.PRODUCT_CHARACTERISTIC,

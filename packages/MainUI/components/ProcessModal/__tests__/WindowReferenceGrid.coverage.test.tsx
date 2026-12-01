@@ -9,7 +9,7 @@ jest.mock("@/app/actions/revalidate", () => ({
 }));
 
 import { render, screen, fireEvent } from "@testing-library/react";
-import type { Column, EntityData } from "@workspaceui/api-client/src/api/types";
+import type { Column, EntityData, Field } from "@workspaceui/api-client/src/api/types";
 import {
   getBooleanEditProps,
   GridTopToolbar,
@@ -24,8 +24,14 @@ import {
   applyRecordValues,
   evaluateFieldReadOnlyLogic,
   buildGridCriteria,
-  resolveSortBy,
+  applyPickGridOrder,
+  applyTabExtraProperties,
+  EXTRA_PROPERTIES_PARAM,
+  fireSelectionToggle,
+  SQL_ORDER_BY_PARAM,
   buildDeselectedRecord,
+  buildDiscardedEdits,
+  rememberDeliveredRows,
   applyEditToRows,
   applyEditToReadStore,
   buildValidatorCandidate,
@@ -172,55 +178,98 @@ describe("WindowReferenceGrid Coverage Tests", () => {
     });
   });
 
-  describe("resolveSortBy", () => {
+  describe("applyPickGridOrder", () => {
     const rawColumns = [{ id: "col1", columnName: "col1", header: "Col 1" }] as Column[];
+    const ORDER_CLAUSE = "obSelected desc, lineNo";
+    const SQL_ORDER_CLAUSE = "2, 3";
 
-    it("returns getSortByString result when sorting is active", () => {
-      const sorting = [{ id: "col1", desc: false }];
-      const result = resolveSortBy(sorting, rawColumns, [], undefined);
-      expect(result).toBe("col1");
+    const order = (sorting: { id: string; desc: boolean }[], tab?: Record<string, string | null>) => {
+      const options: Record<string, unknown> = {};
+      applyPickGridOrder(options, sorting, rawColumns, tab);
+      return options;
+    };
+
+    it("sends the tab clauses as _orderBy and _sqlOrderBy and no default _sortBy", () => {
+      expect(order([], { hqlorderbyclause: ORDER_CLAUSE, sQLOrderByClause: SQL_ORDER_CLAUSE })).toEqual({
+        _orderBy: ORDER_CLAUSE,
+        [SQL_ORDER_BY_PARAM]: SQL_ORDER_CLAUSE,
+      });
     });
 
-    it("returns descending sort when desc=true", () => {
-      const sorting = [{ id: "col1", desc: true }];
-      const result = resolveSortBy(sorting, rawColumns, [], undefined);
-      expect(result).toBe("-col1");
+    it("sends nothing without clauses nor a user sort", () => {
+      expect(order([], { hqlorderbyclause: null, sQLOrderByClause: "" })).toEqual({});
+      expect(order([])).toEqual({});
     });
 
-    it("returns tabOrderBy when no sorting and no criteria", () => {
-      const result = resolveSortBy([], rawColumns, [], "documentDate");
-      expect(result).toBe("documentDate");
+    it("adds the user sort as _sortBy next to the tab clause", () => {
+      expect(order([{ id: "col1", desc: true }], { hqlorderbyclause: ORDER_CLAUSE })).toEqual({
+        _orderBy: ORDER_CLAUSE,
+        sortBy: "-col1",
+        isSorting: true,
+      });
+    });
+  });
+
+  describe("applyTabExtraProperties", () => {
+    it("asks for the property fields of the grid tab, as the window grids do", () => {
+      const options: Record<string, unknown> = {};
+      const fields = {
+        precision: { name: "Standard Precision", column: { propertyPath: "currency.standardPrecision" } },
+        amount: { name: "Amount", column: { propertyPath: "amount" } },
+      } as unknown as Record<string, Field>;
+
+      applyTabExtraProperties(options, fields);
+
+      expect(options).toEqual({ [EXTRA_PROPERTIES_PARAM]: "currency.standardPrecision" });
     });
 
-    it("returns -documentNo fallback when no sorting and criteria present", () => {
-      const result = resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined);
-      expect(result).toBe("-documentNo");
+    it("adds nothing when the tab has no property fields", () => {
+      const options: Record<string, unknown> = {};
+
+      applyTabExtraProperties(options);
+
+      expect(options).toEqual({});
+    });
+  });
+
+  describe("fireSelectionToggle", () => {
+    it("commits the values a subscriber wrote on the row, as a Classic selection function", () => {
+      const record = { id: "1", pending: 2, receiving: null } as unknown as EntityData;
+      const commit = jest.fn();
+
+      fireSelectionToggle(
+        [
+          (row) => {
+            (row as Record<string, unknown>).receiving = 2;
+          },
+        ],
+        record,
+        true,
+        commit
+      );
+
+      expect(commit).toHaveBeenCalledWith(record, { receiving: 2 });
     });
 
-    it("returns tabOrderBy over -documentNo fallback when both apply", () => {
-      const result = resolveSortBy([], rawColumns, [{ fieldName: "x" }], "myOrder");
-      expect(result).toBe("myOrder");
-    });
+    it("commits nothing when the subscribers wrote nothing, and keeps going after one fails", () => {
+      const record = { id: "1" } as EntityData;
+      const commit = jest.fn();
+      const second = jest.fn();
 
-    it("returns undefined when no sorting, no criteria and no tabOrderBy", () => {
-      const result = resolveSortBy([], rawColumns, [], undefined);
-      expect(result).toBeUndefined();
-    });
+      fireSelectionToggle(
+        [
+          () => {
+            throw new Error("boom");
+          },
+          second,
+        ],
+        record,
+        false,
+        commit
+      );
 
-    it("returns the classic default sort field without a tab order-by clause, even with criteria", () => {
-      expect(resolveSortBy([], rawColumns, [], undefined, "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [], null, "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [], "", "lineNo")).toBe("lineNo");
-      expect(resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined, "lineNo")).toBe("lineNo");
-    });
-
-    it("keeps the tab order-by clause and the user sort over the default sort field", () => {
-      expect(resolveSortBy([], rawColumns, [], "myOrder", "lineNo")).toBe("myOrder");
-      expect(resolveSortBy([{ id: "col1", desc: true }], rawColumns, [], undefined, "lineNo")).toBe("-col1");
-    });
-
-    it("keeps the documentNo fallback when the default sort field is empty", () => {
-      expect(resolveSortBy([], rawColumns, [{ fieldName: "x" }], undefined, "")).toBe("-documentNo");
+      expect(second).toHaveBeenCalledWith(record, false);
+      expect(commit).not.toHaveBeenCalled();
     });
   });
 
@@ -478,6 +527,62 @@ describe("syncPersistentSelection", () => {
     const record = makeRecord({ id: 7 as unknown as string });
     syncPersistentSelection(cache, [record], { "7": true });
     expect(cache.get("7")).toBe(record);
+  });
+});
+
+describe("buildDiscardedEdits", () => {
+  const delivered: EntityData = {
+    id: "L1",
+    returned: 0,
+    returnReason: null,
+    returnReason$_identifier: null,
+    amount: 0,
+  };
+
+  it("gives back the delivered values of the user edits and the script writes, with their labels", () => {
+    const current: EntityData = {
+      ...delivered,
+      returned: 3,
+      returnReason: "R1",
+      returnReason$_identifier: "Damaged",
+      obSelected: false,
+    };
+    expect(buildDiscardedEdits(current, delivered)).toEqual({
+      returned: 0,
+      returnReason: null,
+      returnReason$_identifier: null,
+    });
+  });
+
+  it("leaves the amount fields and the selection flag to the deselect reset", () => {
+    const current: EntityData = { ...delivered, amount: 5, payment: 5, obSelected: false };
+    expect(buildDiscardedEdits(current, delivered)).toBeNull();
+  });
+
+  it("restores nothing for an unedited row or a row that was never delivered", () => {
+    expect(buildDiscardedEdits({ ...delivered }, delivered)).toBeNull();
+    expect(buildDiscardedEdits({ ...delivered, returned: 2 }, undefined)).toBeNull();
+  });
+});
+
+describe("rememberDeliveredRows", () => {
+  it("keeps the delivered values although a cell edit writes on the row object later", () => {
+    const delivered = new Map<string, EntityData>();
+    const row: EntityData = { id: "L1", returned: 0 };
+    rememberDeliveredRows(delivered, [row]);
+    row.returned = 4;
+    expect(buildDiscardedEdits(row, delivered.get("L1"))).toEqual({ returned: 0 });
+  });
+
+  it("does not take the values of a later delivery of the same row", () => {
+    const delivered = new Map<string, EntityData>();
+    rememberDeliveredRows(delivered, [{ id: "L1", returned: 0 }]);
+    rememberDeliveredRows(delivered, [
+      { id: "L1", returned: 4 },
+      { id: "L2", returned: 1 },
+    ]);
+    expect(delivered.get("L1")).toEqual({ id: "L1", returned: 0 });
+    expect(delivered.get("L2")).toEqual({ id: "L2", returned: 1 });
   });
 });
 

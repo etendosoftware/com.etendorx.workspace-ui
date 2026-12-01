@@ -71,6 +71,9 @@ import { GridCellEditor } from "./GridCellEditor";
 import { getPayScriptRules } from "./callouts/genericPayScriptCallout";
 import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
+import { collectScriptWrites } from "./utils/gridCellContext";
+import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
+import { buildSelectColumnDef } from "./SelectColumnHeader";
 import { applyNumericMandatoryDefaults, collectMissingMandatory } from "./utils/validateMandatoryFields";
 import { WindowReferenceGridProvider, useWindowReferenceGridContext } from "./WindowReferenceGridContext";
 import { getFieldReference } from "@/utils";
@@ -93,6 +96,8 @@ import {
 } from "@/utils/processes/definition/utils";
 import { logger } from "@/utils/logger";
 import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
+import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 import {
   buildGridVisibility,
   createGridProxy,
@@ -350,29 +355,82 @@ export function getSortByString(
 }
 
 /**
- * Resolves the sortBy string for the datasource options.
- * Extracted to reduce cognitive complexity of the datasourceOptions memo.
+ * Notifies the `onSelectionToggle` subscribers of a selected or deselected row (Classic `selectionFn(grid, record,
+ * state)`). Classic selection functions write the row directly (`record.receiving = record.pending`), so the values
+ * they write are committed like a programmatic edit: the cells, the selection and the payload then show them.
  *
- * Without a user sort: the tab order-by clause, otherwise the classic default sort field of the tab
- * (`defaultSortField`, from `OBViewGridComponent.getSortField`), otherwise the documentNo fallback when
- * criteria are active.
+ * @param subscribers - Script subscribers; one failing does not stop the rest
+ * @param record - The toggled row
+ * @param state - Whether the row was selected
+ * @param commitWrites - Commits the values the subscribers wrote on the row
  */
-export function resolveSortBy(
+export const fireSelectionToggle = (
+  subscribers: ReadonlyArray<(record: EntityData, state: boolean) => void>,
+  record: EntityData,
+  state: boolean,
+  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void
+): void => {
+  const before = { ...record };
+  for (const fn of subscribers) {
+    try {
+      fn(record, state);
+    } catch (error) {
+      logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
+    }
+  }
+  const writes = collectScriptWrites(before, record);
+  if (writes) {
+    commitWrites(record, writes);
+  }
+};
+
+/** Datasource parameter with the extra properties a grid fetches (classic `_extraProperties`). */
+export const EXTRA_PROPERTIES_PARAM = "_extraProperties";
+
+/**
+ * Asks the datasource for the property fields of the grid tab (e.g. `currency.standardPrecision`, read by the
+ * Doubtful Debt selection script), as Classic and the window grids do (ETP-6210): without them the rows lack the
+ * values a process script reads.
+ */
+export const applyTabExtraProperties = (options: Record<string, unknown>, fields?: Record<string, Field>): void => {
+  const extraProperties = buildTabExtraProperties(fields);
+  if (extraProperties) {
+    options[EXTRA_PROPERTIES_PARAM] = extraProperties;
+  }
+};
+
+/** Datasource parameter with the tab SQL order-by clause (classic `OB.Constants.SQL_ORDERBY_PARAMETER`). */
+export const SQL_ORDER_BY_PARAM = "_sqlOrderBy";
+
+/** Order clauses of the grid tab; the metadata sends a missing clause as null or "". */
+interface PickGridOrderTab {
+  hqlorderbyclause?: string | null;
+  sQLOrderByClause?: string | null;
+}
+
+/**
+ * Sets the order of a Pick and Execute grid fetch as Classic `OBPickAndExecuteGrid.getFetchRequestParams`:
+ * the tab clauses always travel untouched as `_orderBy` / `_sqlOrderBy`, and `_sortBy` only carries the sort
+ * the user chose. Classic never applies a default sort field to these grids, so a datasource that sorts its
+ * own rows (e.g. Manage Stock) keeps its order.
+ */
+export function applyPickGridOrder(
+  options: Record<string, unknown>,
   sorting: MRT_SortingState,
   rawColumns: Column[],
-  finalCriteria: unknown[],
-  tabOrderBy: string | null | undefined,
-  defaultSortField?: string
-): string | undefined {
-  if (sorting.length > 0) {
-    return getSortByString(sorting, rawColumns, finalCriteria.length > 0);
+  tab?: PickGridOrderTab | null
+): void {
+  if (tab?.hqlorderbyclause) {
+    options[ORDER_BY_PARAM] = tab.hqlorderbyclause;
   }
-  // The metadata sends a missing clause as null (or ""): classic then sorts by its default field
-  if (!tabOrderBy && defaultSortField) {
-    return defaultSortField;
+  if (tab?.sQLOrderByClause) {
+    options[SQL_ORDER_BY_PARAM] = tab.sQLOrderByClause;
   }
-  const fallback = finalCriteria.length > 0 ? "-documentNo" : undefined;
-  return tabOrderBy ?? fallback;
+  if (sorting.length === 0) {
+    return;
+  }
+  options.sortBy = getSortByString(sorting, rawColumns, false);
+  options.isSorting = true;
 }
 
 /**
@@ -459,6 +517,52 @@ export function buildDeselectedRecord(
     changed = true;
   }
   return { updated, changed };
+}
+
+/**
+ * Keeps a copy of each row the first time the datasource delivers it, for `buildDiscardedEdits`. A copy, because a
+ * cell edit writes on the row object in place (GridCellEditor) and the first edit of a row still holds the
+ * delivered object; only the first delivery, because a later sync can carry those in-place edits.
+ *
+ * @param delivered - The copies kept so far, by row id (mutated)
+ * @param rows - The rows the datasource delivered
+ */
+export function rememberDeliveredRows(delivered: Map<string, EntityData>, rows: EntityData[] | undefined): void {
+  for (const row of rows ?? []) {
+    const id = row?.id == null ? null : String(row.id);
+    if (id !== null && !delivered.has(id)) {
+      delivered.set(id, { ...row });
+    }
+  }
+}
+
+// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
+const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
+
+/**
+ * Values that give a deselected row back the values the datasource delivered, as Classic
+ * `OBPickAndExecuteGrid.selectionChanged` does with `discardEdits`: the user edits and the values the selection
+ * script wrote (with their `$_identifier` labels) are dropped. The amount fields are left to the deselect reset.
+ *
+ * @param current - The row as the grid holds it now
+ * @param delivered - The row as the datasource delivered it; without it nothing is restored
+ * @returns The fields to restore, or null when the row has no edits
+ */
+export function buildDiscardedEdits(
+  current: EntityData,
+  delivered: EntityData | undefined
+): Record<string, EntityValue> | null {
+  if (!delivered) {
+    return null;
+  }
+  const restored: Record<string, EntityValue> = {};
+  const keys = new Set([...Object.keys(current), ...Object.keys(delivered)]);
+  for (const key of keys) {
+    if (!DISCARD_KEPT_FIELDS.has(key) && !Object.is(current[key], delivered[key])) {
+      restored[key] = delivered[key] as EntityValue;
+    }
+  }
+  return Object.keys(restored).length > 0 ? restored : null;
 }
 
 /**
@@ -862,14 +966,52 @@ export const withColumnReference = (field: { column?: FieldColumn; reference?: s
   return { ...field.column, reference: field.reference } as FieldColumn;
 };
 
+/** Classic spellings of a true Yes/No value: the datasource sends a boolean, a context sends "Y". */
+const TRUE_VALUES: ReadonlySet<unknown> = new Set([true, "Y", "true"]);
+
+/** Whether a grid column is a Yes/No one. */
+export const isBooleanColumn = (col: { column?: { reference?: string } | null }): boolean =>
+  getFieldReference(col.column?.reference) === FieldType.BOOLEAN;
+
+/**
+ * Text of a Yes/No cell, as Classic `OB.Utilities.getYesNoDisplayValue`: the Yes or No label, or nothing when the
+ * row has no value.
+ *
+ * @param value the row value
+ * @param t the translation function
+ */
+export const resolveYesNoLabel = (value: unknown, t: (key: "common.trueText" | "common.falseText") => string) => {
+  if (value === null || value === undefined || value === "") return "";
+  return TRUE_VALUES.has(value) ? t("common.trueText") : t("common.falseText");
+};
+
+/** Yes/No cell of a process grid that is not being edited: plain Yes/No text, as Classic, instead of a tag. */
+interface BooleanTextCellProps {
+  row: { original?: Record<string, unknown> };
+  column: { columnDef: { columnName: string; dbColumnName?: string } };
+}
+
+const BooleanTextCell = ({ row, column }: BooleanTextCellProps) => {
+  const { t } = useTranslation();
+  const { columnName, dbColumnName } = column.columnDef;
+  const value = row.original?.[columnName] ?? (dbColumnName ? row.original?.[dbColumnName] : undefined);
+  const label = resolveYesNoLabel(value, t);
+  return (
+    <span className="block truncate" title={label}>
+      {label}
+    </span>
+  );
+};
+
 /**
  * Cell of a read-only process grid column: numeric columns keep the formatted, right-aligned cell built by
- * `useColumns`; the rest show their plain value.
+ * `useColumns`, Yes/No columns show their Yes/No text and the rest show their plain value.
  *
  * @param col the column
  * @returns the cell renderer
  */
 export const getReadOnlyCell = (col: Column) => {
+  if (isBooleanColumn(col)) return BooleanTextCell;
   const numericCell = (col as Column & { fallbackCell?: unknown }).fallbackCell;
   if (isNumericReference(col.column?.reference) && typeof numericCell === "function") return numericCell;
   return ReadOnlyCellRenderer;
@@ -940,6 +1082,10 @@ export const GridCellRenderer = (props: any) => {
       return <span>{formatted || value}</span>;
     }
     return <span>{value ? String(value) : ""}</span>;
+  }
+
+  if (isBooleanColumn(column.columnDef)) {
+    return <BooleanTextCell {...props} data-testid="BooleanTextCell__ce8544" />;
   }
 
   // When this renderer is installed as the column's `Cell`, the *original*
@@ -1547,13 +1693,27 @@ function resolveBooleanSeedValue(column: Column | undefined, logic: unknown): st
 }
 
 /**
+ * The date filter a filter expression seeds into a date column, honoring its
+ * operator (`{ operator: "lessOrEqual", value: "24-11-2026" }` → " - 2026-11-24"),
+ * or `undefined` when the column is not a date or the value is not a date.
+ */
+function resolveDateSeedValue(column: Column | undefined, logic: unknown): string | undefined {
+  if (!column || !LegacyColumnFilterUtils.isDateField(column.columnName, column)) return undefined;
+  const operator = (logic as { operator?: unknown } | null)?.operator;
+  return toDateFilterSeedValue(operator, readFilterExpressionValue(logic));
+}
+
+/**
  * Value seeded into the MRT column filter for a default filter expression. As
  * in Classic (`setFilterEditorCriteria`), a Yes/No default becomes the column's
- * Yes/No selection, so the user can clear or change it; any other value is
+ * Yes/No selection, so the user can clear or change it; a date default becomes
+ * the column's date filter with the expression's operator; any other value is
  * seeded as before.
  */
 export function toColumnFilterSeedValue(column: Column | undefined, logic: unknown): unknown {
-  return resolveBooleanSeedValue(column, logic) ?? readFilterExpressionValue(logic);
+  return (
+    resolveBooleanSeedValue(column, logic) ?? resolveDateSeedValue(column, logic) ?? readFilterExpressionValue(logic)
+  );
 }
 
 /**
@@ -1828,6 +1988,9 @@ const WindowReferenceGrid = ({
   // Survives filter apply/remove and infinite-scroll page resets; cleared only when
   // the user explicitly deselects a row or calls handleClearSelections.
   const persistentSelectionRef = useRef<Map<string, EntityData>>(new Map());
+  // Copies of the rows as the datasource delivered them, by id: a deselected row gets these values back
+  // (buildDiscardedEdits).
+  const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
   // Merge recordValues (static context) with currentValues (live form state)
@@ -2165,23 +2328,9 @@ const WindowReferenceGrid = ({
       options.criteria = finalCriteria as unknown as Criteria[];
     }
 
-    // 8. Handle sorting
-    // When the user has sorted a column, use that; otherwise fall back to the tab's
-    // defined order-by clause (matching Classic's _orderBy on initial load), then to the
-    // classic default sort field of the tab, and finally to the documentNo fallback when
-    // criteria are active.
-    const tabOrderBy = stableWindowReferenceTab?.hqlorderbyclause || stableWindowReferenceTab?.sQLOrderByClause;
-    const sortBy = resolveSortBy(
-      sorting,
-      stableRawColumns,
-      finalCriteria,
-      tabOrderBy,
-      stableWindowReferenceTab?.defaultSortField
-    );
-    if (sortBy) {
-      options.sortBy = sortBy;
-      options.isSorting = true;
-    }
+    // 8. Handle sorting: the tab clauses as _orderBy/_sqlOrderBy, _sortBy only for a user sort (Classic)
+    applyPickGridOrder(options, sorting, stableRawColumns, stableWindowReferenceTab);
+    applyTabExtraProperties(options, stableWindowReferenceTab?.fields);
 
     if (options.ad_org_id) {
       options._org = options.ad_org_id;
@@ -2385,7 +2534,9 @@ const WindowReferenceGrid = ({
 
   // handleRecordChange is defined later using refs for stability
   // We use a ref to expose it to columns if needed before definition (though unlikely with current flow)
-  const handleRecordChangeRef = useRef<((row: any, changes: any) => void) | null>(null);
+  const handleRecordChangeRef = useRef<((row: any, changes: any, options?: { programmatic?: boolean }) => void) | null>(
+    null
+  );
 
   const columns = useMemo(() => {
     const finalColumns = columnsFromHook.length > 0 ? columnsFromHook : rawColumns;
@@ -2650,6 +2801,7 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
+    rememberDeliveredRows(deliveredRowsRef.current, rawRecords);
     const prepared = (rawRecords || []).map((record: EntityData) =>
       record?.obSelected ? buildSelectedRecord(record) : record
     );
@@ -3375,33 +3527,46 @@ const WindowReferenceGrid = ({
   // (record, state) for each added (true) / removed (false) id. A removed record
   // may be off the current page, so it is resolved from the persistent cache then
   // from localRecords. Updates the baseline for the next diff.
-  const emitSelectionToggles = useCallback((selection: EntityData[]) => {
-    const currentIds = new Set(selection.map((r) => String(r.id)));
-    const byId = new Map(selection.map((r) => [String(r.id), r] as const));
-    const fire = (record: EntityData, state: boolean) => {
-      for (const fn of selectionToggleSubsRef.current) {
-        try {
-          fn(record, state);
-        } catch (error) {
-          logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
+  // Classic `discardEdits` on deselect: once the selection scripts ran, the row gets the delivered values back.
+  // It is not an edit, so no validator or cell hook runs (Classic discards without change events).
+  const discardRowEdits = useCallback((id: string) => {
+    const rows = gridApiRef.current?.rows ?? localRecordsRef.current;
+    const current = rows.find((r) => String(r.id) === id);
+    const restored = current ? buildDiscardedEdits(current, deliveredRowsRef.current.get(id)) : null;
+    if (!restored) {
+      return;
+    }
+    const updatedRows = applyEditToRows(rows, id, restored);
+    publishDeliveredRows(gridApiRef, localRecordsRef, updatedRows);
+    setLocalRecords(updatedRows);
+  }, []);
+
+  const emitSelectionToggles = useCallback(
+    (selection: EntityData[]) => {
+      const currentIds = new Set(selection.map((r) => String(r.id)));
+      const byId = new Map(selection.map((r) => [String(r.id), r] as const));
+      const fire = (record: EntityData, state: boolean) =>
+        fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
+          handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+        );
+      for (const id of currentIds) {
+        if (!prevSelectionIdsRef.current.has(id)) {
+          const record = byId.get(id);
+          if (record) fire(record, true);
         }
       }
-    };
-    for (const id of currentIds) {
-      if (!prevSelectionIdsRef.current.has(id)) {
-        const record = byId.get(id);
-        if (record) fire(record, true);
+      for (const id of prevSelectionIdsRef.current) {
+        if (!currentIds.has(id)) {
+          const record =
+            persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
+          if (record) fire(record, false);
+          discardRowEdits(id);
+        }
       }
-    }
-    for (const id of prevSelectionIdsRef.current) {
-      if (!currentIds.has(id)) {
-        const record =
-          persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
-        if (record) fire(record, false);
-      }
-    }
-    prevSelectionIdsRef.current = currentIds;
-  }, []);
+      prevSelectionIdsRef.current = currentIds;
+    },
+    [discardRowEdits]
+  );
 
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).
@@ -3664,6 +3829,8 @@ const WindowReferenceGrid = ({
   const canDelete = windowReferenceTab?.obuiappCanDelete === true && !isReadOnlyTab;
   const enableRowSelectionFromMetadata = windowReferenceTab?.obuiappShowSelect !== false;
   const deleteRowLabel = t("processModal.gridToolbar.deleteRow");
+  const clearColumnFiltersLabel = t("processModal.gridToolbar.clearColumnFilters");
+  const allowsMultipleSelection = tabAllowsMultipleSelection(windowReferenceTab);
 
   // The Actions column is rendered iff at least one row would actually paint
   // a button. Hidden in two cases:
@@ -3721,7 +3888,7 @@ const WindowReferenceGrid = ({
       enableColumnResizing: true,
       enableGlobalFilter: false,
       enableRowSelection: enableRowSelectionFromMetadata,
-      enableMultiRowSelection: tabAllowsMultipleSelection(windowReferenceTab),
+      enableMultiRowSelection: allowsMultipleSelection,
       positionToolbarAlertBanner: "none",
       enablePagination: false,
       enableStickyHeader: true,
@@ -3785,6 +3952,7 @@ const WindowReferenceGrid = ({
       enableRowActions: showRowActions,
       positionActionsColumn: "first",
       displayColumnDefOptions: {
+        "mrt-row-select": buildSelectColumnDef(clearColumnFiltersLabel, allowsMultipleSelection),
         "mrt-row-actions": {
           size: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           minSize: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
@@ -3834,6 +4002,8 @@ const WindowReferenceGrid = ({
       canAdd,
       canDelete,
       deleteRowLabel,
+      clearColumnFiltersLabel,
+      allowsMultipleSelection,
       enableRowSelectionFromMetadata,
       enableEditingPredicate,
       showRowActions,
