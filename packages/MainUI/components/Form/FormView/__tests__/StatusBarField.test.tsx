@@ -144,6 +144,38 @@ describe("StatusBarField", () => {
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
+  it("shows a value as it is when the field has no list or it is not an array", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "45", colorValue: undefined, value: 45 });
+    const { unmount } = render(<StatusBarField field={makeField({ refList: undefined, name: "Quantity" })} />);
+    expect(screen.getByText("45")).toBeInTheDocument();
+    unmount();
+
+    render(
+      <StatusBarField
+        field={makeField({
+          refList: null as unknown as Field["refList"],
+          name: "Weight",
+          clientclass: "OBAddPercentageSign",
+        })}
+      />
+    );
+    expect(screen.getByText("45 %")).toBeInTheDocument();
+  });
+
+  it("shows No for a checkbox that is not checked", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "N", colorValue: undefined, value: false });
+    render(<StatusBarField field={makeField({ refList: [], name: "Delivered" })} />);
+
+    expect(screen.getByText("common.falseText")).toBeInTheDocument();
+  });
+
+  it("ignores a colour that is not a valid colour", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "DR", colorValue: "not-a-colour", value: "DR" });
+    render(<StatusBarField field={makeField()} />);
+
+    expect(screen.getByTestId("StatusBarTag__docStatus")).not.toHaveAttribute("data-tag-color");
+  });
+
   it("does not add a percentage sign to a number without that client class", () => {
     mockUseFieldValue.mockReturnValue({ displayValue: "45", colorValue: undefined, value: 45 });
     render(<StatusBarField field={makeField({ refList: [], name: "Quantity" })} />);
