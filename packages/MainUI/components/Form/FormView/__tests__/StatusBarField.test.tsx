@@ -97,6 +97,92 @@ describe("StatusBarField", () => {
     expect(screen.queryByTestId("StatusBarTag__docStatus")).not.toBeInTheDocument();
   });
 
+  it("shows a list value with its name even when the stored code is Y or N (Accounting Status)", () => {
+    const posted = makeField({
+      hqlName: "posted",
+      name: "Accounting Status",
+      refList: [
+        { value: "Y", label: "Posted", color: undefined },
+        { value: "N", label: "Unposted", color: undefined },
+      ],
+    });
+    mockUseFieldValue.mockReturnValue({ displayValue: "Y", colorValue: undefined, value: "Y" });
+    const { unmount } = render(<StatusBarField field={posted} />);
+    expect(screen.getByText("Posted")).toBeInTheDocument();
+    unmount();
+
+    mockUseFieldValue.mockReturnValue({ displayValue: "N", colorValue: undefined, value: "N" });
+    render(<StatusBarField field={posted} />);
+    expect(screen.getByText("Unposted")).toBeInTheDocument();
+  });
+
+  it("keeps Yes and No for a checkbox field", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "Y", colorValue: undefined, value: true });
+    render(<StatusBarField field={makeField({ refList: [], name: "Delivered" })} />);
+
+    expect(screen.getByText("common.trueText")).toBeInTheDocument();
+  });
+
+  it("adds the percentage sign to a field with the OBAddPercentageSign client class", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "45", colorValue: undefined, value: 45 });
+    render(
+      <StatusBarField field={makeField({ refList: [], name: "Delivery Status", clientclass: "OBAddPercentageSign" })} />
+    );
+
+    expect(screen.getByText("45 %")).toBeInTheDocument();
+  });
+
+  it("shows 0 with the percentage sign and nothing for an empty percentage", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "0", colorValue: undefined, value: 0 });
+    const field = makeField({ refList: [], name: "Invoice Status", clientclass: "OBAddPercentageSign" });
+    const { unmount } = render(<StatusBarField field={field} />);
+    expect(screen.getByText("0 %")).toBeInTheDocument();
+    unmount();
+
+    mockUseFieldValue.mockReturnValue({ displayValue: "", colorValue: undefined, value: null });
+    render(<StatusBarField field={field} />);
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+  });
+
+  it("shows a value as it is when the field has no list or it is not an array", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "45", colorValue: undefined, value: 45 });
+    const { unmount } = render(<StatusBarField field={makeField({ refList: undefined, name: "Quantity" })} />);
+    expect(screen.getByText("45")).toBeInTheDocument();
+    unmount();
+
+    render(
+      <StatusBarField
+        field={makeField({
+          refList: null as unknown as Field["refList"],
+          name: "Weight",
+          clientclass: "OBAddPercentageSign",
+        })}
+      />
+    );
+    expect(screen.getByText("45 %")).toBeInTheDocument();
+  });
+
+  it("shows No for a checkbox that is not checked", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "N", colorValue: undefined, value: false });
+    render(<StatusBarField field={makeField({ refList: [], name: "Delivered" })} />);
+
+    expect(screen.getByText("common.falseText")).toBeInTheDocument();
+  });
+
+  it("ignores a colour that is not a valid colour", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "DR", colorValue: "not-a-colour", value: "DR" });
+    render(<StatusBarField field={makeField()} />);
+
+    expect(screen.getByTestId("StatusBarTag__docStatus")).not.toHaveAttribute("data-tag-color");
+  });
+
+  it("does not add a percentage sign to a number without that client class", () => {
+    mockUseFieldValue.mockReturnValue({ displayValue: "45", colorValue: undefined, value: 45 });
+    render(<StatusBarField field={makeField({ refList: [], name: "Quantity" })} />);
+
+    expect(screen.getByText("45")).toBeInTheDocument();
+  });
+
   it("renders the field label with a colon", () => {
     mockUseFieldValue.mockReturnValue({ displayValue: "DR", colorValue: undefined, value: "DR" });
     render(<StatusBarField field={makeField()} />);

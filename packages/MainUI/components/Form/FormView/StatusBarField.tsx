@@ -22,6 +22,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import Tag from "@workspaceui/componentlibrary/src/components/Tag";
 import { isColorString, getContrastTextColor } from "@/utils/color/utils";
 import { statusConfig } from "@/utils/columnsConstants";
+import { isPercentageSignClientclass } from "@/utils/table/clientclassLink";
 
 const resolveTagColors = (color?: string) => {
   if (!color) return { tagColor: undefined, textColor: undefined };
@@ -35,17 +36,18 @@ export default function StatusBarField({ field }: { field: Field }) {
   const { displayValue, colorValue, value } = useFieldValue(field);
   const { t } = useTranslation();
 
+  // Classic shows a list value with its name, so the list is read before turning "Y"/"N" into Yes/No: the
+  // Accounting Status stores "Y"/"N" and reads "Posted"/"Unposted" (ETC-64)
+  const findListItem = (v: string) =>
+    field.refList && Array.isArray(field.refList) ? field.refList.find((item) => item.value === v) : undefined;
+
   const formatDisplayValue = (v: string) => {
+    const listItem = findListItem(v);
+    if (listItem) return listItem.label;
     if (v === "Y") return t("common.trueText");
     if (v === "N") return t("common.falseText");
-
-    if (field.refList && Array.isArray(field.refList)) {
-      const refItem = field.refList.find((item) => item.value === v);
-      if (refItem) {
-        return refItem.label;
-      }
-    }
-
+    // Classic's OBAddPercentageSign adds the sign after the value, as in "45 %"
+    if (v !== "" && isPercentageSignClientclass(field.clientclass)) return `${v} %`;
     return v;
   };
 
