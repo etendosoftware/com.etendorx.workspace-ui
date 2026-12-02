@@ -4,9 +4,6 @@ import type { Field } from "@workspaceui/api-client/src/api/types";
 import { useProcessDefinitionTrigger } from "@/hooks/useProcessDefinitionTrigger";
 import ProcessDefinitionModal from "@/components/ProcessModal/ProcessDefinitionModal";
 import { PROCESS_TYPES } from "@/utils/processes/definition/constants";
-import { useTabContext } from "@/contexts/tab";
-import { useToolbarContext } from "@/contexts/ToolbarContext";
-import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 
 interface ButtonSelectorProps {
   field: Field;
@@ -32,9 +29,6 @@ const ButtonSelector = ({ field, isReadOnly }: ButtonSelectorProps) => {
   const { getValues } = useFormContext();
   const { isProcessModalOpen, processButtonData, isLoading, triggerProcess, closeProcessModal } =
     useProcessDefinitionTrigger(field);
-  const { tab } = useTabContext();
-  const { formViewRefetch } = useToolbarContext();
-  const { triggerParentRefreshes } = useTabRefreshContext();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -51,16 +45,6 @@ const ButtonSelector = ({ field, isReadOnly }: ButtonSelectorProps) => {
       triggerProcess(processId);
     }
   }, [isReadOnly, isLoading, hasRefList, processId, triggerProcess]);
-
-  // A process run from a button of the form changes the record and can change its parents (totals, statuses,
-  // balances): they show their current values when it ends, as with the processes of the toolbar (ETC-58)
-  const handleProcessSuccess = useCallback(async () => {
-    closeProcessModal();
-    await formViewRefetch?.();
-    if (tab && tab.tabLevel > 0) {
-      await triggerParentRefreshes(tab.tabLevel);
-    }
-  }, [closeProcessModal, formViewRefetch, tab, triggerParentRefreshes]);
 
   const handleRefListSelect = useCallback(
     (_value: string) => {
@@ -96,7 +80,7 @@ const ButtonSelector = ({ field, isReadOnly }: ButtonSelectorProps) => {
             hover:bg-gray-50 hover:border-gray-400
             disabled:opacity-50 disabled:cursor-not-allowed
             focus:outline-none focus:ring-2 focus:ring-[var(--color-etendo-main)] focus:ring-offset-1">
-          {isLoading && <Spinner size={14} data-testid={`Spinner__${field.id}`} />}
+          {isLoading && <Spinner size={14} data-testid={"Spinner__" + field.id} />}
           {field.name}
           {hasRefList && (
             <svg
@@ -135,7 +119,7 @@ const ButtonSelector = ({ field, isReadOnly }: ButtonSelectorProps) => {
           onClose={closeProcessModal}
           button={processButtonData}
           contextRecord={getValues()}
-          onSuccess={handleProcessSuccess}
+          onSuccess={closeProcessModal}
           data-testid={`ProcessDefinitionModal__${field.id}`}
         />
       )}

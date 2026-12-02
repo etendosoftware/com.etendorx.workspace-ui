@@ -166,4 +166,26 @@ test.describe("Grid - deleting records clears what showed them @smoke @grid", ()
     expect(requestsForTheLine, "the deleted line was requested").toEqual([]);
     expect(errors.filter((text) => /invalid record|OrderLine/i.test(text))).toEqual([]);
   });
+
+  test("deleting the order itself clears the breadcrumb and closes the tabs of its lines", async ({
+    app,
+    data,
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await openOrderWithLines(app, page, data, 1);
+    const documentNo = await app.breadcrumb.documentNumber();
+    await expect(app.breadcrumb.root).toContainText(documentNo);
+    await expect(app.tabs.tab(LINES)).toBeVisible();
+
+    await app.toolbar.button("delete").click();
+    await confirmDelete(page);
+    // The order and its line are gone: nothing is deleted a second time when the test ends
+    createdOrder = undefined;
+
+    // Under the success message: the deleted order is not in the path and its child tabs are closed
+    await expect(app.breadcrumb.root).not.toContainText(documentNo, { timeout: WHILE_MESSAGE });
+    await expect(app.tabs.tab(LINES)).toBeHidden({ timeout: WHILE_MESSAGE });
+    await expect(page.getByText(DELETED), "the checks ran after the message was gone").toBeVisible();
+  });
 });
