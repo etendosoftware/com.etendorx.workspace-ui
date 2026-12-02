@@ -1,6 +1,6 @@
-import type { Locator } from "@playwright/test";
 import type { App } from "../../support/components";
 import { expect, test } from "../../support/fixtures";
+import { shownBalance } from "../../support/flows/financialAccount";
 import { DATASOURCE } from "../../support/registry/datasources";
 import { TABS } from "../../support/registry/windows";
 
@@ -9,16 +9,6 @@ const AMOUNT = 1.37;
 const PROCESS = "Process";
 const REACTIVATE = "Reactivate";
 const SETTLE_TIMEOUT = 20_000;
-/** The balance is the figure right before the currency in the row of the account: "-86,064.49", "EUR". */
-const CURRENCY = "EUR";
-
-/** The current balance of the account as its row shows it, as a number; NaN while the row is being loaded. */
-async function shownBalance(app: App, row: Locator): Promise<number> {
-  const cells = await app.grid.cellTexts(row);
-  const balance = cells[cells.indexOf(CURRENCY) - 1];
-  return balance ? Number(balance.replaceAll(",", "")) : Number.NaN;
-}
-
 /**
  * A process run on a transaction changes the current balance of its account, and the account shows the new value at
  * once, as in Classic, without refreshing the window (ETC-58). Process runs on a Classic page: the transaction was

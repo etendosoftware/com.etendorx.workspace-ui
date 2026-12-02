@@ -1,7 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import type { ApiData } from "../../support/api/ApiData";
 import type { App } from "../../support/components";
 import { expect, test } from "../../support/fixtures";
+import { shownBalance } from "../../support/flows/financialAccount";
 import { DATASOURCE } from "../../support/registry/datasources";
 import { TABS } from "../../support/registry/windows";
 
@@ -10,16 +11,7 @@ const DESTINATION = "Spain Cashbook";
 const DESTINATION_OPTION = "Spain Cashbook - EUR";
 const AMOUNT = 1.01;
 const SETTLE_TIMEOUT = 20_000;
-/** The balance is the figure right before the currency in the row of the account: "-86,064.49", "EUR". */
-const CURRENCY = "EUR";
 const REACTIVATE = "Reactivate";
-
-/** The current balance of the account as its row shows it, as a number; NaN while the row is being loaded. */
-async function shownBalance(app: App, row: Locator): Promise<number> {
-  const cells = await app.grid.cellTexts(row);
-  const balance = cells[cells.indexOf(CURRENCY) - 1];
-  return balance ? Number(balance.replaceAll(",", "")) : Number.NaN;
-}
 
 /**
  * Funds Transfer runs from the header of the account and changes the balance of two accounts, which show the new
