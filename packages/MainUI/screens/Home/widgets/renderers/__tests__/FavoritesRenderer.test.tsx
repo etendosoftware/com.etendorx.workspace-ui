@@ -3,18 +3,12 @@ import type { FavoritesWidgetData } from "@workspaceui/api-client/src/api/dashbo
 import FavoritesRenderer from "@/screens/Home/widgets/renderers/FavoritesRenderer";
 import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "../chipClasses";
 
-const mockSetWindowActive = jest.fn();
 const mockSeed = jest.fn();
 const mockPrefetchOnHover = jest.fn();
-const mockNewWindowIdentifier = jest.fn((windowId: string) => `${windowId}_123`);
+const mockOpenStoredMenuEntry = jest.fn();
 
-// Opening a window also requests its saved views: not what these tests check
-jest.mock("@/utils/savedViews/defaultViews", () => ({ prefetchWindowViewSettings: jest.fn() }));
-jest.mock("@/stores/windowStore", () => ({
-  useWindowStore: Object.assign(
-    (selector: (state: unknown) => unknown) => selector({ setWindowActive: mockSetWindowActive }),
-    { getState: () => ({ windows: {}, dirtyWindows: {}, setWindowActive: mockSetWindowActive }) }
-  ),
+jest.mock("@/hooks/useOpenStoredMenuEntry", () => ({
+  useOpenStoredMenuEntry: () => mockOpenStoredMenuEntry,
 }));
 
 jest.mock("@/stores/favoritesStore", () => ({
@@ -25,23 +19,12 @@ jest.mock("@/hooks/usePrefetchWindowOnHover", () => ({
   usePrefetchWindowOnHover: () => mockPrefetchOnHover,
 }));
 
-jest.mock("@/utils/window/utils", () => ({
-  getNewWindowIdentifier: (windowId: string) => mockNewWindowIdentifier(windowId),
-}));
-
 const mockGetCachedMenu = jest.fn(() => [] as unknown[]);
 jest.mock("@workspaceui/api-client/src/api/metadata", () => ({
   Metadata: { getCachedMenu: () => mockGetCachedMenu() },
 }));
 
-// The list is drawn with the live menu; unless a test sets it, it is the cached menu the click checks.
-let mockLiveMenu: unknown[] | undefined;
-jest.mock("@/hooks/useLiveMenu", () => ({ useLiveMenu: () => mockLiveMenu ?? mockGetCachedMenu() }));
-
-const mockNotifyEntryUnavailable = jest.fn();
-jest.mock("@/hooks/useEntryUnavailableNotice", () => ({
-  useEntryUnavailableNotice: () => mockNotifyEntryUnavailable,
-}));
+jest.mock("@/hooks/useLiveMenu", () => ({ useLiveMenu: () => mockGetCachedMenu() }));
 
 const dataWith = (items: Array<{ windowId: string; label: string }>) => ({ items }) as unknown as FavoritesWidgetData;
 
@@ -49,7 +32,6 @@ describe("FavoritesRenderer", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetCachedMenu.mockReturnValue([]);
-    mockLiveMenu = undefined;
   });
 
   it("shows a dash when there are no favorites", () => {
@@ -98,14 +80,16 @@ describe("FavoritesRenderer", () => {
     expect(mockSeed).toHaveBeenCalledWith((data as unknown as { items: unknown }).items);
   });
 
-  it("opens the window of a favorite in a new tab with its label as title", () => {
+  it("opens the window of a favorite as the menu does, with its label as name", () => {
     render(<FavoritesRenderer data={dataWith([{ windowId: "143", label: "Sales Order" }])} />);
 
     fireEvent.click(screen.getByTestId("FavoritesRenderer__item_143"));
 
-    expect(mockSetWindowActive).toHaveBeenCalledWith({
-      windowIdentifier: "143_123",
-      windowData: { title: "Sales Order", initialized: true },
+    expect(mockOpenStoredMenuEntry).toHaveBeenCalledWith({
+      id: "143",
+      windowId: "143",
+      type: "Window",
+      name: "Sales Order",
     });
   });
 
@@ -141,17 +125,6 @@ describe("FavoritesRenderer", () => {
 
       expect(screen.getByTestId("FavoritesRenderer__empty")).toBeInTheDocument();
       expect(mockSeed).toHaveBeenCalledWith((twoFavorites as unknown as { items: unknown }).items);
-    });
-
-    it("tells the user and opens nothing when the current menu no longer has the window", () => {
-      mockLiveMenu = [salesOrderEntry];
-      mockGetCachedMenu.mockReturnValue([{ ...salesOrderEntry, windowId: "999" }]);
-      render(<FavoritesRenderer data={dataWith([{ windowId: "143", label: "Sales Order" }])} />);
-
-      fireEvent.click(screen.getByTestId("FavoritesRenderer__item_143"));
-
-      expect(mockNotifyEntryUnavailable).toHaveBeenCalledTimes(1);
-      expect(mockSetWindowActive).not.toHaveBeenCalled();
     });
   });
 });

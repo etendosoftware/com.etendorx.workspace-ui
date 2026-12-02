@@ -17,8 +17,10 @@
 
 import {
   buildRecentItemsScopeKey,
+  getRecentItemName,
   readCachedRecentItems,
   RECENT_ITEMS_STORAGE_KEY,
+  toRecentItem,
   trimRecentItems,
   upsertRecentItem,
   writeCachedRecentItems,
@@ -111,5 +113,40 @@ describe("utils/recentItems", () => {
       expect(() => writeCachedRecentItems(SCOPE_KEY, [itemA])).not.toThrow();
       expect(warn).toHaveBeenCalled();
     });
+  });
+});
+
+describe("toRecentItem (ETC-85)", () => {
+  it("keeps the window id of a Window entry", () => {
+    expect(toRecentItem({ id: "MENU_WIN", name: "Sales Order", type: "Window", windowId: "143" })).toMatchObject({
+      id: "MENU_WIN",
+      name: "Sales Order",
+      windowId: "143",
+      type: "Window",
+    });
+  });
+
+  it("keeps the ids a process needs to be opened again, with the menu id as window id", () => {
+    const entry = { id: "MENU_PROC", name: "Report", type: "ProcessDefinition", processDefinitionId: "PD1" };
+
+    expect(toRecentItem(entry)).toMatchObject({ windowId: "MENU_PROC", processDefinitionId: "PD1" });
+  });
+
+  it("takes an entry without type as a window", () => {
+    expect(toRecentItem({ id: "MENU_ID", name: "Entry" })).toMatchObject({ type: "Window", windowId: "MENU_ID" });
+  });
+});
+
+describe("getRecentItemName", () => {
+  const entry = { id: "MENU_ID", name: "Entry", _identifier: "Identifier" };
+
+  it("prefers the translated name", () => {
+    expect(getRecentItemName(entry, () => "Translated")).toBe("Translated");
+  });
+
+  it("falls back to the identifier, then to the name, then to nothing", () => {
+    expect(getRecentItemName(entry)).toBe("Identifier");
+    expect(getRecentItemName({ id: "MENU_ID", name: "Entry" })).toBe("Entry");
+    expect(getRecentItemName({ id: "MENU_ID" } as never)).toBe("");
   });
 });

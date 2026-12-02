@@ -51,6 +51,6 @@ export function isStoredMenuEntryAvailable(menu: Menu[], entry: StoredMenuEntry)
 }
 
 /** The stored entry of a favorite: favorites point to windows. */
-export function toFavoriteMenuEntry(favorite: { windowId: string }): StoredMenuEntry {
+export function toFavoriteMenuEntry(favorite: { windowId: string }): StoredMenuEntry & { windowId: string } {
   return { id: favorite.windowId, windowId: favorite.windowId, type: MENU_ITEM_TYPES.WINDOW };
 }

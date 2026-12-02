@@ -22,27 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRecentItemsStore } from "@/stores/recentItemsStore";
 import { useEntryUnavailableNotice } from "@/hooks/useEntryUnavailableNotice";
 import { findStoredMenuEntry, isStoredMenuEntryAvailable } from "@/utils/menu/menuAvailability";
-
-const getItemName = (menuItem: Menu, getTranslatedName?: (item: Menu) => string): string => {
-  return getTranslatedName?.(menuItem) ?? menuItem._identifier ?? menuItem.name ?? "";
-};
-
-const createRecentItem = (
-  item: Menu & Record<string, any>,
-  getTranslatedName?: (item: Menu) => string
-): RecentItem & Record<string, any> => ({
-  id: item.id,
-  name: getItemName(item, getTranslatedName),
-  windowId: item.type === "Window" ? (item.windowId ?? item.id) : item.id,
-  type: item.type ?? "Window",
-  // Store these IDs if they exist so they're available when restoring from cache
-  processId: item.processId,
-  processDefinitionId: item.processDefinitionId,
-  processUrl: item.processUrl,
-  isModalProcess: item.isModalProcess,
-  url: item.url,
-  openLinkInBrowser: item.openLinkInBrowser,
-});
+import { getRecentItemName, toRecentItem } from "@/utils/recentItems";
 
 const updateItemsWithTranslations = (
   items: RecentItem[],
@@ -58,7 +38,7 @@ const updateItemsWithTranslations = (
 
     return {
       ...storedItem,
-      name: getItemName(menuItem, getTranslatedName),
+      name: getRecentItemName(menuItem, getTranslatedName),
     };
   });
 };
@@ -102,7 +82,7 @@ export function useRecentItems(
   const addRecentItem = useCallback(
     (item: Menu) => {
       // The fresh entry replaces any stale one so name/type are updated on re-access.
-      const recentItem = createRecentItem(item, getTranslatedName);
+      const recentItem = toRecentItem(item, getTranslatedName);
       addToRecentItems(recentItem);
 
       return recentItem;
