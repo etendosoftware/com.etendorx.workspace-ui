@@ -29,6 +29,11 @@ export const DATASOURCE = {
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
     tabId: TABS.FINANCIAL_ACCOUNT_BANK_STATEMENT_LINE,
   },
+  FINANCIAL_ACCOUNT: {
+    entity: "FIN_Financial_Account",
+    windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
+    tabId: TABS.FINANCIAL_ACCOUNT_ACCOUNT,
+  },
   FINANCIAL_ACCOUNT_TRANSACTION: {
     entity: "FIN_Finacc_Transaction",
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,

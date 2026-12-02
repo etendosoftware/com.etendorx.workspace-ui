@@ -1,6 +1,6 @@
 import type { App } from "../../support/components";
 import { expect, test } from "../../support/fixtures";
-import { shownBalance } from "../../support/flows/financialAccount";
+import { createFinancialAccount, removeTransaction, shownBalance } from "../../support/flows/financialAccount";
 import { DATASOURCE } from "../../support/registry/datasources";
 import { TABS } from "../../support/registry/windows";
 
@@ -12,15 +12,43 @@ const SETTLE_TIMEOUT = 20_000;
 /**
  * A process run on a transaction changes the current balance of its account, and the account shows the new value at
  * once, as in Classic, without refreshing the window (ETC-58). Process runs on a Classic page: the transaction was
- * refreshed after it, but not its parent. The spec creates its own transaction, reactivates it and deletes it.
+ * refreshed after it, but not its parent. The spec creates its own account and transaction, reactivates the
+ * transaction and deletes both: the balance of an account of the sample data moves with the specs that run side by
+ * side, so the figure checked here would not be only its own.
  */
 test.describe("Financial Account - a process on a transaction refreshes the account @smoke", () => {
-  let transactionId: string | undefined;
+  let accountId: string | undefined;
+  let accountName: string | undefined;
+  let description: string | undefined;
 
-  test.afterEach(async ({ api }) => {
-    if (transactionId) {
-      await api.remove(DATASOURCE.FINANCIAL_ACCOUNT_TRANSACTION, transactionId);
-      transactionId = undefined;
+  /**
+   * Leaves nothing behind, in whatever state the spec ended. The accounting of the server posts a processed
+   * transaction on its own a short time after, and a posted one stays (with its account, which cannot be deleted
+   * with transactions): it must not hide the failure that left it processed.
+   */
+  test.afterEach(async ({ app, api, page }) => {
+    let removed = !description;
+    try {
+      if (description && accountName) {
+        const [transaction] = await api.fetch(DATASOURCE.FINANCIAL_ACCOUNT_TRANSACTION, {
+          criteria: [{ fieldName: "description", operator: "equals", value: description }],
+        });
+        removed = !transaction;
+        if (transaction) {
+          removed = await removeTransaction(app, api, page, accountName, {
+            id: String(transaction.id),
+            description,
+            processed: Boolean(transaction.processed),
+            posted: String(transaction.posted),
+          });
+        }
+      }
+    } finally {
+      description = undefined;
+      if (accountId && removed) {
+        await api.remove(DATASOURCE.FINANCIAL_ACCOUNT, accountId);
+      }
+      accountId = undefined;
     }
   });
 
@@ -39,12 +67,14 @@ test.describe("Financial Account - a process on a transaction refreshes the acco
     page,
   }) => {
     test.setTimeout(240_000);
-    const account = data.FINANCIAL_ACCOUNT.SPAIN_BANK;
-    const description = data.uniqueValue("FINg");
+    const account = { name: data.uniqueValue("FINg Account") };
+    accountName = account.name;
+    accountId = await createFinancialAccount(api, account.name);
+    description = data.uniqueValue("FINg");
     const today = new Date().toISOString().slice(0, 10);
-    const transaction = await api.add(DATASOURCE.FINANCIAL_ACCOUNT_TRANSACTION, {
+    await api.add(DATASOURCE.FINANCIAL_ACCOUNT_TRANSACTION, {
       organization: data.ORGANIZATION_ID.SPAIN,
-      account: account.id,
+      account: accountId,
       transactionType: BP_WITHDRAWAL,
       gLItem: data.GL_ITEM.SALARIES.id,
       lineNo: 9_990,
@@ -55,7 +85,6 @@ test.describe("Financial Account - a process on a transaction refreshes the acco
       depositAmount: 0,
       description,
     });
-    transactionId = String(transaction.id);
 
     await app.sidebar.navigateTo("financialAccount");
     await app.grid.filter("Name", account.name);
