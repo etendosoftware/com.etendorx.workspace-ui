@@ -27,6 +27,7 @@ import { preloadWindowViewSettings } from "@/utils/savedViews/defaultViews";
 import { useMenuProcessModalStore } from "@/stores/menuProcessModalStore";
 import { toast } from "sonner";
 
+const FORM = "Form";
 const mockOpenExternalMenuEntry = jest.fn();
 let capturedOnClick: (item: Menu) => void = () => {};
 let capturedOnItemHover: (item: Menu) => void = () => {};
@@ -138,7 +139,7 @@ describe("Sidebar menu click dispatch", () => {
   });
 
   it("tells the user when an entry cannot be opened (ETC-85)", () => {
-    clickMenuItem({ id: "MENU_FORM", name: "Form", type: "Form", formId: "UNKNOWN" });
+    clickMenuItem({ id: "MENU_FORM", name: FORM, type: FORM, formId: "UNKNOWN" });
 
     expect(toast.warning).toHaveBeenCalledWith("drawer.entryCannotBeOpened");
   });
@@ -208,8 +209,8 @@ describe("Sidebar menu click dispatch", () => {
     let openSpy: jest.SpyInstance;
     const formItem: Menu = {
       id: "MENU_FORM",
-      name: "Form",
-      type: "Form",
+      name: FORM,
+      type: FORM,
       formId: "F1",
       formUrl: "/ad_forms/Form.html",
     };

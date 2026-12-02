@@ -25,6 +25,7 @@ import { showWindow } from "@/utils/window/showWindow";
 
 const WINDOW_ID = "143";
 const MENU_ID = "MENU_ID";
+const WINDOW = "Window";
 
 const mockOpenExternal = jest.fn();
 const mockOpenLegacy = jest.fn();
@@ -108,7 +109,7 @@ describe("useOpenMenuEntry (ETC-85)", () => {
   it("opens Window entries, loading their metadata at once and reporting the window", () => {
     const onOpenWindow = jest.fn();
 
-    expect(openEntry(buildEntry({ type: "Window", windowId: WINDOW_ID, name: "Sales Order" }), { onOpenWindow })).toBe(
+    expect(openEntry(buildEntry({ type: WINDOW, windowId: WINDOW_ID, name: "Sales Order" }), { onOpenWindow })).toBe(
       true
     );
 
@@ -124,13 +125,13 @@ describe("useOpenMenuEntry (ETC-85)", () => {
   it("keeps the window opening when its metadata request fails", () => {
     mockLoadWindowData.mockRejectedValue(new Error("offline"));
 
-    expect(openEntry(buildEntry({ type: "Window", windowId: WINDOW_ID }))).toBe(true);
+    expect(openEntry(buildEntry({ type: WINDOW, windowId: WINDOW_ID }))).toBe(true);
     expect(showWindow).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ["a form without address", { type: "Form", formId: "UNKNOWN" }],
-    ["a window without window", { type: "Window" }],
+    ["a window without window", { type: WINDOW }],
     ["an unknown type", { type: "Unknown" }],
   ])("tells the user, and opens nothing, for %s", (_label, overrides) => {
     expect(openEntry(buildEntry(overrides))).toBe(false);
