@@ -52,7 +52,7 @@ export const useOpenStoredMenuEntry = () => {
       const liveEntry = findStoredMenuEntry(menu, entry);
       const opened = openMenuEntry(liveEntry ?? entry);
       if (opened && liveEntry) {
-        void addRecentItem(toRecentItem(liveEntry, translateMenuItem));
+        addRecentItem(toRecentItem(liveEntry, translateMenuItem));
       }
     },
     [openMenuEntry, addRecentItem, notifyEntryUnavailable, translateMenuItem]
