@@ -166,7 +166,20 @@ jest.mock(
 );
 jest.mock("../Modals/EmailSendModal", () => ({ __esModule: true, default: () => null }));
 jest.mock("../../ProcessModal/ProcessDefinitionModal", () => ({ __esModule: true, default: () => null }));
-jest.mock("../../ProcessModal/Iframe", () => ({ __esModule: true, default: () => null }));
+// The Classic-page process modal: its onProcessSuccess is what runs when the process ends
+let capturedOnProcessSuccess: (() => Promise<void> | void) | undefined;
+jest.mock("../../ProcessModal/Iframe", () => ({
+  __esModule: true,
+  default: ({ onProcessSuccess }: { onProcessSuccess: () => Promise<void> | void }) => {
+    capturedOnProcessSuccess = onProcessSuccess;
+    return null;
+  },
+}));
+
+const mockTriggerParentRefreshes = jest.fn().mockResolvedValue(undefined);
+jest.mock("@/contexts/TabRefreshContext", () => ({
+  useTabRefreshContext: () => ({ triggerParentRefreshes: mockTriggerParentRefreshes }),
+}));
 jest.mock("@workspaceui/componentlibrary/src/components/ActionModal", () => ({
   __esModule: true,
   default: () => null,
@@ -179,7 +192,7 @@ jest.mock("@mui/icons-material/Email", () => ({ __esModule: true, default: () =>
 jest.mock("../TopToolbar/TopToolbar", () => ({ __esModule: true, default: () => null }));
 jest.mock("../SearchPortal", () => ({ __esModule: true, default: () => null }));
 jest.mock("@workspaceui/api-client/src/api/metadata", () => ({
-  Metadata: { clearToolbarCache: jest.fn() },
+  Metadata: { clearToolbarCache: jest.fn(), getCachedWindow: jest.fn() },
 }));
 
 import { Toolbar } from "../Toolbar";
@@ -281,5 +294,44 @@ describe("Toolbar — runProcessAction", () => {
     });
 
     expect(mockHandleProcessClick).not.toHaveBeenCalled();
+  });
+});
+
+describe("Toolbar — what a process run from a tab refreshes (ETC-58)", () => {
+  const { useTabContext } = jest.requireMock("@/contexts/tab") as { useTabContext: jest.Mock };
+  const tabAtLevel = (tabLevel: number) =>
+    useTabContext.mockReturnValue({
+      tab: { id: "tab-1", entityName: "FIN_Finacc_Transaction", tabLevel },
+      parentTab: null,
+      parentRecord: null,
+      hasFormChanges: false,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    capturedOnProcessSuccess = undefined;
+  });
+
+  it.each([1, 2])("refreshes the parents after a process run from a tab of level %i", async (level) => {
+    tabAtLevel(level);
+    render(<Toolbar windowId="win-1" isFormView={false} />);
+
+    await act(async () => {
+      await capturedOnProcessSuccess?.();
+    });
+
+    // Process on a transaction changes the current balance of its account: the account must show it at once
+    expect(mockTriggerParentRefreshes).toHaveBeenCalledWith(level);
+  });
+
+  it("has no parent to refresh after a process run from a header tab", async () => {
+    tabAtLevel(0);
+    render(<Toolbar windowId="win-1" isFormView={false} />);
+
+    await act(async () => {
+      await capturedOnProcessSuccess?.();
+    });
+
+    expect(mockTriggerParentRefreshes).not.toHaveBeenCalled();
   });
 });

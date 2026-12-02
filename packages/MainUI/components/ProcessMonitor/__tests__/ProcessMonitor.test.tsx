@@ -47,11 +47,27 @@ jest.mock("@workspaceui/componentlibrary/src/components/BasicModal", () => ({
 }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn() } }));
 jest.mock("@/hooks/useTranslation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock("@/hooks/useProcessMonitorPolling", () => ({ useProcessMonitorPolling: jest.fn() }));
+const mockUseProcessMonitorPolling = jest.fn();
+jest.mock("@/hooks/useProcessMonitorPolling", () => ({
+  useProcessMonitorPolling: (...args: unknown[]) => mockUseProcessMonitorPolling(...args),
+}));
 jest.mock("@workspaceui/api-client/src/api/processMonitor", () => ({
   ...jest.requireActual("@workspaceui/api-client/src/api/processMonitor"),
   fetchProcessMonitorDetail: jest.fn(),
 }));
+
+// The menu of the role says whether it has a window of the monitor (ETC-59)
+const mockGetMenu = jest.fn();
+jest.mock("@workspaceui/api-client/src/api/metadata", () => ({
+  Metadata: { getMenu: (...args: unknown[]) => mockGetMenu(...args) },
+}));
+const MONITOR_MENU = [
+  {
+    id: "m1",
+    name: "Process Scheduling",
+    children: [{ id: "m2", name: "Process Monitor", windowId: "EF3E837705944F4DBF398D683D36ACE0" }],
+  },
+];
 
 const mockSetWindowActive = jest.fn();
 const mockLoadWindowData = jest.fn().mockResolvedValue(undefined);
@@ -98,6 +114,13 @@ const detailOf = (id: string, extra: Partial<Detail> = {}): Detail => ({
   ...extra,
 });
 
+/** Renders the button once the menu of the role told it has the monitor. */
+const renderButton = async () => {
+  const rendered = render(<ProcessMonitorButton />);
+  await screen.findByTestId("IconButton__process-monitor");
+  return rendered;
+};
+
 /** Failed and misfired start collapsed: opens one by clicking its header. */
 const expandSection = (testId: string) =>
   fireEvent.click(within(screen.getByTestId(testId)).getByRole("button", { expanded: false }));
@@ -105,28 +128,51 @@ const expandSection = (testId: string) =>
 describe("ProcessMonitorButton", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetMenu.mockResolvedValue(MONITOR_MENU);
     useProcessMonitorStore.getState().reset();
   });
 
-  it("uses the running label, not a badge on the icon, when something is running", () => {
+  it("uses the running label, not a badge on the icon, when something is running", async () => {
     useProcessMonitorStore.setState({ runningCount: 3 });
-    render(<ProcessMonitorButton />);
+    await renderButton();
     expect(screen.queryByTestId("process-monitor-running-badge")).toBeNull();
     expect(screen.getByLabelText("processMonitor.buttonLabelRunning")).toBeInTheDocument();
   });
 
-  it("renders nothing when the role has no access", () => {
+  it("renders nothing when the role has no access", async () => {
     useProcessMonitorStore.setState({ forbidden: true });
     const { container } = render(<ProcessMonitorButton />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("lists the recent failures in the popover and opens the error detail on click", () => {
+  it("renders nothing and does not poll when the menu of the role has no window of the monitor", async () => {
+    mockGetMenu.mockResolvedValue([
+      { id: "m1", name: "Sales", children: [{ id: "m2", name: "Sales Order", windowId: "143" }] },
+    ]);
+    const { container } = render(<ProcessMonitorButton />);
+
+    await waitFor(() => expect(mockGetMenu).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+    expect(mockUseProcessMonitorPolling).toHaveBeenLastCalledWith(false, "r1");
+  });
+
+  it("starts polling once the menu of the role has the monitor", async () => {
+    await renderButton();
+    expect(mockUseProcessMonitorPolling).toHaveBeenLastCalledWith(true, "r1");
+  });
+
+  it("lets the server decide when the menu cannot be read", async () => {
+    mockGetMenu.mockRejectedValue(new Error("no menu"));
+    await renderButton();
+    expect(mockUseProcessMonitorPolling).toHaveBeenLastCalledWith(true, "r1");
+  });
+
+  it("lists the recent failures in the popover and opens the error detail on click", async () => {
     mockFetchDetail.mockReturnValue(new Promise(() => {}));
     useProcessMonitorStore.setState({
       executions: { a: build("a", "FAILED", 2), b: build("b", "COMPLETED", 3) },
     });
-    render(<ProcessMonitorButton />);
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
 
     expect(screen.queryByText("Process a")).toBeNull();
@@ -138,7 +184,7 @@ describe("ProcessMonitorButton", () => {
     expect(useProcessMonitorStore.getState().detailId).toBe("a");
   });
 
-  it("lists the misfired runs in their own section, apart from the failed ones", () => {
+  it("lists the misfired runs in their own section, apart from the failed ones", async () => {
     useProcessMonitorStore.setState({
       executions: {
         m: { ...build("m", "OTHER", 2), statusCode: "MIS" },
@@ -146,7 +192,7 @@ describe("ProcessMonitorButton", () => {
         f: build("f", "FAILED", 1),
       },
     });
-    render(<ProcessMonitorButton />);
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
 
     expandSection("process-monitor-misfired");
@@ -159,18 +205,18 @@ describe("ProcessMonitorButton", () => {
     expect(screen.queryByText(/Process k/)).toBeNull();
   });
 
-  it("hides the misfired section when none misfired", () => {
-    render(<ProcessMonitorButton />);
+  it("hides the misfired section when none misfired", async () => {
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
     expect(screen.queryByTestId("process-monitor-misfired")).toBeNull();
   });
 
-  it("lists the running executions in their own section and opens the detail on click", () => {
+  it("lists the running executions in their own section and opens the detail on click", async () => {
     mockFetchDetail.mockReturnValue(new Promise(() => {}));
     useProcessMonitorStore.setState({
       executions: { r: build("r", "RUNNING", 2), a: build("a", "FAILED", 1) },
     });
-    render(<ProcessMonitorButton />);
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
 
     const section = screen.getByTestId("process-monitor-running");
@@ -182,15 +228,15 @@ describe("ProcessMonitorButton", () => {
     expect(useProcessMonitorStore.getState().detailId).toBe("r");
   });
 
-  it("hides the running section when nothing is running", () => {
-    render(<ProcessMonitorButton />);
+  it("hides the running section when nothing is running", async () => {
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
     expect(screen.queryByTestId("process-monitor-running")).toBeNull();
   });
 
-  it("shows the empty state and the stale warning", () => {
+  it("shows the empty state and the stale warning", async () => {
     useProcessMonitorStore.setState({ hasError: true });
-    render(<ProcessMonitorButton />);
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
 
     expandSection("process-monitor-failed");
@@ -201,8 +247,8 @@ describe("ProcessMonitorButton", () => {
   it.each([
     ["processMonitor.requestWindow", PROCESS_REQUEST_WINDOW_ID],
     ["processMonitor.monitorWindow", PROCESS_MONITOR_WINDOW_ID],
-  ])("opens the window behind the %s link", (label, windowId) => {
-    render(<ProcessMonitorButton />);
+  ])("opens the window behind the %s link", async (label, windowId) => {
+    await renderButton();
     fireEvent.click(screen.getByTestId("IconButton__process-monitor"));
     fireEvent.click(screen.getByRole("button", { name: label }));
 
@@ -220,7 +266,7 @@ describe("ProcessExecutionDetail", () => {
     useProcessMonitorStore.getState().reset();
   });
 
-  it("renders nothing without a selected execution", () => {
+  it("renders nothing without a selected execution", async () => {
     const { container } = render(<ProcessExecutionDetail />);
     expect(container).toBeEmptyDOMElement();
     expect(mockFetchDetail).not.toHaveBeenCalled();
@@ -274,7 +320,7 @@ describe("ProcessExecutionDetail", () => {
 });
 
 describe("notifyTransitions", () => {
-  it("toasts the failure with an action that opens the detail", () => {
+  it("toasts the failure with an action that opens the detail", async () => {
     const openDetail = jest.fn();
     notifyTransitions([{ execution: build("a", "FAILED", 1), status: "FAILED" }], {
       t: (key: string) => (key === "processMonitor.toast.failed" ? 'Process "%0" failed' : key),
@@ -287,7 +333,7 @@ describe("notifyTransitions", () => {
     expect(openDetail).toHaveBeenCalledWith("a");
   });
 
-  it("does not interpret $ patterns in the process name", () => {
+  it("does not interpret $ patterns in the process name", async () => {
     notifyTransitions([{ execution: { ...build("b", "FAILED", 1), processName: "A$&B" }, status: "FAILED" }], {
       t: (key: string) => (key === "processMonitor.toast.failed" ? "failed %0" : key),
       openDetail: jest.fn(),

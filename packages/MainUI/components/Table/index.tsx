@@ -3157,6 +3157,13 @@ const DynamicTable = ({
       return;
     }
 
+    // While the rows load the grid has none: the selection is checked against them once they are there. A grid that
+    // mounts again (the header after deleting a record from a form) would otherwise take its own selection for a
+    // record that does not exist (ETC-60)
+    if (loading) {
+      return;
+    }
+
     const currentURLSelection = getSelectedRecord(windowIdentifier, tab.id);
 
     // Detect URL-driven navigation (direct links, browser back/forward)
@@ -3182,7 +3189,7 @@ const DynamicTable = ({
     if (currentURLSelection) {
       previousURLSelection.current = currentURLSelection;
     }
-  }, [windowId, windowIdentifier, getSelectedRecord, tab.id, tab.window, records]);
+  }, [windowId, windowIdentifier, getSelectedRecord, tab.id, tab.window, records, loading]);
 
   const handleTableSelectionChange = useCallback(
     (recordId: string) => {

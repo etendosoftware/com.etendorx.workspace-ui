@@ -13,7 +13,7 @@ const PROCESS_SHIPMENT = "Process Shipment Java";
 const LINE_NO = 10;
 const DOCUMENT_NO_COLUMN = "Document No.";
 /** Header fields copied from the sample document: type, partner, warehouse and delivery terms. */
-const HEADER_FIELDS = [
+export const HEADER_FIELDS = [
   "organization",
   "documentType",
   "movementType",
@@ -59,7 +59,7 @@ export interface StockMovement {
 /** Today in the format the datasource reads dates (`yyyy-mm-dd`). */
 const today = (): string => new Date().toISOString().slice(0, 10);
 
-const pick = (record: RecordValues, fields: string[]): RecordValues =>
+export const pick = (record: RecordValues, fields: string[]): RecordValues =>
   Object.fromEntries(fields.map((field) => [field, record[field]]));
 
 /**

@@ -29,6 +29,11 @@ export const DATASOURCE = {
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
     tabId: TABS.FINANCIAL_ACCOUNT_BANK_STATEMENT_LINE,
   },
+  FINANCIAL_ACCOUNT: {
+    entity: "FIN_Financial_Account",
+    windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
+    tabId: TABS.FINANCIAL_ACCOUNT_ACCOUNT,
+  },
   FINANCIAL_ACCOUNT_TRANSACTION: {
     entity: "FIN_Finacc_Transaction",
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
@@ -37,6 +42,12 @@ export const DATASOURCE = {
   BUSINESS_PARTNER_CATEGORY: { entity: "BusinessPartnerCategory", windowId: "192", tabId: "322" },
   PREFERENCE: { entity: "ADPreference", windowId: "129", tabId: "156" },
   PRODUCT_CATEGORY: { entity: "ProductCategory", windowId: "144", tabId: "189" },
+  /** An execution of a process (`AD_Process_Run`), what the Process Monitor window lists. */
+  PROCESS_EXECUTION: {
+    entity: "ProcessExecution",
+    windowId: "EF3E837705944F4DBF398D683D36ACE0",
+    tabId: "8E5972CF3664486D9D887BDEDA88627D",
+  },
   SALES_ORDER: { entity: "Order", windowId: WINDOW_IDS.SALES_ORDER, tabId: TABS.SALES_ORDER_HEADER },
   PURCHASE_ORDER: { entity: "Order", windowId: "181", tabId: "294" },
   CONVERSION_RATE: {

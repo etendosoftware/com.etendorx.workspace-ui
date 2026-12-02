@@ -552,4 +552,30 @@ describe("useToolbarConfig", () => {
       );
     });
   });
+
+  describe("selection after a delete (ETC-60)", () => {
+    it("clears the selection as soon as the delete ends, not when the success message goes away", () => {
+      const showDeleteSuccessModal = jest.fn();
+      const clearSelected = jest.fn();
+      const clearSelectedMultiple = jest.fn();
+      (useStatusModal as jest.Mock).mockReturnValue({
+        statusModal: { open: false },
+        showErrorModal: mockShowErrorModal,
+        showConfirmModal: jest.fn(),
+        showDeleteSuccessModal,
+      });
+      (useSelected as jest.Mock).mockReturnValue({ graph: { clearSelected, clearSelectedMultiple } });
+      renderHook(() => useToolbarConfig({ tabId: "tab1", isFormView: false }));
+      const { onSuccess } = (useDeleteRecord as jest.Mock).mock.calls[0][0];
+
+      act(() => onSuccess(1));
+
+      // The message is still on screen (its onAfterClose has not run): the breadcrumb, the selection counter and the
+      // child tabs must already have stopped showing the deleted record
+      expect(showDeleteSuccessModal).toHaveBeenCalled();
+      expect(mockClearSelectedRecord).toHaveBeenCalledWith(mockActiveWindow.windowIdentifier, "tab1");
+      expect(clearSelected).toHaveBeenCalledWith(mockTab);
+      expect(clearSelectedMultiple).toHaveBeenCalledWith(mockTab);
+    });
+  });
 });

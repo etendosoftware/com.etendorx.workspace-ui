@@ -18,6 +18,7 @@
 import { useDatasourceContext, useGridHasRows } from "@/contexts/datasourceContext";
 import { useTabContext } from "@/contexts/tab";
 import { useToolbarContext } from "@/contexts/ToolbarContext";
+import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { useIsActiveTab } from "@/contexts/ActiveTabContext";
 import type { ToolbarButtonMetadata } from "@/hooks/Toolbar/types";
 import { useSelected } from "@/hooks/useSelected";
@@ -93,6 +94,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const { refetchDatasource } = useDatasourceContext();
+  const { triggerParentRefreshes } = useTabRefreshContext();
   const { tab, parentTab, parentRecord, hasFormChanges } = useTabContext();
   const hasGridRows = useGridHasRows(tab?.id);
   const {
@@ -365,6 +367,13 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
       Metadata.clearToolbarCache();
       await refetchToolbar();
 
+      // A process run from a child tab can change its parents (the current balance of a financial account after
+      // Process on a transaction, the totals or status of a document): they show their current values, as in
+      // Classic, whatever kind of process it was (ETC-58)
+      if (tab.tabLevel > 0) {
+        await triggerParentRefreshes(tab.tabLevel);
+      }
+
       if (childTabIdsInFormView.length > 0 && windowIdentifier) {
         clearChildrenSelections(windowIdentifier, childTabIdsInFormView);
       }
@@ -382,6 +391,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
     windowIdentifier,
     processChildTabsInFormView,
     clearChildrenSelections,
+    triggerParentRefreshes,
   ]);
 
   const handleCloseSearch = useCallback(() => setSearchOpen(false), [setSearchOpen]);
