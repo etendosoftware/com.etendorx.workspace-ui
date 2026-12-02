@@ -17,6 +17,7 @@
 
 import { type ProcessMessage, useProcessMessage } from "@/hooks/useProcessMessage";
 import { useTranslation } from "@/hooks/useTranslation";
+import { sanitizeMessageHtml } from "@/utils/processes/definition/sanitizeHtml";
 import { useUserContext } from "@/hooks/useUserContext";
 import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
 import { logger } from "@/utils/logger";
@@ -457,7 +458,14 @@ const ProcessIframeOpenModal = ({
               <h3 className="mb-1 font-semibold text-lg" style={{ color: messageStyles.textColor }}>
                 {processMessage.title || t("common.processes")}
               </h3>
-              {processMessage.text && <p className="text-gray-700">{processMessage.text}</p>}
+              {processMessage.text && (
+                <div
+                  className="text-gray-700 break-words"
+                  data-testid="Iframe__processMessageText"
+                  // biome-ignore lint/security/noDangerouslySetInnerHtml: formatting tags only, sanitized by sanitizeMessageHtml.
+                  dangerouslySetInnerHTML={{ __html: sanitizeMessageHtml(processMessage.text) }}
+                />
+              )}
             </div>
           </div>
           {processMessage.type === "success" && (

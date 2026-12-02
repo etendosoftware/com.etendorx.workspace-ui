@@ -83,6 +83,8 @@ import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
 interface ExtractedMessage {
   message: unknown;
   messageType: string | undefined;
+  /** Server-supplied message title; Classic shows it even when the message has no text. */
+  title?: string;
   isHtml: boolean;
   linkTabId?: string;
   linkRecordId?: string;
@@ -322,6 +324,7 @@ export function useProcessExecution({
       return {
         message: rawMsg || parsedHtml.text,
         messageType: message.payload.msgType,
+        title: message.payload.msgTitle || undefined,
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
         linkTabId: structuredOpenDirectTab?.tabId ?? parsedHtml.tabId,
         linkRecordId: structuredOpenDirectTab?.recordId ?? parsedHtml.recordId,
@@ -361,10 +364,15 @@ export function useProcessExecution({
 
     const potentialMessage = res.data?.message || res.data?.msgText || res.data?.responseMessage;
 
-    if (potentialMessage && typeof potentialMessage === "object" && "text" in potentialMessage) {
+    // Classic `handleResponse` shows any returned `message` object, with its title and its text when
+    // it has one: a success answered with only a title ("Success") is still shown.
+    if (potentialMessage && typeof potentialMessage === "object") {
+      const text = potentialMessage.text ?? potentialMessage.msgText;
+      const title = potentialMessage.title ?? potentialMessage.msgTitle;
       return {
-        message: potentialMessage.text,
-        messageType: potentialMessage.severity || "success",
+        message: text,
+        title: typeof title === "string" && title.length > 0 ? title : undefined,
+        messageType: potentialMessage.severity || potentialMessage.msgType || "success",
         isHtml: false,
       };
     }
@@ -382,6 +390,7 @@ export function useProcessExecution({
       const {
         message,
         messageType,
+        title: messageTitle,
         isHtml,
         linkTabId: msgLinkTabId,
         linkRecordId: msgLinkRecordId,
@@ -397,6 +406,7 @@ export function useProcessExecution({
         error: messageType !== "success" ? (message as string | undefined) || res.error : undefined,
         isHtml: isHtml || false,
         messageType,
+        messageTitle,
         linkTabId: msgLinkTabId ?? standaloneOpenTab?.tabId,
         linkRecordId: msgLinkRecordId ?? standaloneOpenTab?.recordId,
       };
@@ -562,7 +572,7 @@ export function useProcessExecution({
 
   const handleJavaProcessResult = useCallback(
     async (parsedResult: ReturnType<typeof parseProcessResponse>) => {
-      const { messageType, linkTabId, linkRecordId } = parsedResult;
+      const { messageType, messageTitle, linkTabId, linkRecordId } = parsedResult;
       if (messageType === "success" || messageType === "warning") {
         await revalidateDopoProcess();
         const message =
@@ -577,10 +587,16 @@ export function useProcessExecution({
           onSuccess?.();
           await handleNavigateToTab(linkTabId, linkRecordId ?? "");
         } else {
-          // Classic `handleResponse` shows a message only when the handler returns one: a
-          // response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
-          if (message) {
-            showProcessToast({ isSuccess: messageType === "success", message, linkTabId, linkRecordId });
+          // Classic `handleResponse` shows a message only when the handler returns one (title and/or
+          // text): a response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
+          if (message || messageTitle) {
+            showProcessToast({
+              isSuccess: messageType === "success",
+              message,
+              title: messageTitle,
+              linkTabId,
+              linkRecordId,
+            });
           }
           handleSuccessClose(true);
         }
