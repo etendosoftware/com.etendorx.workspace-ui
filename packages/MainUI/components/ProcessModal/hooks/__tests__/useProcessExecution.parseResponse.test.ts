@@ -53,6 +53,25 @@ describe("useProcessExecution — parseProcessResponse", () => {
     expect(res.data).toBe("Boom");
   });
 
+  it("keeps the title of a success message that carries no text (Classic shows it)", () => {
+    const { result } = renderHook(() => useProcessExecution(makeParams()));
+    const res = result.current.parseProcessResponse({
+      success: true,
+      data: { message: { severity: "success", title: "Success" } },
+    });
+    expect(res.success).toBe(true);
+    expect(res.messageType).toBe("success");
+    expect(res.messageTitle).toBe("Success");
+    expect(res.data).toBeUndefined();
+  });
+
+  it("returns no title and no message when the server answers without a message", () => {
+    const { result } = renderHook(() => useProcessExecution(makeParams()));
+    const res = result.current.parseProcessResponse({ success: true, data: { refreshParent: true } });
+    expect(res.messageTitle).toBeUndefined();
+    expect(res.data).toBeUndefined();
+  });
+
   it("parses smartclientSay message", () => {
     const { result } = renderHook(() => useProcessExecution(makeParams()));
     const res = result.current.parseProcessResponse({

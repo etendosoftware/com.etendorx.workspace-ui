@@ -160,6 +160,11 @@ test.describe("Financial - Payment Proposal - Select Expected Payments @smoke", 
 
     // "Process Payment Proposal" dialog — its content is a legacy page with a "Process" button
     await app.processModal.clickLegacyButton(/^Process$/, 15_000);
+
+    // The result names the generated payments with line breaks: it shows the formatting, never the tags
+    const resultText = page.getByTestId("Iframe__processMessageText");
+    await expect(resultText).toContainText(/Payment \d+/, { timeout: 30_000 });
+    expect(await resultText.textContent()).not.toMatch(/<\/?\w+[^>]*>/);
     await app.toast.closeAll();
 
     // Close the result dialog
