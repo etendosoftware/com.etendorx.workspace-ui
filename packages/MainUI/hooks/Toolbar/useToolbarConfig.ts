@@ -161,6 +161,15 @@ export const useToolbarConfig = ({
 
       const entityType = tab?.title || "";
 
+      // Classic clears the selection as soon as the records are deleted, not when the message goes away: until
+      // then the breadcrumb, the selection counter and the child tabs would still show the deleted records, and a
+      // form would ask the server for one of them (ETC-60)
+      if (windowIdentifier && tab) {
+        clearSelectedRecord(windowIdentifier, tab.id);
+        graph.clearSelected(tab);
+        graph.clearSelectedMultiple(tab);
+      }
+
       for (const recordId of selectedIds) {
         removeRecord(tabId, recordId);
       }
@@ -171,12 +180,6 @@ export const useToolbarConfig = ({
         saveLabel: t("common.close"),
         onAfterClose: () => {
           setIsDeleting(false);
-
-          if (windowIdentifier && tab) {
-            clearSelectedRecord(windowIdentifier, tab.id);
-            graph.clearSelected(tab);
-            graph.clearSelectedMultiple(tab);
-          }
 
           // Classic refreshes the grid after a successful delete only when the
           // OBUIAPP_RefreshAfterDeletion preference is enabled for this window; otherwise the
