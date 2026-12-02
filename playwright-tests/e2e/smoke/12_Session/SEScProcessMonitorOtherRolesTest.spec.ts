@@ -1,7 +1,6 @@
-import type { Response } from "@playwright/test";
 import { expect, test } from "../../support/fixtures";
+import { watchPage } from "../../support/flows/processMonitor";
 
-const PROCESS_MONITOR = /\/api\/erp\/meta\/process-monitor\?/;
 /** The first list the header asks for once it starts for a role: it has no cursor yet. */
 const FIRST_LIST = /\/api\/erp\/meta\/process-monitor\?limit=/;
 const INDICATOR = "IconButton__process-monitor";
@@ -20,15 +19,7 @@ test.describe("Session - the process monitor of the header for a role that is no
     data,
     page,
   }) => {
-    const monitor: Response[] = [];
-    const failed: string[] = [];
-    page.on("response", (response) => {
-      if (PROCESS_MONITOR.test(response.url())) monitor.push(response);
-      // Copilot is an optional module: the base has none, for any role
-      if (response.url().includes("/api/") && response.status() >= 400 && !response.url().includes("/copilot/")) {
-        failed.push(`${response.status()} ${response.request().method()} ${response.url()}`);
-      }
-    });
+    const { monitor, failed } = watchPage(page);
 
     // The indicator of the previous role is already on screen: what proves the new role is the answer to its first list
     const firstList = page.waitForResponse((response) => FIRST_LIST.test(response.url()), {
