@@ -187,3 +187,38 @@ export const findAdjacentFocusableField = (
 
   return fields[currentIndex + offset] ?? null;
 };
+
+/** Marks the box of a field whose clear icon follows {@link CLEAR_ICON_VISIBILITY_CLASSES}. */
+export const FIELD_BOX_GROUP_CLASS = "group/field";
+
+/**
+ * The clear icon of a text field shows only while the pointer is over the field or the field has the focus, like the
+ * clear icon of the selectors. Always shown, it made a filled text field look different from a filled selector.
+ */
+export const CLEAR_ICON_VISIBILITY_CLASSES = "invisible group-hover/field:visible group-focus-within/field:visible";
+
+/**
+ * Leaves the form field that has the focus, as Classic's `saveRow` blurs its focus item before a save: the
+ * blur commits the value the field still holds (an autocompleted date, a math expression) and runs the
+ * callout the field fires when it is left. A save requested from the keyboard (Ctrl+S) would otherwise
+ * miss both.
+ *
+ * @returns the control that had the focus, to give it back after the save, or null when the focus was not
+ *   in a form field (nothing is blurred then).
+ */
+export const releaseFocusedFormField = (): HTMLElement | null => {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return null;
+  if (!findFieldsRoot(active) || !active.closest(`[${FORM_FIELD_NAME_ATTRIBUTE}]`)) return null;
+  active.blur();
+  return active;
+};
+
+/**
+ * Gives the focus back to a control left by {@link releaseFocusedFormField}, as Classic does after a save,
+ * when it is still on screen and can take the focus.
+ */
+export const restoreFormFieldFocus = (control: HTMLElement | null): void => {
+  if (!control?.isConnected || !isFocusableFormControl(control)) return;
+  control.focus({ preventScroll: true });
+};

@@ -23,6 +23,7 @@ import { useLanguage } from "@/contexts/language";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getNumericFormatOptions } from "@/utils";
 import { evaluateMathExpression, isMathExpression, sanitizeMathExpression } from "@/utils/form/mathExpression";
+import { isSameNumericValue } from "@/utils/form/numericValue";
 import { TextInput } from "./components/TextInput";
 
 type NumericType = "integer" | "decimal";
@@ -52,7 +53,7 @@ export const UnifiedNumericSelector = ({
   dirtyOnEdit = false,
   ...props
 }: UnifiedNumericSelectorProps) => {
-  const { register, setValue, formState } = useFormContext();
+  const { register, setValue } = useFormContext();
   const editOptions = dirtyOnEdit ? EDITED_VALUE_OPTIONS : undefined;
   const { language } = useLanguage();
   const { t } = useTranslation();
@@ -61,7 +62,6 @@ export const UnifiedNumericSelector = ({
   const [isFocused, setIsFocused] = useState(false);
   // Message of the last invalid entry (an expression that cannot be evaluated, or decimals in an Integer).
   const [entryError, setEntryError] = useState<string | undefined>(undefined);
-  const isDirty = formState.isDirty;
 
   const isInteger = type === "integer" || field.column.reference === "11";
 
@@ -170,13 +170,17 @@ export const UnifiedNumericSelector = ({
         if (props.onChange) {
           props.onChange(event);
         }
-        if (!isDirty) {
-          const parsedValue = parseValue(value);
+        // The form holds what is typed as it is typed, also when it already has changes: the callout of the field
+        // runs as the user leaves it, before the blur handler below, and would read the previous value (ETC-63:
+        // a new line, whose form is already modified by its product, never recalculated on a price change)
+        const parsedValue = parseValue(value);
+        // The same number typed another way ("2.640" for 2.64) is not an edit
+        if (!isSameNumericValue(formValue, parsedValue)) {
           setValue(field.hqlName, parsedValue, editOptions);
         }
       }
     },
-    [getValidationRegex, props, isDirty, field.hqlName, parseValue, setValue, editOptions]
+    [getValidationRegex, props, formValue, field.hqlName, parseValue, setValue, editOptions]
   );
 
   const handleFocus = useCallback(
@@ -215,7 +219,10 @@ export const UnifiedNumericSelector = ({
       } else {
         parsedValue = parseValue(localValue);
       }
-      setValue(field.hqlName, parsedValue, editOptions);
+      // Leaving the field without changing its number is not an edit: the form keeps what it holds
+      if (!isSameNumericValue(formValue, parsedValue)) {
+        setValue(field.hqlName, parsedValue, editOptions);
+      }
 
       if (isInteger && parsedValue !== null && !Number.isInteger(parsedValue)) {
         // The save is blocked while the field holds decimals (see validateIntegerFields).
@@ -233,6 +240,7 @@ export const UnifiedNumericSelector = ({
     },
     [
       localValue,
+      formValue,
       parseValue,
       field.hqlName,
       setValue,

@@ -27,9 +27,17 @@ import { UIPattern } from "@workspaceui/api-client/src/api/types";
 import PlusIcon from "@workspaceui/componentlibrary/src/assets/icons/plus.svg";
 import { AUDIT_TRAIL_STATUS, getAuditTrailStatus } from "@/utils/toolbar/auditTrail";
 import { isEmailUnavailable, isPrintUnavailable } from "@/utils/toolbar/print";
+import {
+  isAttachmentBlockedByPreference,
+  isCloneBlockedByForm,
+  isDeleteBlocked,
+  isExportBlocked,
+} from "@/utils/toolbar/enablement";
 import { getToolbarActionShortcutId } from "@/utils/toolbar/shortcuts";
+import { resolveToolbarIcon } from "@/utils/toolbar/actionIcons";
 import { withShortcutHint } from "@/utils/keyboard/shortcutRegistry";
 import { CircularProgress } from "@mui/material";
+import { PRIMARY_DISABLED_CLASSES } from "./constants";
 
 /** Size (px) of the spinner shown in place of a toolbar button icon while its action is running */
 const BUSY_SPINNER_SIZE = 16;
@@ -46,10 +54,8 @@ const isBase64Image = (str: string): boolean => {
 };
 
 const BUTTON_STYLES = {
-  [TOOLBAR_BUTTONS_ACTIONS.NEW]:
-    "toolbar-button-new bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 py-1 pl-3 pr-5 disabled:bg-(--ui-accent) disabled:opacity-20 disabled:text-white",
-  [TOOLBAR_BUTTONS_ACTIONS.SAVE]:
-    "toolbar-button-save bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 py-1 pl-3 pr-5 disabled:bg-(--ui-accent) disabled:opacity-20 disabled:text-white",
+  [TOOLBAR_BUTTONS_ACTIONS.NEW]: `toolbar-button-new bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 py-1 pl-3 pr-5 ${PRIMARY_DISABLED_CLASSES}`,
+  [TOOLBAR_BUTTONS_ACTIONS.SAVE]: `toolbar-button-save bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 py-1 pl-3 pr-5 ${PRIMARY_DISABLED_CLASSES}`,
   [TOOLBAR_BUTTONS_ACTIONS.REFRESH]:
     "toolbar-button-refresh border-1 border-[var(--color-transparent-neutral-20)] h-8 w-8 hover:border-none hover:bg-[var(--color-dynamic-main)] hover:text-[var(--color-baseline-0)]",
   [TOOLBAR_BUTTONS_ACTIONS.CANCEL]: "toolbar-button-cancel",
@@ -226,6 +232,9 @@ export const createButtonByType = ({
   isAdvancedFilterApplied,
   isSplitView,
   isExporting = false,
+  isTreeView = false,
+  hasGridRows,
+  isPersonalizationBlocked = false,
 }: {
   button: ToolbarButtonMetadata;
   onAction: (action: string, button: ToolbarButtonMetadata, event?: React.MouseEvent<HTMLElement>) => void;
@@ -245,6 +254,12 @@ export const createButtonByType = ({
   isAdvancedFilterApplied?: boolean;
   isSplitView?: boolean;
   isExporting?: boolean;
+  /** True while the tab shows its tree (not merely supports it). */
+  isTreeView?: boolean;
+  /** False when the grid has no rows; unknown means "has rows". */
+  hasGridRows?: boolean;
+  /** True when `OBUIAPP_WindowPersonalization_Override` keeps the user from personalizing the form. */
+  isPersonalizationBlocked?: boolean;
 }) => {
   const buttonKey = button.id || `${button.action}-${button.name}`;
   // Tooltip text with the keyboard shortcut of the action, e.g. `Refresh (Ctrl+Shift+R)`.
@@ -257,7 +272,7 @@ export const createButtonByType = ({
       isFormView && button.action === TOOLBAR_BUTTONS_ACTIONS.NEW ? (
         <PlusIcon className="w-4 h-4" data-testid="PlusIcon__5aeccd" />
       ) : (
-        <IconComponent iconKey={button.icon} data-testid="IconComponent__5aeccd" />
+        <IconComponent iconKey={resolveToolbarIcon(button.action, button.icon)} data-testid="IconComponent__5aeccd" />
       ),
     tooltip: buttonTooltip,
     disabled: !button.active,
@@ -272,6 +287,11 @@ export const createButtonByType = ({
     if (showIconTextFor.includes(button.action)) {
       if (button.action === TOOLBAR_BUTTONS_ACTIONS.NEW && isFormView) {
         return {};
+      }
+
+      // The save waits for the running callouts and then runs: the button says so while it is disabled
+      if (button.action === TOOLBAR_BUTTONS_ACTIONS.SAVE && saveButtonState?.isSaving && t) {
+        return { iconText: t("form.saving") };
       }
 
       return { iconText: button.name };
@@ -310,11 +330,13 @@ export const createButtonByType = ({
         buildDisableConfig(!(isFormView || hasSelectedRecord) || isDocumentProcessing),
       [TOOLBAR_BUTTONS_ACTIONS.DELETE]: () => {
         const patternDisabled = isReadOnly || isEditOnly;
-        return buildDisableConfig(!hasSelectedRecord || patternDisabled || isDocumentProcessing);
+        const rulesBlocked = isDeleteBlocked({ tab, selectedRecords, isNewRecord, hasParentRecordSelected });
+        return buildDisableConfig(!hasSelectedRecord || patternDisabled || rulesBlocked || isDocumentProcessing);
       },
       [TOOLBAR_BUTTONS_ACTIONS.COPILOT]: () =>
         buildDisableConfig(!hasSelectedRecord || !isCopilotInstalled || isDocumentProcessing),
-      [TOOLBAR_BUTTONS_ACTIONS.ATTACHMENT]: () => buildDisableConfig(!hasSelectedRecord || isDocumentProcessing),
+      [TOOLBAR_BUTTONS_ACTIONS.ATTACHMENT]: () =>
+        buildDisableConfig(!hasSelectedRecord || isAttachmentBlockedByPreference(tab) || isDocumentProcessing),
       [TOOLBAR_BUTTONS_ACTIONS.NEW]: () => {
         const patternDisabled = isReadOnly || isEditOnly || isEditAndDeleteOnly;
         return buildDisableConfig(!hasParentRecordSelected || patternDisabled || isDocumentProcessing);
@@ -329,14 +351,20 @@ export const createButtonByType = ({
         const isCloneEnabled = tab?.obuiappShowCloneButton;
         const isSingleSelection = hasSelectedRecord;
         const patternDisabled = isReadOnly || isEditOnly;
-        return buildDisableConfig(!isCloneEnabled || !isSingleSelection || patternDisabled || isDocumentProcessing);
+        const formBlocked = isCloneBlockedByForm({ hasFormChanges, isNewRecord });
+        return buildDisableConfig(
+          !isCloneEnabled || !isSingleSelection || patternDisabled || formBlocked || isDocumentProcessing
+        );
       },
       [TOOLBAR_BUTTONS_ACTIONS.PRINT_RECORD]: () =>
         buildDisableConfig(isPrintUnavailable(printSelection) || isDocumentProcessing),
       [TOOLBAR_BUTTONS_ACTIONS.SEND_MAIL]: () =>
         buildDisableConfig(isEmailUnavailable(printSelection) || isDocumentProcessing),
       // Busy while the export request is in flight, so it cannot be triggered twice.
-      [TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV]: () => buildDisableConfig(!button.active || isExporting),
+      [TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV]: () =>
+        buildDisableConfig(
+          !button.active || isExporting || isExportBlocked({ tab, isFormView, isTreeView, hasGridRows })
+        ),
       [TOOLBAR_BUTTONS_ACTIONS.SHOW_AUDIT_TRAIL]: () => {
         const isAuditTrailReady = getAuditTrailStatus({ selectedRecords, isNewRecord }) === AUDIT_TRAIL_STATUS.READY;
         return buildDisableConfig(!isAuditTrailReady || isDocumentProcessing);
@@ -351,6 +379,7 @@ export const createButtonByType = ({
       // With a form open it toggles split ⇄ maximized form; from the grid it
       // needs a selected record to open in split view.
       [TOOLBAR_BUTTONS_ACTIONS.SHOW_TABLE_AND_FORM]: () => buildDisableConfig(!isFormView && !hasSelectedRecord),
+      [TOOLBAR_BUTTONS_ACTIONS.PERSONALIZE_FORM]: () => buildDisableConfig(!button.active || isPersonalizationBlocked),
     };
 
     const handler = actionHandlers[button.action];
@@ -432,7 +461,7 @@ export const createButtonByType = ({
 
 export const getButtonStyles = (button: ToolbarButtonMetadata, isFormView?: boolean) => {
   if (isFormView && button.action === TOOLBAR_BUTTONS_ACTIONS.NEW) {
-    return "toolbar-button-new-form bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 rounded-full flex items-center justify-center disabled:bg-(--ui-accent) disabled:opacity-20 disabled:text-white";
+    return `toolbar-button-new-form bg-(--ui-accent) hover:bg-(--ui-accent-hover) text-white h-8 w-8 rounded-full flex items-center justify-center ${PRIMARY_DISABLED_CLASSES}`;
   }
   return BUTTON_STYLES[button.action as keyof typeof BUTTON_STYLES];
 };
@@ -458,6 +487,9 @@ interface ButtonConfig {
   isAdvancedFilterApplied?: boolean;
   isSplitView?: boolean;
   isExporting?: boolean;
+  isTreeView?: boolean;
+  hasGridRows?: boolean;
+  isPersonalizationBlocked?: boolean;
 }
 
 /**
@@ -488,6 +520,9 @@ const createSectionButtons = (
       isAdvancedFilterApplied: config.isAdvancedFilterApplied,
       isSplitView: config.isSplitView,
       isExporting: config.isExporting,
+      isTreeView: config.isTreeView,
+      hasGridRows: config.hasGridRows,
+      isPersonalizationBlocked: config.isPersonalizationBlocked,
     });
 
     // Apply button-specific styles if available
@@ -538,6 +573,12 @@ interface ToolbarSectionsConfig {
   isAdvancedFilterApplied?: boolean;
   isSplitView?: boolean;
   isExporting?: boolean;
+  /** True while the tab shows its tree (not merely supports it). */
+  isTreeView?: boolean;
+  /** False when the grid has no rows; unknown means "has rows". */
+  hasGridRows?: boolean;
+  /** True when `OBUIAPP_WindowPersonalization_Override` keeps the user from personalizing the form. */
+  isPersonalizationBlocked?: boolean;
 }
 
 export const getToolbarSections = ({
@@ -561,6 +602,9 @@ export const getToolbarSections = ({
   isAdvancedFilterApplied = false,
   isSplitView = false,
   isExporting = false,
+  isTreeView = false,
+  hasGridRows,
+  isPersonalizationBlocked = false,
 }: ToolbarSectionsConfig): {
   leftSection: { buttons: ToolbarButton[]; style: React.CSSProperties };
   centerSection: { buttons: ToolbarButton[]; style: React.CSSProperties };
@@ -593,6 +637,9 @@ export const getToolbarSections = ({
     t,
     isAdvancedFilterApplied,
     isExporting,
+    isTreeView,
+    hasGridRows,
+    isPersonalizationBlocked,
   };
 
   return {

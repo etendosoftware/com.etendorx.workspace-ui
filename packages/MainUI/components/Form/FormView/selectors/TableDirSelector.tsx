@@ -48,7 +48,7 @@ export const TableDirSelector = ({
   const options = useSelectFieldOptions(field, records);
   const columns = getPickListColumns(field.selector?.pickListColumns);
 
-  useDefaultFirstOption({ field, options, loading, enabled: Boolean(isProcessModal) });
+  useDefaultFirstOption({ field, options, loading, enabled: Boolean(isProcessModal), selectWhenEmpty: false });
 
   return (
     <Select

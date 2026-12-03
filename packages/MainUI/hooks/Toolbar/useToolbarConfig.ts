@@ -44,6 +44,7 @@ import { FORM_MODES, TAB_MODES } from "@/utils/url/constants";
 import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { toast } from "sonner";
 import { ToastContent } from "@/components/ToastContent";
+import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
 
 export const useToolbarConfig = ({
   tabId,
@@ -160,6 +161,15 @@ export const useToolbarConfig = ({
 
       const entityType = tab?.title || "";
 
+      // Classic clears the selection as soon as the records are deleted, not when the message goes away: until
+      // then the breadcrumb, the selection counter and the child tabs would still show the deleted records, and a
+      // form would ask the server for one of them (ETC-60)
+      if (windowIdentifier && tab) {
+        clearSelectedRecord(windowIdentifier, tab.id);
+        graph.clearSelected(tab);
+        graph.clearSelectedMultiple(tab);
+      }
+
       for (const recordId of selectedIds) {
         removeRecord(tabId, recordId);
       }
@@ -170,12 +180,6 @@ export const useToolbarConfig = ({
         saveLabel: t("common.close"),
         onAfterClose: () => {
           setIsDeleting(false);
-
-          if (windowIdentifier && tab) {
-            clearSelectedRecord(windowIdentifier, tab.id);
-            graph.clearSelected(tab);
-            graph.clearSelectedMultiple(tab);
-          }
 
           // Classic refreshes the grid after a successful delete only when the
           // OBUIAPP_RefreshAfterDeletion preference is enabled for this window; otherwise the
@@ -475,13 +479,15 @@ export const useToolbarConfig = ({
 
           const apiUrl = `${baseUrl}?${queryParams.toString()}`;
 
-          const response = await fetch(apiUrl, {
+          const response = await sessionAwareFetch(apiUrl, {
             method: "POST",
             headers: {
               "Content-Type": "application/json;charset=UTF-8",
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({}),
+            // A failure is shown in the process error toast.
+            handlesOwnError: true,
           });
 
           if (!response.ok) {

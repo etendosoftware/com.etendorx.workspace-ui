@@ -93,10 +93,12 @@ None. The CSV preferences of Classic (`OBSERDS_CSVFieldSeparator`, `OBSERDS_CSVD
 - `packages/MainUI/hooks/useDatasource.ts`: `getRequestParams`.
 - `packages/MainUI/hooks/table/useTableData.tsx`: the grid query, including the sort by every column.
 - `packages/MainUI/utils/table/grouping.ts`: `buildMultiSortBy`, `buildGroupedMultiSortBy`, `resolveEffectiveSorts`.
+- Default sort without a manual sort: the tab order-by clause as `_orderBy`, see [grid default sort](../grid-default-sort/README.md).
 - `packages/MainUI/components/Table/index.tsx`: registers the action.
 
 ## Related
 
 - [Column filters](../column-filters/README.md): how column filters become criteria.
+- [Property fields](../property-fields/README.md): columns of a related record, exported with their values.
 - [Grid grouping](../grid-grouping.md): sort of a grouped grid.
 - [Table state persistence](../table-state-persistence/README.md): where filters, sort and visibility live.

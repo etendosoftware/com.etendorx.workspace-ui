@@ -17,13 +17,13 @@
 
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { RecentItem } from "@workspaceui/componentlibrary/src/components/Drawer/types";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useUserStore } from "@/stores/userStore";
-import { useWindowStore } from "@/stores/windowStore";
 import { useRecentItemsStore } from "@/stores/recentItemsStore";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
+import { showWindow } from "@/utils/window/showWindow";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { findExternalMenuEntry, isExternalMenuEntry } from "@/utils/menu/externalMenuEntry";
 import { useOpenExternalMenuEntry } from "@/hooks/useOpenExternalMenuEntry";
@@ -32,17 +32,28 @@ import { findLiveMenuEntry } from "@/utils/menu/legacyMenuEntry";
 import { MENU_CLICK_INTENT_KINDS, resolveMenuClickIntent } from "@/utils/menu/menuItemDispatch";
 import { MENU_ITEM_TYPES } from "@/utils/menu/menuItemTypes";
 import { usePrefetchWindowOnHover } from "@/hooks/usePrefetchWindowOnHover";
+import { useLiveMenu } from "@/hooks/useLiveMenu";
+import { useEntryUnavailableNotice } from "@/hooks/useEntryUnavailableNotice";
+import { isStoredMenuEntryAvailable } from "@/utils/menu/menuAvailability";
+import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 
 export default function RecentlyViewedRenderer() {
   const { t } = useTranslation();
   const currentRole = useUserStore((s) => s.currentRole);
-  const setWindowActive = useWindowStore((s) => s.setWindowActive);
   const recentItems = useRecentItemsStore((s) => s.items);
   const openExternalMenuEntry = useOpenExternalMenuEntry();
   const openLegacyMenuEntry = useOpenLegacyMenuEntry();
   const prefetchOnHover = usePrefetchWindowOnHover();
 
-  const items = currentRole?.id ? recentItems : [];
+  const removeRecentItem = useRecentItemsStore((s) => s.remove);
+  const notifyEntryUnavailable = useEntryUnavailableNotice();
+  const menu = useLiveMenu();
+
+  // Entries the role's menu no longer has are not offered (ETP-6431).
+  const items = useMemo(
+    () => (currentRole?.id ? recentItems.filter((item) => isStoredMenuEntryAvailable(menu, item)) : []),
+    [currentRole?.id, recentItems, menu]
+  );
 
   /**
    * Opens a recent entry served by Etendo Classic (Form, ProcessManual, Report, View) the same way
@@ -64,6 +75,12 @@ export default function RecentlyViewedRenderer() {
 
   const handleClick = useCallback(
     (item: RecentItem) => {
+      // The menu may have changed since the list was drawn: never open an entry the role can no longer open.
+      if (!isStoredMenuEntryAvailable(Metadata.getCachedMenu(), item)) {
+        notifyEntryUnavailable();
+        removeRecentItem(item.id);
+        return;
+      }
       if (isExternalMenuEntry(item)) {
         // Prefer the live menu entry, so a URL changed since the visit is honored.
         openExternalMenuEntry(findExternalMenuEntry(Metadata.getCachedMenu(), item.id) ?? item);
@@ -73,14 +90,14 @@ export default function RecentlyViewedRenderer() {
       const windowId = item.windowId ?? item.id;
       if (!windowId) return;
       const windowIdentifier = getNewWindowIdentifier(windowId);
-      setWindowActive({ windowIdentifier, windowData: { title: item.name, initialized: true } });
+      showWindow({ windowId, windowIdentifier, windowData: { title: item.name, initialized: true } });
     },
-    [setWindowActive, openExternalMenuEntry, openClassicRecentItem]
+    [openExternalMenuEntry, openClassicRecentItem, notifyEntryUnavailable, removeRecentItem]
   );
 
   if (items.length === 0) {
     return (
-      <p className="text-sm text-baseline-50" data-testid="RecentlyViewedRenderer__empty">
+      <p className={WIDGET_EMPTY_TEXT_CLASSES} data-testid="RecentlyViewedRenderer__empty">
         {t("dashboard.recentlyViewed.empty")}
       </p>
     );
@@ -95,7 +112,8 @@ export default function RecentlyViewedRenderer() {
           onClick={() => handleClick(item)}
           onMouseEnter={() => !isExternalMenuEntry(item) && prefetchOnHover(item.windowId ?? item.id)}
           onFocus={() => !isExternalMenuEntry(item) && prefetchOnHover(item.windowId ?? item.id)}
-          className="rounded-full px-3 py-1 text-sm font-medium bg-transparent-neutral-5 hover:bg-transparent-neutral-10 text-baseline-100 border border-transparent-neutral-10 transition-colors cursor-pointer"
+          className={WIDGET_CHIP_CLASSES}
+          title={item.name}
           data-testid={`RecentlyViewedRenderer__item_${item.id}`}>
           {item.name}
         </button>

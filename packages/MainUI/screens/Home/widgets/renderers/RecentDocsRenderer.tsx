@@ -17,35 +17,21 @@
 
 "use client";
 
-import { useCallback } from "react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useRecentDocuments } from "@/hooks/useRecentDocuments";
-import { useRedirect } from "@/hooks/navigation/useRedirect";
+import { useOpenRecentDocument } from "@/hooks/navigation/useOpenRecentDocument";
 import { usePrefetchWindowOnHover } from "@/hooks/usePrefetchWindowOnHover";
+import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 
 export default function RecentDocsRenderer() {
   const { t } = useTranslation();
   const { documents } = useRecentDocuments();
-  const { handleClickRedirect } = useRedirect();
+  const handleClick = useOpenRecentDocument();
   const prefetchOnHover = usePrefetchWindowOnHover();
-
-  const handleClick = useCallback(
-    (e: React.MouseEvent, doc: (typeof documents)[number]) => {
-      handleClickRedirect({
-        e,
-        windowId: doc.windowId,
-        windowTitle: doc.windowTitle,
-        referencedTabId: doc.tabId,
-        selectedRecordId: doc.recordId,
-        tabLevel: doc.tabLevel,
-      });
-    },
-    [handleClickRedirect]
-  );
 
   if (documents.length === 0) {
     return (
-      <p className="text-sm text-baseline-50" data-testid="RecentDocsRenderer__empty">
+      <p className={WIDGET_EMPTY_TEXT_CLASSES} data-testid="RecentDocsRenderer__empty">
         {t("dashboard.recentDocuments.empty")}
       </p>
     );
@@ -61,7 +47,8 @@ export default function RecentDocsRenderer() {
           onClick={(e) => handleClick(e, doc)}
           onMouseEnter={() => prefetchOnHover(doc.windowId)}
           onFocus={() => prefetchOnHover(doc.windowId)}
-          className="rounded-full px-3 py-1 text-sm font-medium bg-transparent-neutral-5 hover:bg-transparent-neutral-10 text-baseline-100 border border-transparent-neutral-10 transition-colors cursor-pointer"
+          className={WIDGET_CHIP_CLASSES}
+          title={doc.identifier}
           data-testid={`RecentDocsRenderer__item_${doc.windowId}_${doc.recordId}`}>
           {doc.identifier}
         </button>

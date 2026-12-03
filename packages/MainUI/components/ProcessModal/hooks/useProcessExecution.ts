@@ -39,7 +39,8 @@ import { logger } from "@/utils/logger";
 import { useTranslation } from "@/hooks/useTranslation";
 import { parseSmartClientMessage } from "../Custom/shared/processModalUtils";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
-import { appendWindowToUrl } from "@/utils/url/utils";
+import { setWindowInUrl } from "@/utils/url/utils";
+import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";
 import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
 import { normalizeGridValues } from "@/utils/process/gridNormalization";
@@ -73,6 +74,7 @@ import { shouldRunProcessLifecycleHooks } from "@/utils/processes/definition/pro
 import { messageBar } from "@/utils/processes/definition/messageBarStore";
 import { isManualProcess } from "@/utils/processes/definition/pickAndExecute";
 import { isCloseModalResult } from "@/utils/processes/definition/directExecute";
+import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
 
 // ---------------------------------------------------------------------------
 // Internal types for response action shapes
@@ -135,7 +137,8 @@ export const REPORT_EXECUTION_TIMEOUT_MS = 240_000;
 
 /** Fetches `url`, throws on non-2xx, returns parsed JSON or null when body is not JSON. */
 const fetchAndParseJson = async (url: string, init: RequestInit): Promise<unknown> => {
-  const response = await fetch(url, init);
+  // The modal shows the failure as the process result.
+  const response = await sessionAwareFetch(url, { ...init, handlesOwnError: true });
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(errorText || "Execution failed");
@@ -409,22 +412,28 @@ export function useProcessExecution({
     async (targetTabId: string, recordId: string) => {
       if (isRecoveryLoading) return;
       try {
-        const res = await fetch(`/api/erp/meta/tab/${targetTabId}?language=en_US`, {
+        const res = await sessionAwareFetch(`/api/erp/meta/tab/${targetTabId}?language=en_US`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          // A failure falls back to opening the tab directly.
+          handlesOwnError: true,
         });
         const tabData = await res.json();
         const resolvedWindowId = tabData?.window || tabData?.windowId || targetTabId;
         setResult(null);
         onClose();
         const newWindowIdentifier = getNewWindowIdentifier(resolvedWindowId);
-        triggerRecovery();
-        const newUrlParams = appendWindowToUrl(searchParams, {
-          windowIdentifier: newWindowIdentifier,
-          tabId: targetTabId,
-          recordId,
+        // As classic, an open instance of the window is replaced instead of opening it twice (AllowMultiTab)
+        const replacedIdentifier = findWindowToReplace(resolvedWindowId);
+        runReplacingWindow(replacedIdentifier, () => {
+          triggerRecovery();
+          const newUrlParams = setWindowInUrl(searchParams, replacedIdentifier, {
+            windowIdentifier: newWindowIdentifier,
+            tabId: targetTabId,
+            recordId,
+          });
+          router.replace(`window?${newUrlParams}`);
         });
-        router.replace(`window?${newUrlParams}`);
       } catch (e) {
         logger.warn("[ProcessDefinitionModal] Tab navigation failed, falling back", e);
         window.location.href = `/window?wi_0=${targetTabId}_${Date.now()}&ri_0=${recordId}`;
@@ -520,7 +529,9 @@ export function useProcessExecution({
       }
       formData.append("processId", processId || "");
       formData.append(REPORT_ID_PARAM, reportId ?? NO_REPORT_ID);
-      formData.append("windowId", String(tab?.window || ""));
+      // ETP-6339: a process opened from the menu has no window. An empty windowId makes the server check the
+      // access of a window that does not exist and reject the request, so it is only sent when there is one.
+      if (tab?.window) formData.append("windowId", String(tab.window));
       if (payload._params) {
         for (const [paramName, file] of Object.entries(fileParams)) {
           payload._params[paramName] = `C:\\fakepath\\${(file as File).name}`;
@@ -785,25 +796,19 @@ export function useProcessExecution({
     ]
   );
 
+  /**
+   * Posts the process to its Java handler in a single request, as Classic `doProcess` does.
+   * A multi-record process receives every selected id in `recordIds` and its handler answers
+   * with one combined result (success, error, or a warning when only some records failed).
+   */
   const handleDirectJavaProcessExecute = useCallback(
     async (actionValue?: string) => {
       if (!processId || !javaClassName) return;
       startTransition(async () => {
-        const isMultiRecord =
-          (button?.processDefinition?.isMultiRecord === true || button?.processDefinition?.isMultiRecord === "Y") &&
-          selectedRecords.length > 1;
-
-        if (isMultiRecord) {
-          for (const rec of selectedRecords) {
-            const payload = { ...buildStandardJavaPayload(actionValue), recordIds: [String(rec.id)] };
-            await executeJavaProcess(payload, `direct Java process (record ${String(rec.id)})`);
-          }
-        } else {
-          await executeJavaProcess(buildStandardJavaPayload(actionValue), "direct Java process");
-        }
+        await executeJavaProcess(buildStandardJavaPayload(actionValue), "direct Java process");
       });
     },
-    [processId, javaClassName, buildStandardJavaPayload, executeJavaProcess, startTransition, button, selectedRecords]
+    [processId, javaClassName, buildStandardJavaPayload, executeJavaProcess, startTransition]
   );
 
   /**
@@ -1137,7 +1142,8 @@ export function useProcessExecution({
           Object.entries(rawParameters).filter(([k, v]) => v !== null && v !== undefined && validColumns.has(k))
         );
 
-        const response = await fetch("/api/process/report-and-process", {
+        const response = await sessionAwareFetch("/api/process/report-and-process", {
+          handlesOwnError: true,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -1165,8 +1171,9 @@ export function useProcessExecution({
             return;
           }
 
-          const statusRes = await fetch(`/api/process/report-and-process/${pInstanceId}`, {
+          const statusRes = await sessionAwareFetch(`/api/process/report-and-process/${pInstanceId}`, {
             headers: { Authorization: `Bearer ${token}` },
+            handlesOwnError: true,
           });
 
           if (!statusRes.ok) {

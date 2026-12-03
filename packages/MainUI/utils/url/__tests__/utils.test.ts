@@ -33,6 +33,7 @@ import {
   removeWindowParameters,
   appendWindowToUrl,
   buildEtendoClassicBookmarkUrl,
+  setWindowInUrl,
 } from "../utils";
 import type { WindowState } from "../../window/constants";
 import { TAB_MODES, FORM_MODES, NEW_RECORD_ID, URL_PREFIXS } from "../constants";
@@ -1328,6 +1329,25 @@ describe("buildEtendoClassicBookmarkUrl", () => {
     expect(result).toContain("#");
   });
 
+  describe("formId", () => {
+    const buildFormBookmark = (formId?: string) =>
+      buildEtendoClassicBookmarkUrl({ baseUrl, processUrl, tabTitle, kioskMode: true, token: null, formId });
+
+    it("should add the formId to the Classic tab when it is provided", () => {
+      expect(buildFormBookmark("F1")).toContain("formId:__F1__");
+    });
+
+    it("should build the same URL as before when formId is not provided", () => {
+      const result = buildFormBookmark();
+
+      expect(result).not.toContain("formId");
+      expect(result).toBe(
+        buildEtendoClassicBookmarkUrl({ baseUrl, processUrl, tabTitle, kioskMode: true, token: null })
+      );
+      expect(result).toContain("obManualURL:__/ad_actionButton/ExpenseSOrder.html__,command:__DEFAULT__");
+    });
+  });
+
   describe("params", () => {
     // The SmartClient hash parser (isc.JSON.decode after __→") does NOT run
     // decodeURIComponent on the fragment. Any %26/%3D left there propagates
@@ -1420,5 +1440,24 @@ describe("buildEtendoClassicBookmarkUrl", () => {
       expect(locationParam).not.toContain("%26");
       expect(locationParam).not.toContain("%3D");
     });
+  });
+});
+
+describe("setWindowInUrl", () => {
+  const NEW_WINDOW = { windowIdentifier: "143_2", tabId: "186", recordId: "R2" };
+  const current = () => new URLSearchParams("wi_0=167_1&ti_0=263&ri_0=I1&wi_1=143_1&ti_1=186&ri_1=R1");
+
+  it("puts the new window in the index of the instance it replaces", () => {
+    const params = new URLSearchParams(setWindowInUrl(current(), "143_1", NEW_WINDOW));
+
+    expect(params.get("wi_1")).toBe("143_2");
+    expect(params.get("ri_1")).toBe("R2");
+    expect(params.get("wi_0")).toBe("167_1");
+    expect(params.has("wi_2")).toBe(false);
+  });
+
+  it("appends the window when nothing is replaced or the instance is not in the URL", () => {
+    expect(new URLSearchParams(setWindowInUrl(current(), undefined, NEW_WINDOW)).get("wi_2")).toBe("143_2");
+    expect(new URLSearchParams(setWindowInUrl(current(), "999_1", NEW_WINDOW)).get("wi_2")).toBe("143_2");
   });
 });

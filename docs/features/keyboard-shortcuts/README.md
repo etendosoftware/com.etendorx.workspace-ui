@@ -64,7 +64,7 @@ Field-local shortcuts (picker, link out, tree) are handled on the field with `ma
 |---|---|---|---|
 | `ToolBar_NewDoc` | `Ctrl+D` | Focused tab | Presses the toolbar NEW button (new record in the form) |
 | `ToolBar_NewRow` | `Ctrl+I` | Visible grid | New inline row (needs the parent record of a child tab) |
-| `ToolBar_Save` | `Ctrl+S` | Form | Saves |
+| `ToolBar_Save` | `Ctrl+S` | Form | Saves. From a field, the field is left first: see [Saving from a field](#saving-from-a-field) |
 | `ToolBar_SaveClose` | `Ctrl+Shift+X` | Form | Saves and returns to the grid. Stays in the form when the save fails. The status bar close button runs the same action |
 | `ToolBar_Undo` | `Ctrl+Shift+Z` | Focused tab | Presses CANCEL |
 | `ToolBar_Eliminate` | `Ctrl+Delete` | Focused tab | Presses DELETE (asks for confirmation) |
@@ -131,6 +131,32 @@ Tooltips are kept inside the viewport and wrap when wider than it.
   re-acquire the focus. When a window becomes active while the focus belongs to another one, its
   active header tab takes the focus, so its shortcuts work without a click.
 
+## Saving from a field
+
+`Ctrl+S`, `Ctrl+Shift+X` and the autosave of New save while the focus is still in the field being
+typed in. The Save button does not have this problem: clicking it takes the focus away first.
+Classic's `saveRow` therefore blurs its focus item before saving, and the form does the same
+(`FormActions.handleSave`, ETC-53):
+
+1. The field with the focus is left (`releaseFocusedFormField`). The blur commits the value the
+   control still holds (an autocompleted date, a math expression) and runs the callout the field
+   fires when it is left: numbers, quantities, texts, dates and times.
+2. The save waits for that callout, as it waits for any running one (`globalCalloutManager.waitForIdle`),
+   and saves the values it filled in.
+3. After the save, the field gets the focus back (`restoreFormFieldFocus`), as Classic's
+   `storedFocusItem`.
+
+Without this, a quantity typed and saved with `Ctrl+S` kept the amounts its callout computes (for
+example, Invoiced Quantity stayed 0 after typing Operative Quantity). The field container runs the
+callout on its bubbling `onBlur`, not in the capture phase, so the control commits its value before the
+callout reads it. In a new record, whether the field was edited is read live
+(`getFieldState().isDirty`), because a value committed in the same blur is not yet in the rendered
+dirty fields. Inline grid rows already did the same: `handleSaveRow` runs the pending blur callouts of
+the row before saving.
+
+The E2E `FRMiSaveWhileCalloutsRunTest` (`@smoke`) covers it: an order line saved with `Ctrl+S` while
+the focus is in Ordered Quantity is saved with the Line Net Amount its callout computes.
+
 ## Differences with Classic
 
 | Classic | New UI |
@@ -184,7 +210,9 @@ Points to settle before implementing them:
 | `utils/keyboard/spaceChordTracker.ts` | Ctrl+Space chord state |
 | `hooks/useShortcutBindings.ts` | Binds ids to handlers with the firing rules above |
 | `hooks/Toolbar/useToolbarShortcuts.ts`, `utils/toolbar/shortcuts.ts` | Toolbar shortcuts, grid Delete, tooltip ids |
-| `components/Form/FormView/FormActions.tsx` | Save, Save and close, Escape |
+| `components/Form/FormView/FormActions.tsx` | Save, Save and close, Escape; leaves the focused field before saving |
+| `utils/form/focus.ts` | `releaseFocusedFormField`, `restoreFormFieldFocus` |
+| `components/Form/FormView/selectors/BaseSelector.tsx` | Runs the callout of a field when it is left (`onBlur`) |
 | `hooks/useRecordNavigationShortcuts.ts` | Status bar previous / next |
 | `components/Table/hooks/useGridShortcuts.ts`, `utils/table/gridShortcutScope.ts` | Grid shortcuts and their scopes |
 | `hooks/navigation/useWindowTabShortcuts.ts` | Window tab bar |

@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 import { logger } from "@/utils/logger";
+import { buildSsoLinkBody, SSO_STATE_KEY } from "@/utils/session/ssoProvider";
+import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
 
 // Middleware redirects here with ?access_token= after the user authorizes linking.
 // We forward it (with the logged-in JWT) to the authenticated /sso/link endpoint,
@@ -14,17 +16,26 @@ export default function SSOLinkCallback() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    const accessToken = new URLSearchParams(window.location.search).get("access_token");
+    // The middleware sends back an access_token; Auth0 a code with the state stored when linking started
+    const expectedState = sessionStorage.getItem(SSO_STATE_KEY);
+    sessionStorage.removeItem(SSO_STATE_KEY);
+    const linkBody = buildSsoLinkBody(
+      new URLSearchParams(window.location.search),
+      expectedState,
+      window.location.origin
+    );
     const jwt = localStorage.getItem("token");
-    if (!accessToken || !jwt) {
+    if (!linkBody || !jwt) {
       router.replace("/");
       return;
     }
 
-    fetch("/api/erp/meta/sso/link", {
+    sessionAwareFetch("/api/erp/meta/sso/link", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
-      body: JSON.stringify({ accessToken }),
+      body: JSON.stringify(linkBody),
+      // A failure is shown in its own toast and on the page.
+      handlesOwnError: true,
     })
       .then(async (res) => {
         if (!res.ok) throw new Error(`link failed: ${res.status}`);

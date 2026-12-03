@@ -39,6 +39,7 @@ import { useUserStore } from "@/stores/userStore";
 import { usePersonalizedTab } from "@/hooks/usePersonalizedTab";
 import { useFormInitialState } from "@/hooks/useFormInitialState";
 import { useFormInitialization } from "@/hooks/useFormInitialization";
+import { extractAuxiliaryInputValues } from "@/utils/hooks/useFormInitialization/utils";
 import { useSelected } from "@/hooks/useSelected";
 import { NEW_RECORD_ID } from "@/utils/url/constants";
 import LiveTabValuesPublisher from "./LiveTabValuesPublisher";
@@ -66,7 +67,11 @@ import { useWindowStore } from "@/stores/windowStore";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useFormSectionsPersistenceTab } from "@/hooks/useFormSectionsPersistenceTab";
 import { useRevealFieldErrors } from "@/hooks/useRevealFieldErrors";
+import { useServerFieldErrorsStore } from "@/stores/serverFieldErrorsStore";
+import { getFormHighlightScope } from "@/utils/callouts/calloutHighlight";
+import type { ServerFieldErrors } from "@/utils/form/serverFieldErrors";
 import { computeInitialExpandedSections, MAIN_SECTION_ID } from "@/utils/form/expandedSections";
+import { isKeptUserEdit } from "@/utils/form/keepUserEdits";
 import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { useUnsavedChangesTabGuard } from "@/contexts/UnsavedChangesTabGuard";
 import { REFRESH_TYPES } from "@/utils/toolbar/constants";
@@ -74,6 +79,7 @@ import { useRecentDocuments } from "@/hooks/useRecentDocuments";
 import { useDefaultValueReaction } from "@/hooks/useDefaultValueReaction";
 import { getDocumentStatus, getProcessing } from "@/utils/processes/manual/utils";
 import { DEFAULT_DOC_STATUS } from "@/utils/processes/manual/constants";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 
 const iconMap: Record<string, React.ReactElement> = {
   "Main Section": <FileIcon data-testid="FileIcon__1a0853" />,
@@ -165,6 +171,10 @@ function FormViewComponent({
   // Set to true after a successful EDIT-mode save so the subsequent data refresh
   // resets defaultValues (via stableReset) to clear isDirty.
   const justSavedInEditRef = useRef(false);
+  // Set in onSuccess right before the saved record is fetched again: the form already shows it as saved,
+  // so the user may be typing, and that last refresh must not overwrite what was typed. Any other
+  // refresh (process, notes, stale record reload) still replaces the values with the server's.
+  const keepUserEditsRef = useRef(false);
 
   const { graph } = useSelected();
   // Scoped to the window subtree that owns this form, not to whichever window is
@@ -181,9 +191,22 @@ function FormViewComponent({
     tabLevel: tab.tabLevel ?? 0,
   });
   const revealFieldErrors = useRevealFieldErrors({ fieldsRootRef, fields: tab.fields, setExpandedSections });
+  const serverFieldErrorsScope = getFormHighlightScope(tab.id);
+  const setServerFieldErrors = useServerFieldErrorsStore((s) => s.setFieldErrors);
+  const clearServerFieldErrors = useServerFieldErrorsStore((s) => s.clearScope);
+
+  /** Marks the fields the server rejected on save and reveals them, like Classic's `handleFieldErrors`. */
+  const handleServerFieldErrors = useCallback(
+    (errors: ServerFieldErrors) => {
+      setServerFieldErrors(serverFieldErrorsScope, errors);
+      revealFieldErrors(Object.keys(errors));
+    },
+    [setServerFieldErrors, serverFieldErrorsScope, revealFieldErrors]
+  );
   const { statusModal, hideStatusModal, showSuccessModal, showErrorModal } = useStatusModal();
   const { t } = useTranslation();
-  const { resetFormChanges, parentTab, setAuxiliaryInputs, setFormValues } = useTabContext();
+  const { resetFormChanges, parentTab, setAuxiliaryInputs, setRecordSessionAttributes, setFormValues } =
+    useTabContext();
   // Commands only, plus the one toolbar value the form reads: subscribing to the whole toolbar slot
   // (useToolbarContext) re-rendered the form and all its fields on every save button state change.
   const { registerFormViewRefetch, registerAttachmentAction, setShouldOpenAttachmentModal } = useToolbarCommands();
@@ -267,31 +290,33 @@ function FormViewComponent({
     }
   }, [waitingForRefetch, loadingFormInitialization, currentRecordId]);
 
-  // Sync auxiliary input values from form initialization into tab-scoped context
+  // Sync auxiliary input values and session attributes from form initialization into tab-scoped context
   useEffect(() => {
     if (!formInitialization?.auxiliaryInputValues) return;
-    const aux: Record<string, string> = {};
-    for (const [key, { value }] of Object.entries(formInitialization.auxiliaryInputValues)) {
-      aux[key] = value;
-    }
-    setAuxiliaryInputs(aux);
-  }, [formInitialization, setAuxiliaryInputs]);
+    setAuxiliaryInputs(extractAuxiliaryInputValues(formInitialization));
+    setRecordSessionAttributes(formInitialization.sessionAttributes ?? {});
+  }, [formInitialization, setAuxiliaryInputs, setRecordSessionAttributes]);
 
   // The values belong to the form's record: once the form closes, the grid's toolbar must evaluate display
   // logic with the selected row's own values (it lets TabContext's override them).
-  useEffect(() => () => setAuxiliaryInputs({}), [setAuxiliaryInputs]);
+  useEffect(
+    () => () => {
+      setAuxiliaryInputs({});
+      setRecordSessionAttributes({});
+    },
+    [setAuxiliaryInputs, setRecordSessionAttributes]
+  );
 
   const refreshRecordAndSession = useCallback(async () => {
+    // An explicit refresh brings the server values, also over a pending post-save one
+    keepUserEditsRef.current = false;
     if (!recordId || recordId === NEW_RECORD_ID) {
       await refetch();
       return;
     }
 
     try {
-      const extraProperties = Object.values(tab.fields || {})
-        .filter((f: any) => f.colorFieldName)
-        .map((f: any) => `${f.hqlName || f.columnName}$${f.colorFieldName}`)
-        .join(",");
+      const extraProperties = buildTabExtraProperties(tab.fields);
 
       // Evict the entity from the response cache so the fetch below always
       // returns the post-process/post-save state, not a 30-second-old snapshot.
@@ -533,6 +558,14 @@ function FormViewComponent({
   // exactly when Classic re-places the focus. Post-save refreshes keep the key.
   const initialFocusKey = `${formInstanceKey}:${currentRecordId}:${currentMode}`;
 
+  // The server errors belong to the record being edited: they are dropped when the form shows
+  // another record (or a new one) and when it closes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the record keys only trigger the cleanup
+  useEffect(
+    () => () => clearServerFieldErrors(serverFieldErrorsScope),
+    [clearServerFieldErrors, serverFieldErrorsScope, formInstanceKey, currentRecordId]
+  );
+
   // Sections start collapsed until the metadata-driven preference is seeded, and a
   // collapsed section holds no focusable field, so the focus attempt has to be
   // retried once the expansion state settles.
@@ -554,8 +587,8 @@ function FormViewComponent({
   // incomplete metadata snapshot is never persisted as a preference.
   useEffect(() => {
     if (!windowIdentifier || groups.length === 0 || !personalizationSettled) return;
-    initializeExpandedSections(() => computeInitialExpandedSections(groups));
-  }, [windowIdentifier, groups, personalizationSettled, initializeExpandedSections]);
+    initializeExpandedSections(() => computeInitialExpandedSections(groups, tab.window));
+  }, [windowIdentifier, groups, personalizationSettled, initializeExpandedSections, tab.window]);
 
   const formMethods = useForm({ defaultValues: availableFormData as EntityData });
   const { reset, setValue, formState, ...form } = formMethods;
@@ -612,7 +645,7 @@ function FormViewComponent({
   const lastInitializedContextRef = useRef<{ recordId: string | undefined; mode: FormMode } | null>(null);
 
   const applyDataRefresh = useCallback(
-    (processedData: Record<string, EntityValue>) => {
+    (processedData: Record<string, EntityValue>, keptEdits?: Record<string, unknown>) => {
       // For data-only refreshes, update changed fields immediately via setValue — even while
       // loadingFormInitialization is true (i.e. a background refetch is in progress).
       // This is key for fast parent-tab updates: datasource.get() completes quickly and
@@ -634,6 +667,9 @@ function FormViewComponent({
         // come only from formInitialization while it is being re-fetched). We'll pick those up
         // in the second pass once loadingFormInitialization becomes false.
         if (newValue === undefined) continue;
+
+        // A value the user typed after the save the refresh comes from stays as typed
+        if (isKeptUserEdit(key, keptEdits)) continue;
 
         const currentVal = currentValues[key];
 
@@ -719,6 +755,10 @@ function FormViewComponent({
   }, [currentRecordId, currentMode]);
 
   useEffect(() => {
+    // Consumed by the first run after onSuccess set it, even when that run changes nothing
+    const keptEdits = keepUserEditsRef.current ? dirtyFieldsRef.current : undefined;
+    keepUserEditsRef.current = false;
+
     // If we are in a "hidden" state (empty recordId and not NEW mode), just reset and return
     // This prevents unnecessary initialization logic and potential loops
     if (!currentRecordId && currentMode !== FormMode.NEW) {
@@ -746,7 +786,7 @@ function FormViewComponent({
     lastInitializedContextRef.current = { recordId: currentRecordId, mode: currentMode };
 
     if (isDataRefresh) {
-      applyDataRefresh(processedData);
+      applyDataRefresh(processedData, keptEdits);
       const isPostEditSave = justSavedInEditRef.current;
       if (isPostEditSave) {
         justSavedInEditRef.current = false;
@@ -944,6 +984,7 @@ function FormViewComponent({
   const onSuccess = useCallback(
     async (data: EntityData, options: SaveOptions) => {
       const { showModal = false, skipFormStateUpdate = false } = options;
+      clearServerFieldErrors(serverFieldErrorsScope);
 
       // Clear only the cache for this specific entity to get fresh data
       // This is more targeted than clearing the entire cache
@@ -994,10 +1035,7 @@ function FormViewComponent({
       resetFormChanges();
 
       // Fetch the complete updated record with _extraProperties so the Table can correctly show formatted fields (colors/references).
-      const extraProperties = Object.values(tab.fields || {})
-        .filter((f: any) => f.colorFieldName)
-        .map((f: any) => `${f.hqlName || f.columnName}$${f.colorFieldName}`)
-        .join(",");
+      const extraProperties = buildTabExtraProperties(tab.fields);
 
       let completeRecord = data;
       try {
@@ -1013,6 +1051,7 @@ function FormViewComponent({
 
         if (fullRecordResult.data.response?.data?.[0]) {
           completeRecord = fullRecordResult.data.response.data[0];
+          keepUserEditsRef.current = true;
           // Update the graph again just in case there are missing pieces in the partial save payload.
           // Also call setSelectedMultiple so useToolbar's processButtons re-evaluates displayLogic
           // against the complete record (the lastGraphSyncDataRef guard in the graph-sync useEffect
@@ -1048,6 +1087,8 @@ function FormViewComponent({
       updateRecordInDatasource,
       addRecordToDatasource,
       refetch,
+      clearServerFieldErrors,
+      serverFieldErrorsScope,
     ]
   );
 
@@ -1073,6 +1114,7 @@ function FormViewComponent({
     initialState,
     submit: form.handleSubmit,
     onStaleObjectReload: refreshRecordAndSession,
+    onServerFieldErrors: handleServerFieldErrors,
   });
 
   /**

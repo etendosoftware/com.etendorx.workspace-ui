@@ -38,7 +38,6 @@ import {
 import {
   MaterialReactTable,
   MRT_ShowHideColumnsButton,
-  MRT_ToggleDensePaddingButton,
   MRT_ToggleFiltersButton,
   MRT_ToggleFullScreenButton,
   useMaterialReactTable,
@@ -54,6 +53,7 @@ import {
 
 import { useDatasource } from "@/hooks/useDatasource";
 import { useGridColumnFilters } from "@/hooks/table/useGridColumnFilters";
+import { getFullScreenWrapperStyle, useExitFullScreenOnEscape } from "./hooks/useGridFullScreen";
 import { useColumns } from "@/hooks/table/useColumns";
 import { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
 import { tabAllowsMultipleSelection } from "@/utils/processes/definition/pickAndExecute";
@@ -62,6 +62,8 @@ import { ErrorDisplay } from "../ErrorDisplay";
 import EmptyState from "../Table/EmptyState";
 import Loading from "../loading";
 import { tableStyles } from "./styles";
+import { useStyle as useWindowGridStyle } from "@/components/Table/styles";
+import { GRID_BAR_BUTTON_SX, GRID_BAR_CLASSES, getProcessGridRowSx, getProcessGridSx } from "./processGridStyles";
 import type { WindowReferenceGridProps } from "./types";
 import type { GridSelectionStructure } from "./ProcessDefinitionModal";
 import { useUserStore } from "@/stores/userStore";
@@ -69,6 +71,9 @@ import { GridCellEditor } from "./GridCellEditor";
 import { getPayScriptRules } from "./callouts/genericPayScriptCallout";
 import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
+import { collectScriptWrites } from "./utils/gridCellContext";
+import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
+import { buildSelectColumnDef } from "./SelectColumnHeader";
 import { applyNumericMandatoryDefaults, collectMissingMandatory } from "./utils/validateMandatoryFields";
 import { WindowReferenceGridProvider, useWindowReferenceGridContext } from "./WindowReferenceGridContext";
 import { getFieldReference } from "@/utils";
@@ -76,6 +81,7 @@ import { buildEtendoContext } from "@/utils/contextUtils";
 import { buildBaseCriteria } from "@/utils/criteriaUtils";
 import type { OnRefreshFunction } from "./processView";
 import { hasClientclassCell, isClientclassComponentColumn } from "@/utils/table/clientclassLink";
+import { isNumericReference } from "@/utils/form/constants";
 import { LegacyColumnFilterUtils } from "@workspaceui/api-client/src/utils/search-utils";
 import { useSelected } from "@/hooks/useSelected";
 import { PROCESS_DEFINITION_DATA } from "../../utils/processes/definition/constants";
@@ -83,11 +89,15 @@ import {
   convertDatasourceValue,
   resolveContextValue,
   applyMergedParam,
+  toDatasourceParamValue,
   buildFilterCriteriaEntry,
   normalizeContextKey,
   addSelectedIDsToCriteria,
 } from "@/utils/processes/definition/utils";
 import { logger } from "@/utils/logger";
+import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
+import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 import {
   buildGridVisibility,
   createGridProxy,
@@ -345,20 +355,82 @@ export function getSortByString(
 }
 
 /**
- * Resolves the sortBy string for the datasource options.
- * Extracted to reduce cognitive complexity of the datasourceOptions memo.
+ * Notifies the `onSelectionToggle` subscribers of a selected or deselected row (Classic `selectionFn(grid, record,
+ * state)`). Classic selection functions write the row directly (`record.receiving = record.pending`), so the values
+ * they write are committed like a programmatic edit: the cells, the selection and the payload then show them.
+ *
+ * @param subscribers - Script subscribers; one failing does not stop the rest
+ * @param record - The toggled row
+ * @param state - Whether the row was selected
+ * @param commitWrites - Commits the values the subscribers wrote on the row
  */
-export function resolveSortBy(
+export const fireSelectionToggle = (
+  subscribers: ReadonlyArray<(record: EntityData, state: boolean) => void>,
+  record: EntityData,
+  state: boolean,
+  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void
+): void => {
+  const before = { ...record };
+  for (const fn of subscribers) {
+    try {
+      fn(record, state);
+    } catch (error) {
+      logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
+    }
+  }
+  const writes = collectScriptWrites(before, record);
+  if (writes) {
+    commitWrites(record, writes);
+  }
+};
+
+/** Datasource parameter with the extra properties a grid fetches (classic `_extraProperties`). */
+export const EXTRA_PROPERTIES_PARAM = "_extraProperties";
+
+/**
+ * Asks the datasource for the property fields of the grid tab (e.g. `currency.standardPrecision`, read by the
+ * Doubtful Debt selection script), as Classic and the window grids do (ETP-6210): without them the rows lack the
+ * values a process script reads.
+ */
+export const applyTabExtraProperties = (options: Record<string, unknown>, fields?: Record<string, Field>): void => {
+  const extraProperties = buildTabExtraProperties(fields);
+  if (extraProperties) {
+    options[EXTRA_PROPERTIES_PARAM] = extraProperties;
+  }
+};
+
+/** Datasource parameter with the tab SQL order-by clause (classic `OB.Constants.SQL_ORDERBY_PARAMETER`). */
+export const SQL_ORDER_BY_PARAM = "_sqlOrderBy";
+
+/** Order clauses of the grid tab; the metadata sends a missing clause as null or "". */
+interface PickGridOrderTab {
+  hqlorderbyclause?: string | null;
+  sQLOrderByClause?: string | null;
+}
+
+/**
+ * Sets the order of a Pick and Execute grid fetch as Classic `OBPickAndExecuteGrid.getFetchRequestParams`:
+ * the tab clauses always travel untouched as `_orderBy` / `_sqlOrderBy`, and `_sortBy` only carries the sort
+ * the user chose. Classic never applies a default sort field to these grids, so a datasource that sorts its
+ * own rows (e.g. Manage Stock) keeps its order.
+ */
+export function applyPickGridOrder(
+  options: Record<string, unknown>,
   sorting: MRT_SortingState,
   rawColumns: Column[],
-  finalCriteria: unknown[],
-  tabOrderBy: string | undefined
-): string | undefined {
-  if (sorting.length > 0) {
-    return getSortByString(sorting, rawColumns, finalCriteria.length > 0);
+  tab?: PickGridOrderTab | null
+): void {
+  if (tab?.hqlorderbyclause) {
+    options[ORDER_BY_PARAM] = tab.hqlorderbyclause;
   }
-  const fallback = finalCriteria.length > 0 ? "-documentNo" : undefined;
-  return tabOrderBy ?? fallback;
+  if (tab?.sQLOrderByClause) {
+    options[SQL_ORDER_BY_PARAM] = tab.sQLOrderByClause;
+  }
+  if (sorting.length === 0) {
+    return;
+  }
+  options.sortBy = getSortByString(sorting, rawColumns, false);
+  options.isSorting = true;
 }
 
 /**
@@ -445,6 +517,52 @@ export function buildDeselectedRecord(
     changed = true;
   }
   return { updated, changed };
+}
+
+/**
+ * Keeps a copy of each row the first time the datasource delivers it, for `buildDiscardedEdits`. A copy, because a
+ * cell edit writes on the row object in place (GridCellEditor) and the first edit of a row still holds the
+ * delivered object; only the first delivery, because a later sync can carry those in-place edits.
+ *
+ * @param delivered - The copies kept so far, by row id (mutated)
+ * @param rows - The rows the datasource delivered
+ */
+export function rememberDeliveredRows(delivered: Map<string, EntityData>, rows: EntityData[] | undefined): void {
+  for (const row of rows ?? []) {
+    const id = row?.id == null ? null : String(row.id);
+    if (id !== null && !delivered.has(id)) {
+      delivered.set(id, { ...row });
+    }
+  }
+}
+
+// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
+const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
+
+/**
+ * Values that give a deselected row back the values the datasource delivered, as Classic
+ * `OBPickAndExecuteGrid.selectionChanged` does with `discardEdits`: the user edits and the values the selection
+ * script wrote (with their `$_identifier` labels) are dropped. The amount fields are left to the deselect reset.
+ *
+ * @param current - The row as the grid holds it now
+ * @param delivered - The row as the datasource delivered it; without it nothing is restored
+ * @returns The fields to restore, or null when the row has no edits
+ */
+export function buildDiscardedEdits(
+  current: EntityData,
+  delivered: EntityData | undefined
+): Record<string, EntityValue> | null {
+  if (!delivered) {
+    return null;
+  }
+  const restored: Record<string, EntityValue> = {};
+  const keys = new Set([...Object.keys(current), ...Object.keys(delivered)]);
+  for (const key of keys) {
+    if (!DISCARD_KEPT_FIELDS.has(key) && !Object.is(current[key], delivered[key])) {
+      restored[key] = delivered[key] as EntityValue;
+    }
+  }
+  return Object.keys(restored).length > 0 ? restored : null;
 }
 
 /**
@@ -827,10 +945,76 @@ const ReadOnlyCellRenderer = ({ renderedCellValue }: any) => {
       ? formatClassicDate(renderedCellValue, false) || renderedCellValue
       : renderedCellValue;
   return (
-    <span className="text-gray-700 block truncate" title={String(displayValue ?? "")}>
+    <span className="block truncate" title={String(displayValue ?? "")}>
       {displayValue}
     </span>
   );
+};
+
+/**
+ * Column metadata of a process grid field with its reference. Some process fields carry the reference only on
+ * the field itself; the grid columns read it from `column.reference`, so without it a numeric field was neither
+ * formatted nor right-aligned.
+ *
+ * @param field the field of the referenced tab
+ * @returns its `column`, completed with the field reference when it lacks one
+ */
+type FieldColumn = Field["column"];
+
+export const withColumnReference = (field: { column?: FieldColumn; reference?: string }): FieldColumn => {
+  if (field.column?.reference || !field.reference) return field.column as FieldColumn;
+  return { ...field.column, reference: field.reference } as FieldColumn;
+};
+
+/** Classic spellings of a true Yes/No value: the datasource sends a boolean, a context sends "Y". */
+const TRUE_VALUES: ReadonlySet<unknown> = new Set([true, "Y", "true"]);
+
+/** Whether a grid column is a Yes/No one. */
+export const isBooleanColumn = (col: { column?: { reference?: string } | null }): boolean =>
+  getFieldReference(col.column?.reference) === FieldType.BOOLEAN;
+
+/**
+ * Text of a Yes/No cell, as Classic `OB.Utilities.getYesNoDisplayValue`: the Yes or No label, or nothing when the
+ * row has no value.
+ *
+ * @param value the row value
+ * @param t the translation function
+ */
+export const resolveYesNoLabel = (value: unknown, t: (key: "common.trueText" | "common.falseText") => string) => {
+  if (value === null || value === undefined || value === "") return "";
+  return TRUE_VALUES.has(value) ? t("common.trueText") : t("common.falseText");
+};
+
+/** Yes/No cell of a process grid that is not being edited: plain Yes/No text, as Classic, instead of a tag. */
+interface BooleanTextCellProps {
+  row: { original?: Record<string, unknown> };
+  column: { columnDef: { columnName: string; dbColumnName?: string } };
+}
+
+const BooleanTextCell = ({ row, column }: BooleanTextCellProps) => {
+  const { t } = useTranslation();
+  const { columnName, dbColumnName } = column.columnDef;
+  const value = row.original?.[columnName] ?? (dbColumnName ? row.original?.[dbColumnName] : undefined);
+  const label = resolveYesNoLabel(value, t);
+  return (
+    <span className="block truncate" title={label}>
+      {label}
+    </span>
+  );
+};
+
+/**
+ * Cell of a read-only process grid column: numeric columns keep the formatted, right-aligned cell built by
+ * `useColumns`, Yes/No columns show their Yes/No text and the rest show their plain value.
+ *
+ * @param col the column
+ * @returns the cell renderer
+ */
+export const getReadOnlyCell = (col: Column) => {
+  if (isBooleanColumn(col)) return BooleanTextCell;
+  const numericCell = (col as Column & { fallbackCell?: unknown }).fallbackCell;
+  if (isNumericReference(col.column?.reference) && typeof numericCell === "function") return numericCell;
+  return ReadOnlyCellRenderer;
 };
 
 // Stable renderer for interactive cells
@@ -898,6 +1082,10 @@ export const GridCellRenderer = (props: any) => {
       return <span>{formatted || value}</span>;
     }
     return <span>{value ? String(value) : ""}</span>;
+  }
+
+  if (isBooleanColumn(column.columnDef)) {
+    return <BooleanTextCell {...props} data-testid="BooleanTextCell__ce8544" />;
   }
 
   // When this renderer is installed as the column's `Cell`, the *original*
@@ -1390,7 +1578,8 @@ export function applyRecordValues(
     const rawValue = extractActualValue(recordValues[param.name]);
     if (rawValue === undefined || rawValue === "" || rawValue === null || !param.dBColumnName) continue;
     if (validColumnNames.has(param.dBColumnName.toLowerCase())) {
-      options[param.dBColumnName] = rawValue;
+      const outValue = toDatasourceParamValue(param, rawValue);
+      if (outValue !== undefined) options[param.dBColumnName] = outValue;
     }
   }
 }
@@ -1504,13 +1693,27 @@ function resolveBooleanSeedValue(column: Column | undefined, logic: unknown): st
 }
 
 /**
+ * The date filter a filter expression seeds into a date column, honoring its
+ * operator (`{ operator: "lessOrEqual", value: "24-11-2026" }` → " - 2026-11-24"),
+ * or `undefined` when the column is not a date or the value is not a date.
+ */
+function resolveDateSeedValue(column: Column | undefined, logic: unknown): string | undefined {
+  if (!column || !LegacyColumnFilterUtils.isDateField(column.columnName, column)) return undefined;
+  const operator = (logic as { operator?: unknown } | null)?.operator;
+  return toDateFilterSeedValue(operator, readFilterExpressionValue(logic));
+}
+
+/**
  * Value seeded into the MRT column filter for a default filter expression. As
  * in Classic (`setFilterEditorCriteria`), a Yes/No default becomes the column's
- * Yes/No selection, so the user can clear or change it; any other value is
+ * Yes/No selection, so the user can clear or change it; a date default becomes
+ * the column's date filter with the expression's operator; any other value is
  * seeded as before.
  */
 export function toColumnFilterSeedValue(column: Column | undefined, logic: unknown): unknown {
-  return resolveBooleanSeedValue(column, logic) ?? readFilterExpressionValue(logic);
+  return (
+    resolveBooleanSeedValue(column, logic) ?? resolveDateSeedValue(column, logic) ?? readFilterExpressionValue(logic)
+  );
 }
 
 /**
@@ -1568,6 +1771,8 @@ const deepMergeFilterExpressions = (
 /** Live grid handles the embedded-grid controller reads at call time. */
 export interface EmbeddedGridApi {
   rows: EntityData[];
+  /** The grid still has records to load (it pages its datasource while scrolling). */
+  hasMoreRecords?: boolean;
   refetch?: () => void;
   criteria: unknown;
   fields?: Field[];
@@ -1674,6 +1879,7 @@ export function createEmbeddedGridController(
     getRecordIndex: (record) => rows().findIndex((row) => String(row.id) === String(record?.id)),
     getEditedRecord: (index) => rows()[index],
     getTotalRows: () => rows().length,
+    hasMoreRecords: () => Boolean(getApi().hasMoreRecords),
     setEditValue: (rowIndex, colName, value) => {
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
@@ -1782,6 +1988,9 @@ const WindowReferenceGrid = ({
   // Survives filter apply/remove and infinite-scroll page resets; cleared only when
   // the user explicitly deselects a row or calls handleClearSelections.
   const persistentSelectionRef = useRef<Map<string, EntityData>>(new Map());
+  // Copies of the rows as the datasource delivered them, by id: a deselected row gets these values back
+  // (buildDiscardedEdits).
+  const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
   // Merge recordValues (static context) with currentValues (live form state)
@@ -2119,16 +2328,9 @@ const WindowReferenceGrid = ({
       options.criteria = finalCriteria as unknown as Criteria[];
     }
 
-    // 8. Handle sorting
-    // When the user has sorted a column, use that; otherwise fall back to the tab's
-    // defined order-by clause (matching Classic's _orderBy on initial load), and
-    // finally to the documentNo fallback when criteria are active.
-    const tabOrderBy = stableWindowReferenceTab?.hqlorderbyclause || stableWindowReferenceTab?.sQLOrderByClause;
-    const sortBy = resolveSortBy(sorting, stableRawColumns, finalCriteria, tabOrderBy);
-    if (sortBy) {
-      options.sortBy = sortBy;
-      options.isSorting = true;
-    }
+    // 8. Handle sorting: the tab clauses as _orderBy/_sqlOrderBy, _sortBy only for a user sort (Classic)
+    applyPickGridOrder(options, sorting, stableRawColumns, stableWindowReferenceTab);
+    applyTabExtraProperties(options, stableWindowReferenceTab?.fields);
 
     if (options.ad_org_id) {
       options._org = options.ad_org_id;
@@ -2246,6 +2448,7 @@ const WindowReferenceGrid = ({
             {
               ...field,
               hqlName: actualColumnName,
+              column: withColumnReference(field),
             },
           ];
         })
@@ -2280,6 +2483,16 @@ const WindowReferenceGrid = ({
     [stableRawColumns, setAppliedTableFilters, setColumnFilters]
   );
 
+  const characteristicsContext = useMemo(
+    () =>
+      buildProcessCharacteristicsContext(
+        entityName ? String(entityName) : undefined,
+        processConfig?.processId,
+        stableRecordValues
+      ),
+    [entityName, processConfig?.processId, stableRecordValues]
+  );
+
   const columnOptions = useMemo(
     () => ({
       onColumnFilter: handleColumnFilterChange,
@@ -2289,6 +2502,7 @@ const WindowReferenceGrid = ({
       columnFilterStates: advancedColumnFilters,
       tableColumnFilters: columnFilters,
       onNavigate: onClose,
+      characteristicsContext,
     }),
     [
       handleColumnFilterChange,
@@ -2298,6 +2512,7 @@ const WindowReferenceGrid = ({
       advancedColumnFilters,
       columnFilters,
       onClose,
+      characteristicsContext,
     ]
   );
 
@@ -2319,7 +2534,9 @@ const WindowReferenceGrid = ({
 
   // handleRecordChange is defined later using refs for stability
   // We use a ref to expose it to columns if needed before definition (though unlikely with current flow)
-  const handleRecordChangeRef = useRef<((row: any, changes: any) => void) | null>(null);
+  const handleRecordChangeRef = useRef<((row: any, changes: any, options?: { programmatic?: boolean }) => void) | null>(
+    null
+  );
 
   const columns = useMemo(() => {
     const finalColumns = columnsFromHook.length > 0 ? columnsFromHook : rawColumns;
@@ -2584,6 +2801,7 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
+    rememberDeliveredRows(deliveredRowsRef.current, rawRecords);
     const prepared = (rawRecords || []).map((record: EntityData) =>
       record?.obSelected ? buildSelectedRecord(record) : record
     );
@@ -3268,6 +3486,7 @@ const WindowReferenceGrid = ({
   });
   gridApiRef.current = {
     rows: localRecords,
+    hasMoreRecords,
     refetch,
     criteria: datasourceOptions?.criteria,
     fields,
@@ -3308,33 +3527,46 @@ const WindowReferenceGrid = ({
   // (record, state) for each added (true) / removed (false) id. A removed record
   // may be off the current page, so it is resolved from the persistent cache then
   // from localRecords. Updates the baseline for the next diff.
-  const emitSelectionToggles = useCallback((selection: EntityData[]) => {
-    const currentIds = new Set(selection.map((r) => String(r.id)));
-    const byId = new Map(selection.map((r) => [String(r.id), r] as const));
-    const fire = (record: EntityData, state: boolean) => {
-      for (const fn of selectionToggleSubsRef.current) {
-        try {
-          fn(record, state);
-        } catch (error) {
-          logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
+  // Classic `discardEdits` on deselect: once the selection scripts ran, the row gets the delivered values back.
+  // It is not an edit, so no validator or cell hook runs (Classic discards without change events).
+  const discardRowEdits = useCallback((id: string) => {
+    const rows = gridApiRef.current?.rows ?? localRecordsRef.current;
+    const current = rows.find((r) => String(r.id) === id);
+    const restored = current ? buildDiscardedEdits(current, deliveredRowsRef.current.get(id)) : null;
+    if (!restored) {
+      return;
+    }
+    const updatedRows = applyEditToRows(rows, id, restored);
+    publishDeliveredRows(gridApiRef, localRecordsRef, updatedRows);
+    setLocalRecords(updatedRows);
+  }, []);
+
+  const emitSelectionToggles = useCallback(
+    (selection: EntityData[]) => {
+      const currentIds = new Set(selection.map((r) => String(r.id)));
+      const byId = new Map(selection.map((r) => [String(r.id), r] as const));
+      const fire = (record: EntityData, state: boolean) =>
+        fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
+          handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+        );
+      for (const id of currentIds) {
+        if (!prevSelectionIdsRef.current.has(id)) {
+          const record = byId.get(id);
+          if (record) fire(record, true);
         }
       }
-    };
-    for (const id of currentIds) {
-      if (!prevSelectionIdsRef.current.has(id)) {
-        const record = byId.get(id);
-        if (record) fire(record, true);
+      for (const id of prevSelectionIdsRef.current) {
+        if (!currentIds.has(id)) {
+          const record =
+            persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
+          if (record) fire(record, false);
+          discardRowEdits(id);
+        }
       }
-    }
-    for (const id of prevSelectionIdsRef.current) {
-      if (!currentIds.has(id)) {
-        const record =
-          persistentSelectionRef.current.get(id) ?? localRecordsRef.current.find((r) => String(r.id) === id);
-        if (record) fire(record, false);
-      }
-    }
-    prevSelectionIdsRef.current = currentIds;
-  }, []);
+      prevSelectionIdsRef.current = currentIds;
+    },
+    [discardRowEdits]
+  );
 
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).
@@ -3546,7 +3778,7 @@ const WindowReferenceGrid = ({
           // For Read-Only fields, override the Cell renderer
           // Exception: preserve custom Cell renderers from clientclass-based link columns
           if (!hasClientclassCell(col as Column)) {
-            newCol.Cell = ReadOnlyCellRenderer;
+            newCol.Cell = getReadOnlyCell(col as Column);
           }
           // Ensure Edit component is removed so it cannot be triggered
           newCol.Edit = undefined;
@@ -3597,6 +3829,8 @@ const WindowReferenceGrid = ({
   const canDelete = windowReferenceTab?.obuiappCanDelete === true && !isReadOnlyTab;
   const enableRowSelectionFromMetadata = windowReferenceTab?.obuiappShowSelect !== false;
   const deleteRowLabel = t("processModal.gridToolbar.deleteRow");
+  const clearColumnFiltersLabel = t("processModal.gridToolbar.clearColumnFilters");
+  const allowsMultipleSelection = tabAllowsMultipleSelection(windowReferenceTab);
 
   // The Actions column is rendered iff at least one row would actually paint
   // a button. Hidden in two cases:
@@ -3614,20 +3848,23 @@ const WindowReferenceGrid = ({
     [finalColumns, windowReferenceTab, fieldReadOnlyMap]
   );
 
+  const { sx: windowGridSx } = useWindowGridStyle();
+  const gridSx = useMemo(() => getProcessGridSx(windowGridSx, TABLE_PAPER_HEIGHT), [windowGridSx]);
+
   const tableOptions: MRT_TableOptions<EntityData> = useMemo(
     () => ({
+      // Same look as the window grid (see processGridStyles.ts); only the height is the modal's own.
       muiTablePaperProps: {
-        className: tableStyles.paper,
-        style: { height: `${TABLE_PAPER_HEIGHT}px`, maxHeight: `${TABLE_PAPER_HEIGHT}px` },
+        sx: gridSx.paper,
       },
       muiTableHeadCellProps: {
-        className: tableStyles.headCell,
+        sx: gridSx.headCell,
       },
       muiTableBodyCellProps: {
-        className: tableStyles.bodyCell,
+        sx: gridSx.bodyCell,
       },
       muiTableBodyProps: {
-        className: tableStyles.body,
+        sx: gridSx.body,
       },
       muiTableBodyRowProps: ({ row }) => {
         // When the tab disables selection (obuiappShowSelect=false), rows are
@@ -3636,13 +3873,11 @@ const WindowReferenceGrid = ({
         // them — selection here is purely cosmetic and would otherwise paint
         // every row blue (the datasource pre-fills `obSelected=true`).
         if (!enableRowSelectionFromMetadata) {
-          return { className: "hover:bg-gray-50" };
+          return {};
         }
         return {
           onClick: (event) => handleRowClick(row, event),
-          className: rowSelection[row.id]
-            ? "bg-blue-50 hover:bg-blue-100 cursor-pointer"
-            : "hover:bg-gray-50 cursor-pointer",
+          sx: getProcessGridRowSx(windowGridSx, Boolean(rowSelection[row.id])),
         };
       },
       muiTableContainerProps: {
@@ -3653,7 +3888,7 @@ const WindowReferenceGrid = ({
       enableColumnResizing: true,
       enableGlobalFilter: false,
       enableRowSelection: enableRowSelectionFromMetadata,
-      enableMultiRowSelection: tabAllowsMultipleSelection(windowReferenceTab),
+      enableMultiRowSelection: allowsMultipleSelection,
       positionToolbarAlertBanner: "none",
       enablePagination: false,
       enableStickyHeader: true,
@@ -3717,6 +3952,7 @@ const WindowReferenceGrid = ({
       enableRowActions: showRowActions,
       positionActionsColumn: "first",
       displayColumnDefOptions: {
+        "mrt-row-select": buildSelectColumnDef(clearColumnFiltersLabel, allowsMultipleSelection),
         "mrt-row-actions": {
           size: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           minSize: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
@@ -3750,6 +3986,8 @@ const WindowReferenceGrid = ({
       },
     }),
     [
+      gridSx,
+      windowGridSx,
       finalColumns,
       records,
       rowSelection,
@@ -3764,6 +4002,8 @@ const WindowReferenceGrid = ({
       canAdd,
       canDelete,
       deleteRowLabel,
+      clearColumnFiltersLabel,
+      allowsMultipleSelection,
       enableRowSelectionFromMetadata,
       enableEditingPredicate,
       showRowActions,
@@ -3773,6 +4013,11 @@ const WindowReferenceGrid = ({
   );
 
   const table = useMaterialReactTable(tableOptions);
+
+  // Escape in full screen leaves the full screen first, without closing the process window (ETP-6312)
+  const isGridFullScreen = table.getState().isFullScreen;
+  const exitGridFullScreen = useCallback(() => table.setIsFullScreen(false), [table]);
+  useExitFullScreenOnEscape(isGridFullScreen, exitGridFullScreen);
 
   // Separate initial loading from filter/refresh loading.
   // The previous predicate `(... ) && !records` short-circuited as soon as
@@ -3818,6 +4063,7 @@ const WindowReferenceGrid = ({
         className={`flex flex-col w-full overflow-hidden transition duration-100 ${
           datasourceLoading ? "opacity-40 cursor-wait cursor-to-children" : "opacity-100"
         }`}
+        style={getFullScreenWrapperStyle(isGridFullScreen, TABLE_PAPER_HEIGHT)}
         ref={contentRef}>
         <MaterialReactTable table={table} data-testid="MaterialReactTable__ce8544" />
       </div>
@@ -3866,28 +4112,32 @@ export const GridTopToolbar = ({
   };
 
   return (
-    <div className="flex items-center justify-between border-b border-b-transparent-neutral-10 bg-gray-50 h-[2.5rem]">
+    <div className={GRID_BAR_CLASSES}>
       <div className="flex items-center px-2">
-        {showTitle && <div className="text-base font-medium text-gray-800 mr-4">{parameterName}</div>}
+        {showTitle && <div className="text-base font-medium mr-4">{parameterName}</div>}
         {enableRowSelection !== false && selectedCount > 0 && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-600">
+            <span className="text-sm text-(--ui-text-soft)">
               {selectedCount} {t("table.selection.multiple")}
             </span>
             <button
               type="button"
               onClick={handleClearSelections}
-              className="px-3 py-1 text-sm cursor-pointer text-gray-700 border border-gray-300 rounded-full hover:bg-(--color-etendo-main) hover:text-(--color-baseline-0) transition-colors">
+              className="px-3 py-1 text-sm cursor-pointer text-(--ui-text) border border-(--color-transparent-neutral-20) rounded-full hover:bg-(--color-dynamic-main) hover:text-(--color-baseline-0) transition-colors">
               {t("common.clear")}
             </button>
           </div>
         )}
       </div>
-      <div className="flex items-center">
+      <div className="flex items-center gap-1 px-1">
         {canAdd && (
           <Tooltip title={addRowLabel} data-testid="Tooltip__ce8544">
             <span>
-              <IconButton onClick={handleAddRow} aria-label={addRowLabel} data-testid="GridTopToolbar__AddRowButton">
+              <IconButton
+                onClick={handleAddRow}
+                aria-label={addRowLabel}
+                sx={GRID_BAR_BUTTON_SX}
+                data-testid="GridTopToolbar__AddRowButton">
                 <PlusIcon className="h-4 w-4" data-testid="PlusIcon__ce8544" />
               </IconButton>
             </span>
@@ -3902,7 +4152,7 @@ export const GridTopToolbar = ({
                 onClick={() => setIsImplicitFilterApplied(false)}
                 disabled={!effectiveImplicitFilter}
                 size="small"
-                sx={{ color: effectiveImplicitFilter ? "var(--color-etendo-main)" : undefined }}
+                sx={GRID_BAR_BUTTON_SX}
                 data-testid="implicit-filter-button">
                 {effectiveImplicitFilter ? (
                   <FilterAlt fontSize="small" data-testid="FilterAlt__ce8544" />
@@ -3913,10 +4163,18 @@ export const GridTopToolbar = ({
             </span>
           </Tooltip>
         )}
-        <MRT_ToggleFiltersButton table={table} data-testid="MRT_ToggleFiltersButton__ce8544" />
-        <MRT_ShowHideColumnsButton table={table} data-testid="MRT_ShowHideColumnsButton__ce8544" />
-        <MRT_ToggleDensePaddingButton table={table} data-testid="MRT_ToggleDensePaddingButton__ce8544" />
-        <MRT_ToggleFullScreenButton table={table} data-testid="MRT_ToggleFullScreenButton__ce8544" />
+        {/* Rows keep the fixed 32px height of the window grid, so there is no density toggle. */}
+        <MRT_ToggleFiltersButton table={table} sx={GRID_BAR_BUTTON_SX} data-testid="MRT_ToggleFiltersButton__ce8544" />
+        <MRT_ShowHideColumnsButton
+          table={table}
+          sx={GRID_BAR_BUTTON_SX}
+          data-testid="MRT_ShowHideColumnsButton__ce8544"
+        />
+        <MRT_ToggleFullScreenButton
+          table={table}
+          sx={GRID_BAR_BUTTON_SX}
+          data-testid="MRT_ToggleFullScreenButton__ce8544"
+        />
       </div>
     </div>
   );

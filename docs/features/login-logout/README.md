@@ -17,7 +17,8 @@ Jira: ETP-6019, ETP-6005.
 ### Behavior
 
 `logout()` in [`contexts/user.tsx`](../../../packages/MainUI/contexts/user.tsx) runs on every logout
-path: the user menu, an expired session (keep-alive), the 401/500 interceptor, a failed save and the
+path: the user menu, an expired session (keep-alive), a 401 from any request
+([Session and server errors](../session-error-handling/README.md)), a failed save and the
 expired-password screen. Besides clearing the user store and the client tokens, it now:
 
 - calls `resetSessionState()` ([`utils/session/resetSessionState.ts`](../../../packages/MainUI/utils/session/resetSessionState.ts));
@@ -50,6 +51,12 @@ they live in the user store and are written right after `logout()`.
 - **Token revocation.** `logout()` clears the clients' token before calling the backend, so the token
   is captured first and passed to `logout(token)` in the api-client. Before this change the request
   carried an empty Bearer header and `/api/auth/logout` answered 401 without revoking anything.
+- **Closing the login session never undoes the revocation (ETP-6311).** `/meta/logout` revokes the token and
+  then closes the `AD_Session` recorded at login, in the same transaction. That session is written by Classic in the
+  System client, and it was read with the client and organization check: the close failed, the failed change was
+  flushed again on commit, and the whole transaction, revocation included, was rolled back. A logout from the UI
+  never revoked its token. The session is now read without that check, and a session that cannot be closed is taken
+  out of the transaction. SESb checks it end to end (a revoked token closes the session).
 
 ## Login: Classic default role
 
@@ -159,6 +166,13 @@ record. `/meta/login` and the SSO callback did not record anything either.
   that fails afterwards, or the `/meta/login` fallback, does not leave an extra active session.
 - **Recording the session never blocks a login or a logout** (best-effort), as in Classic.
 - **SSO does not check the lock**, like the Classic SSO login.
+- **Store server restriction.** With `RestrictErpAccessInStoreServer` on a store server, the guard, the role
+  change and the SSO callback refuse every role but System (`StoreServerAccess`), as the Classic login.
+- **Forced login address.** The login page reads `ForcedLoginURL` from `meta/login-config` (no session) and
+  redirects when the new UI was opened at another address. See
+  [Classic interface preferences](../classic-preferences/README.md).
+- **Provider logout.** With `ETRX_AllowSSOLogin`, a manual logout from the profile menu also closes the session
+  of the SSO provider before the New UI session is closed.
 
 ### Differences with Classic
 
@@ -203,8 +217,12 @@ read once, so changing them needs a Tomcat restart.
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/auth/LoginAttemptGuard.java`, `LoginSessionRegistry.java` |
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/service/LoginGuardService.java`, `LoginSessionService.java`, `LogoutService.java` |
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/http/UnauthenticatedLoginServlet.java` |
+| com.etendoerp.metadata | `src/com/etendoerp/metadata/auth/StoreServerAccess.java`, `src/com/etendoerp/metadata/service/LoginConfigService.java` |
+| client | `packages/MainUI/utils/session/forcedLoginUrl.ts`, `packages/MainUI/utils/session/ssoProvider.ts` |
 
 ## Related documentation
+
+- [Classic interface preferences](../classic-preferences/README.md) (`StartPage` after login, `LogoutRedirectURL` after a manual logout, `ForcedLoginURL`, `ETRX_AllowSSOLogin`, `RestrictErpAccessInStoreServer`)
 
 - [UserContext](../../contexts/user-context.md)
 - [URL State Recovery](../url-state-recovery.md)

@@ -8,7 +8,7 @@ import {
   useInfiniteScroll,
   useKeyboardNavigation,
   useOpenDropdownEffect,
-  useSearchHandler,
+  usePendingSearch,
   useSearchTermHandler,
 } from "@/utils/selectorUtils";
 import { FIELD_NAVIGATION_OFFSETS, NOT_TABBABLE, TABBABLE, findAdjacentFocusableField } from "@/utils/form/focus";
@@ -22,11 +22,15 @@ import type { EntityData } from "@workspaceui/api-client/src/api/types";
 import type { SelectProps } from "../types";
 import { useDropdownPosition } from "@/components/Form/FormView/selectors/hooks/useDropdownPosition";
 import { formatPickListCell } from "@/utils/form/pickListColumns";
-import OptionItem from "@/components/Form/FormView/selectors/components/Select/OptionItem";
+import OptionItem, {
+  SELECTED_OPTION_TEXT_CLASSES,
+} from "@/components/Form/FormView/selectors/components/Select/OptionItem";
 import DropdownPortal from "@/components/Form/FormView/selectors/components/Select/DropdownPortal";
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import Tag from "@workspaceui/componentlibrary/src/components/Tag";
 import { isColorString, getContrastTextColor } from "@/utils/color/utils";
+import { useFieldTrailingAction } from "./FieldTrailingAction";
+import { fieldIconColor } from "@/utils/form/activeFieldColors";
 
 const resolveOptionColor = (color?: string) => {
   if (!color) return { tagColor: undefined, textColor: undefined };
@@ -71,7 +75,11 @@ function SelectCmp({
 
   const dropdownId = useMemo(() => `dropdown-${name}`, [name]);
 
-  const handleSearchChange = useSearchHandler(onSearch);
+  const { handleSearchChange, isSearchPending } = usePendingSearch(onSearch, minSearchChars);
+  // A typed term waiting for its search counts as loading, so "No options found" only follows a finished search.
+  const showLoading = loading || isSearchPending;
+  const loadingText = t("common.loading");
+  const noOptionsText = t("multiselect.noOptionsFound");
 
   const minCharsHint = getMinCharsHint(t, minSearchChars);
   const isBelowThreshold = isBelowSearchThreshold(searchTerm, minSearchChars);
@@ -89,17 +97,20 @@ function SelectCmp({
     columnsMinWidth
   );
 
+  // Field action shown inside the box (the search magnifier of FK fields).
+  const trailingAction = useFieldTrailingAction();
+
   const mainDivClassNames = useMemo(() => {
     const baseClasses =
       "w-full flex items-center justify-between px-3 pr-3 rounded-t tracking-normal h-10.5 border-0 border-b-2 transition-colors outline-none";
     if (isReadOnly) {
       return `${baseClasses} bg-transparent rounded-t-lg cursor-not-allowed border-b-2 border-dotted border-(--color-transparent-neutral-40) hover:border-dotted hover:border-(--color-transparent-neutral-70) hover:bg-transparent focus:border-dotted focus:border-(--color-transparent-neutral-70) focus:bg-transparent focus:text-(--color-transparent-neutral-80)`;
     }
-    const activeStateClasses = "border-[#2a1757] text-[#2a1757] bg-[#ece8f6]";
+    const activeStateClasses = "border-(--ui-field-focus-border) text-(--ui-field-focus-fg) bg-(--ui-field-focus-bg)";
     const hoverStateClasses =
       "hover:border-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10)";
     const focusStateClasses =
-      "focus:border-[#2a1757] focus:text-[#2a1757] focus:bg-[#ece8f6] focus:outline-none cursor-pointer";
+      "focus:border-(--ui-field-focus-border) focus:text-(--ui-field-focus-fg) focus:bg-(--ui-field-focus-bg) focus:outline-none cursor-pointer";
     const interactiveStateClasses = isFocused || isOpen ? activeStateClasses : hoverStateClasses;
     return `${baseClasses} bg-(--color-transparent-neutral-5) border-(--color-transparent-neutral-30) text-(--color-transparent-neutral-80) font-medium text-sm leading-5 ${interactiveStateClasses} ${focusStateClasses}`;
   }, [isReadOnly, isFocused, isOpen]);
@@ -110,22 +121,22 @@ function SelectCmp({
       return `${baseClasses} text-baseline-60`;
     }
     const isActiveState = (isFocused || isOpen) && !isReadOnly;
-    const textColorClass = isActiveState ? "text-[#2a1757]" : "text-(--color-transparent-neutral-80)";
+    const textColorClass = isActiveState ? "text-(--ui-field-focus-fg)" : "text-(--color-transparent-neutral-80)";
     return `${baseClasses} ${textColorClass}`;
   }, [selectedLabel, isFocused, isOpen, isReadOnly]);
 
   const clearButtonClassNames = useMemo(() => {
     const baseClasses =
       "mr-1 hover:text-gray-600 transition-opacity opacity-100 focus:outline-none focus:ring-2 focus:ring-dynamic-light rounded";
-    const textColorClass =
-      isFocused || isOpen ? "text-(--color-baseline-100)" : "text-(--color-transparent-neutral-60)";
+    // On the light active background the icon takes the dark text color of the field, in both themes
+    const textColorClass = fieldIconColor(isFocused || isOpen);
     return `${baseClasses} ${textColorClass}`;
   }, [isFocused, isOpen]);
 
   const chevronClassNames = useMemo(() => {
     const baseClasses = "w-5 h-5 transition-transform";
     const isActiveState = isFocused || isOpen;
-    const colorClass = isActiveState ? "text-(--color-baseline-100)" : "text-(--color-transparent-neutral-60)";
+    const colorClass = fieldIconColor(isActiveState);
     const rotationClass = isActiveState ? "rotate-180" : "";
     return `${baseClasses} ${colorClass} ${rotationClass}`;
   }, [isFocused, isOpen]);
@@ -346,8 +357,8 @@ function SelectCmp({
   );
 
   const renderedOptions = useMemo(() => {
-    if (loading && filteredOptions.length === 0) {
-      return <li className="px-4 py-3 text-sm text-baseline-60">Loading...</li>;
+    if (showLoading && filteredOptions.length === 0) {
+      return <li className="px-4 py-3 text-sm text-baseline-60">{loadingText}</li>;
     }
 
     if (filteredOptions.length > 0) {
@@ -383,7 +394,7 @@ function SelectCmp({
                   return (
                     <span
                       key={col.accessorKey}
-                      className={`truncate ${isSelected ? "text-dynamic-dark" : "text-baseline-90"}`}>
+                      className={`truncate ${isSelected ? SELECTED_OPTION_TEXT_CLASSES : "text-baseline-90"}`}>
                       {formatPickListCell(
                         raw ?? (col === columns[0] ? option.label : undefined),
                         ident,
@@ -411,17 +422,17 @@ function SelectCmp({
             />
           ));
 
-      if (loading) {
+      if (showLoading) {
         optionsList.push(
           <li key="loading-indicator" className="px-4 py-3 text-sm text-baseline-60">
-            Loading...
+            {loadingText}
           </li>
         );
       }
 
       return optionsList;
     }
-    return <li className="px-4 py-3 text-sm text-baseline-60">No options found</li>;
+    return <li className="px-4 py-3 text-sm text-baseline-60">{noOptionsText}</li>;
   }, [
     filteredOptions,
     highlightedIndex,
@@ -429,7 +440,9 @@ function SelectCmp({
     selectedDataRowId,
     handleOptionClick,
     handleOptionMouseEnter,
-    loading,
+    showLoading,
+    loadingText,
+    noOptionsText,
     columns,
     gridStyle,
   ]);
@@ -514,6 +527,9 @@ function SelectCmp({
                 <XIcon data-testid={`XIcon__${field.id}`} />
               </button>
             )}
+            {/* After the clear icon: that one appears on focus, and anything to its right keeps its place, so a
+                press on the action is not moved away between mouse down and up. */}
+            {trailingAction}
             {!isReadOnly && (
               <ChevronDown fill="currentColor" className={chevronClassNames} data-testid={`ChevronDown__${field.id}`} />
             )}

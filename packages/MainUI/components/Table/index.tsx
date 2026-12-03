@@ -83,6 +83,7 @@ import { createAttachment } from "@workspaceui/api-client/src/api/attachments";
 import { datasource } from "@workspaceui/api-client/src/api/datasource";
 import { useTableData } from "@/hooks/table/useTableData";
 import { useFrozenWhileHidden } from "@/hooks/table/useFrozenWhileHidden";
+import { useFillGridViewport } from "@/hooks/table/useFillGridViewport";
 import { useIsActiveTab } from "@/contexts/ActiveTabContext";
 import { isEmptyArray, isEmptyObject } from "@/utils/commons";
 import { isSameColumnVisibility, resolveUpdater } from "@/utils/table/columnState";
@@ -110,12 +111,14 @@ import { useCalloutHighlightStore } from "@/stores/calloutHighlightStore";
 import { CalloutHighlightOverlay } from "@/components/CalloutHighlightOverlay";
 import { COLUMN_NAMES } from "./constants";
 import { TreeColumnFilter } from "./TreeColumnFilter";
+import { buildGridCharacteristicsContext, toAppliedFilterOptions } from "@/utils/table/characteristicsFilter";
 import type { FilterOption } from "@workspaceui/api-client/src/utils/column-filter-utils";
 import { FIELD_REFERENCE_CODES, isImmediateCalloutReference } from "@/utils/form/constants";
 import { useTableStatePersistenceTab } from "@/hooks/useTableStatePersistenceTab";
 import { CellContextMenu } from "./CellContextMenu";
 import { HeaderContextMenu, type SummaryType } from "./HeaderContextMenu";
 import { RecordCounterBar } from "@workspaceui/componentlibrary/src/components";
+import { formatRecordCount } from "@workspaceui/componentlibrary/src/components/Table/RecordCounters/formatRecordCount";
 import type {
   EditingRowsState,
   InlineEditingContextMenu,
@@ -163,13 +166,16 @@ import { globalCalloutManager } from "@/services/callouts";
 import { getFieldsByColumnName } from "@workspaceui/api-client/src/utils/metadata";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import "./styles/inlineEditing.css";
-import { compileExpression } from "../Form/FormView/selectors/BaseSelector";
+import { isFieldReadOnly, isHiddenByDisplayLogic, type ParentRecordContext } from "./utils/fieldAccess";
 import { useRowDropZone } from "@/hooks/table/useRowDropZone";
 import { useTreeNodeDragDrop, TREE_DRAG_TYPE } from "@/hooks/table/useTreeNodeDragDrop";
 import { formatTimeTo12Hour, getTimeFormatters } from "@/utils/date/utils";
 import { getSingleRecordAutoSelectDecision } from "./utils/singleRecordAutoSelect";
+import { isGridBottomReached } from "./utils/viewportFill";
+import GridFilterMessage from "./GridFilterMessage";
 import { getSrAutoOpenDecision } from "./utils/srAutoOpen";
 import { notifyStaleObjectAwareError } from "./utils/saveOperations";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 
 // Lazy load CellEditorFactory once at module level to avoid recreating on every render
 const CellEditorFactory = React.lazy(() => import("./CellEditors/CellEditorFactory"));
@@ -236,6 +242,10 @@ interface CellEditingContextProps {
   windowId?: string;
   /** Tab id, to show the highlight of the cells a callout changed in this tab's rows. */
   tabId: string;
+  /** Fields of the tab, to evaluate display and read-only logic like the form view does. */
+  tabFields?: Record<string, Field>;
+  /** Record and fields of the parent tab, which the expressions of this tab can read as in the form view. */
+  parentContext?: ParentRecordContext;
   editingRowUtils: EditingRowStateUtils;
   keyboardNavigationManager: KeyboardNavigationManager | null;
   handleCellValueChange: (
@@ -291,6 +301,8 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
   isLoadingTableDirOptions,
   windowId,
   tabId,
+  tabFields,
+  parentContext,
 }) => {
   const currentValue =
     fieldKey in editingData.modifiedData ? editingData.modifiedData[fieldKey] : editingData.originalData[fieldKey];
@@ -298,7 +310,15 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
   const shouldAutoFocus = initialFocusCell?.rowId === rowId && initialFocusCell?.columnName === columnName;
   const isNewRow = editingData.isNew || false;
   const rowValues = { ...editingData.originalData, ...editingData.modifiedData };
-  const shouldBeReadOnly = isFieldReadOnly(fieldMapping.field, isNewRow, rowValues, session, windowId);
+  const shouldBeReadOnly = isFieldReadOnly(
+    fieldMapping.field,
+    isNewRow,
+    rowValues,
+    session,
+    windowId,
+    tabFields,
+    parentContext
+  );
 
   const fieldInputName = fieldMapping.field.inputName || fieldMapping.field.hqlName || fieldKey;
   const fieldHqlName = fieldMapping.field.hqlName || fieldMapping.field.columnName || fieldKey;
@@ -446,6 +466,8 @@ const DataColumnCell: React.FC<DataColumnCellProps> = ({
   isLoadingTableDirOptions,
   windowId,
   tabId,
+  tabFields,
+  parentContext,
 }) => {
   const rowId = String(row.original.id);
   const isEditing = editingRowUtils.isRowEditing(rowId);
@@ -477,6 +499,8 @@ const DataColumnCell: React.FC<DataColumnCellProps> = ({
         isLoadingTableDirOptions={isLoadingTableDirOptions}
         windowId={windowId}
         tabId={tabId}
+        tabFields={tabFields}
+        parentContext={parentContext}
         data-testid="EditableCellContent__8ca888"
       />
     );
@@ -645,58 +669,6 @@ interface ExtendedColumn extends Column {
   isReferencedWindowAccessible?: boolean;
   isAuditField?: boolean;
 }
-
-/**
- * Whether the field's display logic hides it for these row values. A hidden field is neither
- * editable nor required in the grid, as in the form view. An expression that fails to evaluate
- * keeps the field visible.
- */
-const isHiddenByDisplayLogic = (
-  field: Pick<Field, "displayLogicExpression" | "name">,
-  rowValues: Record<string, unknown>,
-  session?: Record<string, unknown>,
-  windowId?: string
-): boolean => {
-  if (!field.displayLogicExpression) return false;
-  try {
-    return !compileExpression(field.displayLogicExpression)(session || {}, rowValues, windowId);
-  } catch (error) {
-    logger.warn(`Error evaluating displayLogicExpression for field ${field.name}:`, error);
-    return false;
-  }
-};
-
-// Helper function to determine if a field should be readonly in inline editing
-const isFieldReadOnly = (
-  field: Field,
-  isNewRow = false,
-  rowValues?: Record<string, unknown>,
-  session?: Record<string, unknown>,
-  windowId?: string
-): boolean => {
-  // Field explicitly marked as readonly
-  if (field.isReadOnly) return true;
-
-  // Field not updatable (readonly except for new rows)
-  if (!field.isUpdatable && !isNewRow) return true;
-
-  if (rowValues && isHiddenByDisplayLogic(field, rowValues, session, windowId)) return true;
-
-  // Evaluate readOnlyLogicExpression if present
-  if (field.readOnlyLogicExpression && rowValues) {
-    try {
-      const compiledExpr = compileExpression(field.readOnlyLogicExpression);
-      const result = compiledExpr(session || {}, rowValues, windowId);
-      return Boolean(result);
-    } catch (error) {
-      logger.warn(`Error evaluating readOnlyLogicExpression for field ${field.name}:`, error);
-      // On error, default to readonly for safety
-      return true;
-    }
-  }
-
-  return false;
-};
 
 const getFieldTypeFromColumn = (column: Column): FieldType => {
   // Create a cache key based on column properties that affect field type
@@ -882,7 +854,6 @@ const renderGridTopToolbar = ({
   const rowSelection = mrtTable.getState().rowSelection;
   const selCount = Object.keys(rowSelection).filter((id) => rowSelection[id]).length;
   const loaded = displayRecords.length;
-  const total = hasMoreRecords ? loaded + 1 : loaded;
   const labels = {
     showingRecords: t("table.counter.showingRecords"),
     showingPartialRecords: t("table.counter.showingPartialRecords"),
@@ -898,8 +869,9 @@ const renderGridTopToolbar = ({
   const canDockChild = tab.tabLevel > 0 && toolbarExtrasSlot;
   const counterBar = (
     <RecordCounterBar
-      totalRecords={total}
+      totalRecords={loaded}
       loadedRecords={loaded}
+      hasMoreRecords={hasMoreRecords}
       selectedCount={selCount}
       isLoading={loading}
       labels={labels}
@@ -957,16 +929,20 @@ interface TitleRecordCountProps {
   isGridVisible: boolean;
   isLoading: boolean;
   count: number;
+  /** More records than the loaded ones exist: the count shows "N+" instead of passing for the total. */
+  hasMoreRecords: boolean;
   t: TranslateFunction;
 }
 
 /** Record count of the active grid, shown in the shared title bar through a portal. */
-const TitleRecordCount = ({ slot, isGridVisible, isLoading, count, t }: TitleRecordCountProps) => {
+const TitleRecordCount = ({ slot, isGridVisible, isLoading, count, hasMoreRecords, t }: TitleRecordCountProps) => {
   if (!slot || !isGridVisible) return null;
-  const label = isLoading ? "" : t("table.counter.titleCount").replace("{count}", String(count));
+  const label = isLoading
+    ? ""
+    : t("table.counter.titleCount").replace("{count}", formatRecordCount(count, hasMoreRecords));
   return createPortal(
     <span className="flex items-center gap-2" data-testid="TitleRecordCount__table">
-      <span className="whitespace-nowrap text-xs text-(--ui-text-muted)">{label}</span>
+      <span className="whitespace-nowrap text-xs text-(--ui-text-soft)">{label}</span>
     </span>,
     slot
   );
@@ -1070,11 +1046,14 @@ const getHierarchyIcon = (
 const TreeColumnFilterWrapper = ({ column: mrtColumn }: { column: MRT_Column<EntityData> }) => {
   const props = (mrtColumn.columnDef as any)._treeFilterProps;
   if (!props) return null;
+  const appliedOptions = props.characteristicsContext ? toAppliedFilterOptions(mrtColumn.getFilterValue()) : undefined;
   return (
     <TreeColumnFilter
       column={props.column}
       entityName={props.entityName}
       tabId={props.tabId}
+      characteristicsContext={props.characteristicsContext}
+      appliedOptions={appliedOptions}
       onSelectionChange={(_selectedIds: string[], selectedOptions?: FilterOption[]) => {
         const colId = props.column.id || props.column.columnName;
         props.onFilterChange((prev: ColumnFiltersState) => {
@@ -1116,7 +1095,8 @@ const GridShortcuts = ({
   const { activeFocusId } = useFocusContext(focusScope);
   const hasFocus = focusRegionId ? activeFocusId === focusRegionId : (isFocused ?? true);
 
-  useKeyboardShortcuts(shortcuts, !hasEditingRows && hasFocus);
+  // Enter and the arrow keys of a grid must not take those of a toolbar button or the top bar (ETP-6304)
+  useKeyboardShortcuts(shortcuts, !hasEditingRows && hasFocus, { scopeRef: gridShortcuts.containerRef });
   useGridShortcuts({ ...gridShortcuts, enabled: isGridVisible && !hasEditingRows && hasFocus });
   return null;
 };
@@ -1193,6 +1173,7 @@ const DynamicTable = ({
     registerUpdateRecord,
     registerAddRecord,
     refetchDatasource,
+    setRecordCount,
   } = useDatasourceContext();
   const { registerActions, unregisterActions, registerAttachmentAction, setShouldOpenAttachmentModal } =
     useToolbarCommands();
@@ -1208,6 +1189,10 @@ const DynamicTable = ({
   }, []);
   const setWindowDirtySource = useWindowStore((s) => s.setWindowDirtySource);
   const { tab, parentTab, parentRecord } = useTabContext();
+  const parentContext = useMemo<ParentRecordContext>(
+    () => ({ values: parentRecord, fields: parentTab?.fields }),
+    [parentRecord, parentTab?.fields]
+  );
   const highlightCalloutFields = useCalloutHighlightStore((s) => s.highlightFields);
   const { footer: footerSlot, titleSuffix: titleSuffixSlot } = useTopBarSlots();
   const { slot: toolbarExtrasSlot, isGridVisible } = useToolbarExtrasSlot();
@@ -1294,6 +1279,7 @@ const DynamicTable = ({
     handleMRTColumnOrderChange,
     handleMRTExpandChange,
     toggleImplicitFilters,
+    isImplicitFilterApplied,
     fetchMore,
     refetch,
     removeRecordLocally,
@@ -1306,6 +1292,8 @@ const DynamicTable = ({
   } = useTableData({
     isTreeMode,
   });
+  // A grid filtered by the id of one record, as a link opens it (classic "single record" filter)
+  const hasGridIdFilter = useMemo(() => tableColumnFilters.some((filter) => filter.id === "id"), [tableColumnFilters]);
   const exportCSV = useGridCsvExport({ tab, windowIdentifier, getRequestParams });
 
   // Auto-open FormView for SR (Single Record) tabs once records are fetched.
@@ -1337,6 +1325,7 @@ const DynamicTable = ({
     hasMultipleParents,
     isLoading: loading,
     loadedRecordsCount: displayRecords.length,
+    hasMoreRecords,
   });
 
   // Summary State (the summary functions live in the window store so saved views can capture them)
@@ -2292,7 +2281,11 @@ const DynamicTable = ({
       const fieldsArray = tab.fields ? Object.values(tab.fields) : [];
       const session = useUserStore.getState().session;
       const isHidden = (field: Field | Column) =>
-        "displayLogicExpression" in field && isHiddenByDisplayLogic(field, currentData, session, tab.window);
+        "displayLogicExpression" in field &&
+        isHiddenByDisplayLogic(field, currentData, session, tab.window, tab.fields, {
+          values: parentRecord,
+          fields: parentTab?.fields,
+        });
 
       if (editingRowData.isNew) {
         // Use stricter validation for new rows
@@ -2386,10 +2379,7 @@ const DynamicTable = ({
       // Fetch the updated single record to get color variables and complex fields back
       (async () => {
         try {
-          const extraProperties = Object.values(tab.fields || {})
-            .filter((f: any) => f.colorFieldName)
-            .map((f: any) => `${f.hqlName || f.columnName}$${f.colorFieldName}`)
-            .join(",");
+          const extraProperties = buildTabExtraProperties(tab.fields);
 
           const fetchId = editingRowData.isNew ? saveResult.data?.id : rowId;
           if (!fetchId) {
@@ -2847,7 +2837,7 @@ const DynamicTable = ({
               )}
             </div>
             {HierarchyIcon}
-            <span className={`flex-1 ${isSummary ? "font-bold" : ""}`}>
+            <span className={`flex-1 min-w-0 truncate ${isSummary ? "font-bold" : ""}`}>
               {originalCell && typeof originalCell === "function"
                 ? originalCell({ renderedCellValue, row, table })
                 : renderedCellValue}
@@ -2857,7 +2847,7 @@ const DynamicTable = ({
       }
 
       return (
-        <span className={`flex-1 ${isSummary ? "font-bold" : ""}`}>
+        <span className={`flex-1 min-w-0 truncate ${isSummary ? "font-bold" : ""}`}>
           {originalCell && typeof originalCell === "function"
             ? originalCell({ renderedCellValue, row, table })
             : renderedCellValue}
@@ -2965,6 +2955,8 @@ const DynamicTable = ({
           isLoadingTableDirOptions={isLoadingTableDirOptions}
           windowId={tab.window}
           tabId={tab.id}
+          tabFields={tab.fields}
+          parentContext={parentContext}
           data-testid="DataColumnCell__8ca888"
         />
       );
@@ -2994,6 +2986,7 @@ const DynamicTable = ({
       renderFirstColumnCell,
       tab.window,
       tab.id,
+      parentContext,
     ]
   );
 
@@ -3049,6 +3042,7 @@ const DynamicTable = ({
           entityName: tab.entityName,
           tabId: tab.id,
           onFilterChange: handleMRTColumnFiltersChange,
+          characteristicsContext: buildGridCharacteristicsContext(ref, tab.entityName, getRequestParams),
         };
         column.Filter = TreeColumnFilterWrapper;
       }
@@ -3129,6 +3123,7 @@ const DynamicTable = ({
     handleMRTColumnFiltersChange,
     groupedColumnId,
     summaryState,
+    getRequestParams,
   ]);
 
   // Helper function to check if a row is being edited
@@ -3162,6 +3157,13 @@ const DynamicTable = ({
       return;
     }
 
+    // While the rows load the grid has none: the selection is checked against them once they are there. A grid that
+    // mounts again (the header after deleting a record from a form) would otherwise take its own selection for a
+    // record that does not exist (ETC-60)
+    if (loading) {
+      return;
+    }
+
     const currentURLSelection = getSelectedRecord(windowIdentifier, tab.id);
 
     // Detect URL-driven navigation (direct links, browser back/forward)
@@ -3187,7 +3189,7 @@ const DynamicTable = ({
     if (currentURLSelection) {
       previousURLSelection.current = currentURLSelection;
     }
-  }, [windowId, windowIdentifier, getSelectedRecord, tab.id, tab.window, records]);
+  }, [windowId, windowIdentifier, getSelectedRecord, tab.id, tab.window, records, loading]);
 
   const handleTableSelectionChange = useCallback(
     (recordId: string) => {
@@ -3443,22 +3445,23 @@ const DynamicTable = ({
       handleScroll(event);
       const containerRefElement = event.target as HTMLDivElement;
 
-      if (containerRefElement) {
-        const { scrollHeight, scrollTop, clientHeight } = containerRefElement;
-        // Ensure the container has height (is visible) and has scrollable content before fetching more
-        if (
-          clientHeight > 0 &&
-          scrollHeight > clientHeight &&
-          scrollHeight - scrollTop - clientHeight < 10 &&
-          !loading &&
-          hasMoreRecords
-        ) {
-          fetchMore();
-        }
+      // Ensure the container has height (is visible) and has scrollable content before fetching more
+      if (containerRefElement && isGridBottomReached(containerRefElement) && !loading && hasMoreRecords) {
+        fetchMore();
       }
     },
     [fetchMore, hasMoreRecords, loading, handleScroll]
   );
+
+  // Without a scroll bar the grid can never be scrolled to the bottom, so it fills its height by itself.
+  useFillGridViewport({
+    containerRef: tableContainerRef,
+    recordCount: effectiveRecords.length,
+    loading,
+    hasMoreRecords,
+    error,
+    fetchMore,
+  });
 
   // Generate ARIA attributes for the table container
   const editingRowsCount = Object.keys(editingRows).length;
@@ -4253,6 +4256,12 @@ const DynamicTable = ({
     };
   }, [editingRowUtils, handleCancelRow, table]);
 
+  // The toolbar enables Export only for a grid with rows (classic `getTotalRows() === 0`).
+  useEffect(() => {
+    setRecordCount(tabId, loading ? undefined : records.length);
+    return () => setRecordCount(tabId, undefined);
+  }, [tabId, loading, records.length, setRecordCount]);
+
   useEffect(() => {
     if (removeRecordLocally) {
       registerDatasource(tabId, removeRecordLocally);
@@ -4480,6 +4489,7 @@ const DynamicTable = ({
         isGridVisible={isGridVisible}
         isLoading={loading}
         count={displayRecords.length}
+        hasMoreRecords={hasMoreRecords}
         t={t}
         data-testid="TitleRecordCount__8ca888"
       />
@@ -4491,6 +4501,15 @@ const DynamicTable = ({
         focusRegionId={focusRegionId}
         isFocused={isFocused}
         data-testid="GridShortcuts__8ca888"
+      />
+      <GridFilterMessage
+        tab={tab}
+        windowIdentifier={windowIdentifier}
+        isGridVisible={isVisible}
+        isImplicitFilterApplied={isImplicitFilterApplied}
+        hasIdFilter={hasGridIdFilter}
+        hasParentSelection={!parentTab || Boolean(parentRecord)}
+        data-testid="GridFilterMessage__8ca888"
       />
       <div className="flex-1 min-h-0" onContextMenu={handleTableBodyContextMenu}>
         {tableElement}

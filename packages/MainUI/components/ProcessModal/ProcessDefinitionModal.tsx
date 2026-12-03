@@ -28,7 +28,7 @@
  * - Response message display and success/error states
  *
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { type FieldValues, FormProvider, useForm, useFormState, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import CheckIcon from "../../../ComponentLibrary/src/assets/icons/check-circle.svg";
@@ -117,6 +117,7 @@ import { useProcessFICCallout, type FICCalloutResponse } from "./hooks/useProces
 import { compileOnRefreshFunction, type OnRefreshFunction } from "./processView";
 import { useGridRowValidation } from "./hooks/useGridRowValidation";
 import { useFormDefaultsSync } from "./hooks/useFormDefaultsSync";
+import { ProcessDefaultsReadyContext } from "./ProcessDefaultsReadyContext";
 import { withUniqueParameterNames } from "@/utils/processes/definition/uniqueParameterNames";
 import { useParameterChangeHooks } from "./hooks/useParameterChangeHooks";
 import { useActionDispatchContext } from "./hooks/useActionDispatchContext";
@@ -150,6 +151,7 @@ import {
   isolateMessageBar,
   messageBar,
   subscribeMessageBar,
+  type MessageBarState,
 } from "@/utils/processes/definition/messageBarStore";
 import {
   getProcessStack,
@@ -158,6 +160,12 @@ import {
   subscribeProcessStack,
 } from "@/utils/processes/definition/processStack";
 import { buildNestedLaunch } from "@/utils/processes/definition/nestedLaunch";
+import {
+  findOversizedFile,
+  getProcessFileUploadMaxSize,
+  PROCESS_FILE_MAX_SIZE_EXCEEDED_MESSAGE,
+} from "@/utils/process/fileUploadMaxSize";
+import { createI18N } from "@/utils/ob/i18n";
 import {
   isDirectExecuteResult,
   shouldFireDirectExecute,
@@ -336,6 +344,7 @@ function ProcessDefinitionModalContent({
   stackEntryId,
 }: ProcessDefinitionModalContentProps) {
   const { t } = useTranslation();
+  const titleId = useId();
   const { getLabel, language } = useLanguage();
   const { graph } = useSelected();
   const { tab: contextTab, record: tabRecord } = useTabContext();
@@ -458,6 +467,8 @@ function ProcessDefinitionModalContent({
   const [gridSelection, setGridSelectionInternal] = useState<GridSelectionStructure>({});
   const [shouldTriggerSuccess, setShouldTriggerSuccess] = useState(false);
   const [fileParams, setFileParams] = useState<Record<string, File>>({});
+  // The file size error this modal showed, so that the next execute click hides that message and no other.
+  const fileSizeMessageRef = useRef<MessageBarState | null>(null);
 
   const handleFileChange = useCallback((paramName: string, file: File | null) => {
     setFileParams((prev) => {
@@ -1922,6 +1933,33 @@ function ProcessDefinitionModalContent({
   // Mirror the live enabled state for the async view.okButton.isEnabled() reader.
   okEnabledRef.current = !isActionButtonDisabled;
 
+  // Classic parity (OBProcessFileUpload): a selected file above the OBUIAPP_ProcessFileUploadMaxSize
+  // preference is rejected on click, with the message in the in-modal banner, and nothing is sent.
+  const handleExecuteGuarded = useCallback(
+    (actionValue?: string) => {
+      // Classic hides the message bar when the button is clicked, before validating: a previous size error
+      // goes away once the file fits. Only that message is hidden, so other messages keep their behavior.
+      if (fileSizeMessageRef.current && getMessageBarState() === fileSizeMessageRef.current) {
+        messageBar.hide();
+      }
+      fileSizeMessageRef.current = null;
+      const maxSize = getProcessFileUploadMaxSize();
+      const oversizedFile = findOversizedFile(fileParams, maxSize);
+      if (oversizedFile) {
+        const params = [oversizedFile.name, String(maxSize)];
+        messageBar.setMessage(
+          "error",
+          null,
+          createI18N({ getLabel }).getLabel(PROCESS_FILE_MAX_SIZE_EXCEEDED_MESSAGE, params)
+        );
+        fileSizeMessageRef.current = getMessageBarState();
+        return;
+      }
+      handleExecute(actionValue);
+    },
+    [fileParams, getLabel, handleExecute]
+  );
+
   // Classic parity: a Report and Process validates its mandatory parameters on
   // click and shows AD_Message JS1 in the in-modal banner instead of posting when
   // a required field is empty. handleReportProcessExecute does not validate, so we
@@ -1991,70 +2029,74 @@ function ProcessDefinitionModalContent({
     const headerDescription = resolveProcessModalDescription(processDefinition, type);
 
     return (
-      <FormProvider {...form} data-testid="FormProvider__761503">
-        <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
-          <div
-            className="bg-white rounded-lg shadow-lg w-full max-w-[90vw] max-h-[90vh] overflow-hidden flex flex-col"
-            data-testid="process-modal">
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-200">
-              <div className="flex flex-col gap-1">
-                <h3 className="text-lg font-bold" data-testid="process-modal-title">
-                  {button.name}
-                </h3>
-                {!!headerDescription && <p className="text-sm text-gray-600">{headerDescription}</p>}
-              </div>
-              {!scriptButtonState.closeHidden && (
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="p-1 rounded-full hover:bg-(--color-baseline-10)"
-                  disabled={isPending}
-                  data-testid="process-modal-close-button">
-                  <CloseIcon data-testid="CloseIcon__761503" />
-                </button>
-              )}
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-auto p-4 min-h-[12rem]">
-              {/* In-modal message bar driven by migrated scripts (view.messageBar / messageBar). */}
-              {/* Only the topmost modal shows the bar: a nested process's messages are its own. */}
-              {isTopmostModal && <ProcessMessageBar data-testid="ProcessMessageBar__761503" />}
-              <div className={`relative h-full ${isPending ? "animate-pulse cursor-progress cursor-to-children" : ""}`}>
-                {(loading || initializationLoading) && !result && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10 transition-opacity duration-200">
-                    <Loading data-testid="Loading__761503" />
-                  </div>
+      <ProcessDefaultsReadyContext.Provider value={!initializationLoading}>
+        <FormProvider {...form} data-testid="FormProvider__761503">
+          <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
+            <div
+              className="bg-white rounded-lg shadow-lg w-full max-w-[90vw] max-h-[90vh] overflow-hidden flex flex-col"
+              data-testid="process-modal">
+              {/* Header */}
+              <div className="flex items-center justify-between p-4 border-b border-gray-200">
+                <div className="flex flex-col gap-1">
+                  <h3 id={titleId} className="text-lg font-bold" data-testid="process-modal-title">
+                    {button.name}
+                  </h3>
+                  {!!headerDescription && <p className="text-sm text-gray-600">{headerDescription}</p>}
+                </div>
+                {!scriptButtonState.closeHidden && (
+                  <button
+                    type="button"
+                    onClick={handleClose}
+                    aria-label={t("common.close")}
+                    className="p-1 rounded-full hover:bg-(--color-baseline-10)"
+                    disabled={isPending}
+                    data-testid="process-modal-close-button">
+                    <CloseIcon data-testid="CloseIcon__761503" />
+                  </button>
                 )}
-                <div className="h-full">
-                  {renderResponse()}
-                  {renderParameters()}
+              </div>
+
+              {/* Content */}
+              <div className="flex-1 overflow-auto p-4 min-h-[12rem]">
+                {/* In-modal message bar driven by migrated scripts (view.messageBar / messageBar). */}
+                {/* Only the topmost modal shows the bar: a nested process's messages are its own. */}
+                {isTopmostModal && <ProcessMessageBar data-testid="ProcessMessageBar__761503" />}
+                <div
+                  className={`relative h-full ${isPending ? "animate-pulse cursor-progress cursor-to-children" : ""}`}>
+                  {(loading || initializationLoading) && !result && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 z-10 transition-opacity duration-200">
+                      <Loading data-testid="Loading__761503" />
+                    </div>
+                  )}
+                  <div className="h-full">
+                    {renderResponse()}
+                    {renderParameters()}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Footer */}
-            <ProcessModalFooter
-              isReportAndProcess={type === PROCESS_TYPES.REPORT_AND_PROCESS}
-              isOBUIAPPReport={isOBUIAPPReport}
-              reportActions={reportActions}
-              showActions={!result || !isFinalSuccess}
-              isPending={isPending}
-              scriptButtonState={scriptButtonState}
-              availableButtons={availableButtons}
-              isActionButtonDisabled={Boolean(isActionButtonDisabled)}
-              getActionButtonContent={getActionButtonContent}
-              onClose={handleClose}
-              onExecute={handleExecute}
-              onReportProcessExecute={handleReportProcessExecuteGuarded}
-              t={t}
-              getLabel={getLabel}
-              data-testid="ProcessModalFooter__761503"
-            />
+              {/* Footer */}
+              <ProcessModalFooter
+                isReportAndProcess={type === PROCESS_TYPES.REPORT_AND_PROCESS}
+                isOBUIAPPReport={isOBUIAPPReport}
+                reportActions={reportActions}
+                showActions={!result || !isFinalSuccess}
+                isPending={isPending}
+                scriptButtonState={scriptButtonState}
+                availableButtons={availableButtons}
+                isActionButtonDisabled={Boolean(isActionButtonDisabled)}
+                getActionButtonContent={getActionButtonContent}
+                onClose={handleClose}
+                onExecute={handleExecuteGuarded}
+                onReportProcessExecute={handleReportProcessExecuteGuarded}
+                t={t}
+                getLabel={getLabel}
+                data-testid="ProcessModalFooter__761503"
+              />
+            </div>
           </div>
-        </div>
-      </FormProvider>
+        </FormProvider>
+      </ProcessDefaultsReadyContext.Provider>
     );
   };
 
@@ -2062,7 +2104,11 @@ function ProcessDefinitionModalContent({
     <>
       {open && !isFinalSuccess && (
         <>
-          <Modal open={open && !isFinalSuccess} onClose={handleClose} data-testid="Modal__761503">
+          <Modal
+            open={open && !isFinalSuccess}
+            onClose={handleClose}
+            ariaLabelledBy={titleId}
+            data-testid="Modal__761503">
             {renderModalContent()}
           </Modal>
           {/* Host for migrated-script dialogs (confirm/warn/say); unmounts with the modal. Only the

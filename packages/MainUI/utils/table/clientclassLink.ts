@@ -18,6 +18,9 @@
 import type { Column } from "@workspaceui/api-client/src/api/types";
 import { LegacyColumnFilterUtils } from "@workspaceui/api-client/src/utils/search-utils";
 
+/** Classic cell component that appends a percentage sign to the value (`isc.OBAddPercentageSign`). */
+export const PERCENTAGE_SIGN_CLIENTCLASS = "OBAddPercentageSign";
+
 /** Classic level indicator cell component (`isc.OBLevelImg`). */
 export const LEVEL_IMG_CLIENTCLASS = "OBLevelImg";
 
@@ -52,6 +55,11 @@ export function splitClientclass(clientclass: string | null | undefined): {
     props = {};
   }
   return { name: value.substring(0, propsStart).replace(/\s+/g, ""), props };
+}
+
+/** Whether a field or column shows its value followed by a percentage sign (`OBAddPercentageSign`). */
+export function isPercentageSignClientclass(clientclass: string | null | undefined): boolean {
+  return splitClientclass(clientclass).name === PERCENTAGE_SIGN_CLIENTCLASS;
 }
 
 /** Whether the column's `clientclass` is the Classic level indicator (`OBLevelImg`). */

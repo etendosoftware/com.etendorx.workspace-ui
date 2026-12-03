@@ -59,6 +59,8 @@ import {
   collectBooleanFilterFields,
   getSortByString,
   GridCellRenderer,
+  isBooleanColumn,
+  resolveYesNoLabel,
   shouldRenderCellEditor,
   renderActionsCell,
   CreateRowActionButtons,
@@ -158,6 +160,38 @@ describe("WindowReferenceGrid Utilities", () => {
       applyRecordValues(parameters, recordValues, validColumnNames, options);
       expect(options.COL1).toBe("VAL1");
     });
+
+    // ETP-6333: a grid column with the same name as a multi-selector parameter must not change its format
+    describe("multi-selector parameter with a grid column of the same name", () => {
+      const MULTI_SELECTOR = "87E6CFF8F71548AFA33F181C317970B5";
+      const parameters = { p1: { name: "my_status", dBColumnName: "my_status", reference: MULTI_SELECTOR } };
+      const validColumnNames = new Set(["my_status"]);
+
+      it("sends the chosen values as a list, as Classic does", () => {
+        const options: any = {};
+        applyRecordValues(parameters, { my_status: "id1,id2" }, validColumnNames, options);
+        expect(options.my_status).toEqual(["id1", "id2"]);
+      });
+
+      it("keeps the list when the parameter was already merged as a list", () => {
+        const options: any = { my_status: ["id1", "id2"] };
+        applyRecordValues(parameters, { my_status: "id1,id2" }, validColumnNames, options);
+        expect(options.my_status).toEqual(["id1", "id2"]);
+      });
+
+      it("sends nothing when the selection has no ids", () => {
+        const options: any = {};
+        applyRecordValues(parameters, { my_status: ",," }, validColumnNames, options);
+        expect(options).toEqual({});
+      });
+
+      it("keeps sending the other parameter types as they are", () => {
+        const options: any = {};
+        const plain = { p2: { name: "amount", dBColumnName: "amount", reference: "22" } };
+        applyRecordValues(plain, { amount: "1,5" }, new Set(["amount"]), options);
+        expect(options.amount).toBe("1,5");
+      });
+    });
   });
 
   describe("evaluateFieldReadOnlyLogic", () => {
@@ -252,6 +286,16 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(toColumnFilterSeedValue(TEXT_COLUMN, "No")).toBe("No");
       expect(toColumnFilterSeedValue(MATCH_COLUMN, "maybe")).toBe("maybe");
       expect(toColumnFilterSeedValue(undefined, { value: "X" })).toBe("X");
+    });
+
+    it("seeds a date default as the column's date filter with its operator", () => {
+      const dateColumn = { id: "Expected Date", columnName: "expectedDate", reference: "15" } as unknown as Column;
+      const dueDate = "24-11-2026";
+      const upToDueDate = { operator: "lessOrEqual", value: dueDate };
+
+      expect(toColumnFilterSeedValue(dateColumn, upToDueDate)).toBe(" - 2026-11-24");
+      expect(toColumnFilterSeedValue(dateColumn, { ...upToDueDate, operator: "notEqual" })).toBe(dueDate);
+      expect(toColumnFilterSeedValue(TEXT_COLUMN, upToDueDate)).toBe(dueDate);
     });
 
     it("collects only the boolean defaults applied as column filters", () => {
@@ -353,6 +397,29 @@ describe("WindowReferenceGrid Utilities", () => {
   // (color wrappers, reference buttons…), preserved here under `fallbackCell`.
   // Confirmed rows (in localRecords) are read-only even when selected; only
   // the MRT creating-row scaffold shows editors for new rows.
+  describe("Yes/No cells", () => {
+    const t = (key: string) => (key === "common.trueText" ? "Yes" : "No");
+
+    it("labels true values (boolean or Classic Y) as Yes and false ones as No", () => {
+      expect(resolveYesNoLabel(true, t)).toBe("Yes");
+      expect(resolveYesNoLabel("Y", t)).toBe("Yes");
+      expect(resolveYesNoLabel(false, t)).toBe("No");
+      expect(resolveYesNoLabel("N", t)).toBe("No");
+    });
+
+    it("leaves a cell without value empty", () => {
+      expect(resolveYesNoLabel(null, t)).toBe("");
+      expect(resolveYesNoLabel(undefined, t)).toBe("");
+      expect(resolveYesNoLabel("", t)).toBe("");
+    });
+
+    it("detects a Yes/No column by its reference", () => {
+      expect(isBooleanColumn({ column: { reference: "20" } })).toBe(true);
+      expect(isBooleanColumn({ column: { reference: "10" } })).toBe(false);
+      expect(isBooleanColumn({ column: null })).toBe(false);
+    });
+  });
+
   describe("GridCellRenderer — selection-gated editability", () => {
     const EDITOR_PROBE_ID = "probe-grid-cell-editor";
 
@@ -425,6 +492,21 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(screen.getByTestId("probe-fallback")).toBeInTheDocument();
       expect(screen.queryByTestId(EDITOR_PROBE_ID)).toBeNull();
       expect(fallbackCell).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows an unselected Yes/No cell as plain text, as Classic, instead of its tag", () => {
+      const fallbackCell = jest.fn(() => <span data-testid="probe-fallback">fb</span>);
+      const props = buildCellRendererProps({
+        isSelected: false,
+        fallbackCell,
+        columnReference: "20",
+        columnName: "allocated",
+      });
+
+      render(<GridCellRenderer {...props} row={{ ...props.row, original: { id: "row-1", allocated: false } }} />);
+
+      expect(screen.getByText("No")).toBeInTheDocument();
+      expect(fallbackCell).not.toHaveBeenCalled();
     });
 
     it("falls back to the plain InteractiveGridCellRenderer when no fallbackCell is provided", () => {

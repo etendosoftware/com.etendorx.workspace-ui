@@ -24,7 +24,7 @@ playwright-tests/
       api/ApiData.ts           `api` fixture: create/delete records through the datasource
       flows/                   flows shared by several specs (navigation state, own categories)
       mock/                    mocked-backend layer: request keys, replay, its fixture
-      processOverrides.ts      override a process definition in the metadata the UI loads
+      processOverrides.ts      override a process definition or a field in the metadata the UI loads
       network.ts               block a request and record that it was attempted
       tags.ts                  tier and area tags
       wait.ts                  network/UI waits (FormInitialization, datasource, overlay)
@@ -252,6 +252,15 @@ whole body of a request that only reports what the user did changes with timing,
 
 A new window goes in `registry/windows.ts` (`search`, `menuId` = AD_Menu_ID, `breadcrumb`), a new sample
 record in `registry/data.ts` (look its id up in `referencedata/sampledata/QA_Testing`).
+
+## Accessibility check
+
+`e2e/smoke/13_Accessibility/A11YaMainScreensTest.spec.ts` runs axe-core (`e2e/support/a11y.ts`) on the login, the
+home, a window with grid and form, and a process window, for the name, role and state rules of `ENFORCED_RULES`.
+It only reads the DOM, so it is safe in `suite-01-base`. A new violation fails it with the rule, the selectors and
+the start of the HTML. A violation that cannot be fixed yet goes in `KNOWN`, with the task that fixes it; once it
+is fixed the test fails until the entry is removed. When a new main screen appears, add it there. See
+[docs/patterns/accessibility.md](../docs/patterns/accessibility.md).
 
 ## Running
 

@@ -17,7 +17,7 @@
 
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProcessExecution } from "@workspaceui/api-client/src/api/processMonitor";
 import ActivityIcon from "@workspaceui/componentlibrary/src/assets/icons/activity.svg";
 import Menu from "@workspaceui/componentlibrary/src/components/Menu";
@@ -26,10 +26,12 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useProcessMonitorPolling } from "@/hooks/useProcessMonitorPolling";
 import { useProcessMonitorStore } from "@/stores/processMonitorStore";
 import { useUserStore } from "@/stores/userStore";
-import { useWindowStore } from "@/stores/windowStore";
 import { useMetadataZustandStore } from "@/stores/metadataStore";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
+import { showWindow } from "@/utils/window/showWindow";
 import { PROCESS_MONITOR_WINDOW_ID, PROCESS_REQUEST_WINDOW_ID } from "@/utils/processMonitor/constants";
+import { menuHasMonitorWindow } from "@/utils/processMonitor/menuAccess";
+import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { failedExecutions, misfiredExecutions, runningExecutions } from "@/utils/processMonitor/mergeExecutions";
 import { formatTimestamp } from "@/utils/processMonitor/format";
 import ProcessExecutionDetail from "./ProcessExecutionDetail";
@@ -123,12 +125,31 @@ const ProcessMonitorButton: React.FC = () => {
   const executions = useProcessMonitorStore((s) => s.executions);
   const hasError = useProcessMonitorStore((s) => s.hasError);
   const openDetail = useProcessMonitorStore((s) => s.openDetail);
-  const setWindowActive = useWindowStore((s) => s.setWindowActive);
   const loadWindowData = useMetadataZustandStore((s) => s.loadWindowData);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
 
-  useProcessMonitorPolling(Boolean(token && roleId && !passwordExpired), roleId);
+  // A role that has none of the windows of the monitor in its menu has no access to it: the server would refuse it with
+  // a 403 in every page load. When the menu cannot be read the server decides, as before (ETC-59).
+  const [roleHasMonitor, setRoleHasMonitor] = useState<boolean | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roleId makes the menu of the new role be read again
+  useEffect(() => {
+    let cancelled = false;
+    setRoleHasMonitor(null);
+    if (!token || !roleId) return;
+    Metadata.getMenu()
+      .then((menu) => {
+        if (!cancelled) setRoleHasMonitor(menuHasMonitorWindow(menu));
+      })
+      .catch(() => {
+        if (!cancelled) setRoleHasMonitor(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, roleId]);
+
+  useProcessMonitorPolling(Boolean(token && roleId && !passwordExpired && roleHasMonitor === true), roleId);
 
   const failed = useMemo(() => failedExecutions(executions), [executions]);
   const misfired = useMemo(() => misfiredExecutions(executions), [executions]);
@@ -139,15 +160,16 @@ const ProcessMonitorButton: React.FC = () => {
     (windowId: string, title: string) => {
       setOpen(false);
       loadWindowData(windowId).catch(() => {});
-      setWindowActive({
+      showWindow({
+        windowId,
         windowIdentifier: getNewWindowIdentifier(windowId),
         windowData: { title, initialized: true },
       });
     },
-    [loadWindowData, setWindowActive]
+    [loadWindowData]
   );
 
-  if (forbidden) {
+  if (forbidden || roleHasMonitor !== true) {
     return null;
   }
 
