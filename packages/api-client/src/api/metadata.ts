@@ -29,6 +29,9 @@ import { LocationClient } from "./location";
 import { joinUrl } from "./utils";
 import type * as Etendo from "./types";
 
+/** Cache key prefix of the labels of a language. */
+const LABELS_CACHE_PREFIX = "labels-";
+
 export type { Etendo };
 
 /** Settings of the clients whose screens show their own message when a request fails. */
@@ -57,6 +60,11 @@ export class Metadata {
   private static language: string | null = null;
   public static locationClient = new LocationClient();
   private static pendingRequests = new Map<string, Promise<unknown>>();
+  /**
+   * Labels of each language, kept for the page only. They are not persisted: the browser HTTP cache revalidates
+   * `meta/labels` with its ETag, so a reload costs a 304 and a message added or changed in the ERP is seen at once.
+   */
+  private static labels = new Map<string, Etendo.Labels>();
 
   public static setBaseUrl() {
     const baseUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
@@ -228,14 +236,18 @@ export class Metadata {
     return Metadata._getTab(tabId);
   }
 
+  private static getLabelsCacheKey(): string {
+    return `${LABELS_CACHE_PREFIX}${Metadata.language}`;
+  }
+
   private static _getLabels(): Promise<Etendo.Labels> {
-    const key = `labels-${Metadata.language}`;
+    const key = Metadata.getLabelsCacheKey();
     const existing = Metadata.pendingRequests.get(key);
     if (existing) return existing as Promise<Etendo.Labels>;
 
     const promise = (async () => {
       const { data } = await Metadata.client.request("meta/labels");
-      Metadata.cache.set(`labels-${Metadata.language}`, data);
+      Metadata.labels.set(key, data);
       return data;
     })().finally(() => {
       Metadata.pendingRequests.delete(key);
@@ -246,7 +258,7 @@ export class Metadata {
   }
 
   public static async getLabels(): Promise<Etendo.Labels> {
-    const cached = Metadata.cache.get<Etendo.Labels>(`labels-${Metadata.language}`);
+    const cached = Metadata.labels.get(Metadata.getLabelsCacheKey());
 
     if (cached) {
       return cached;
@@ -318,9 +330,16 @@ export class Metadata {
     Metadata.definitions.delete(Metadata.getWindowCacheKey(windowId));
   }
 
-  /** Removes window and tab definitions persisted in localStorage by earlier versions. */
+  /** Removes window and tab definitions and labels persisted in localStorage by earlier versions. */
   private static removePersistedDefinitions() {
-    Metadata.cache.deleteWhere((id) => id.startsWith("window-") || id.startsWith("tab-"));
+    Metadata.cache.deleteWhere(
+      (id) => id.startsWith("window-") || id.startsWith("tab-") || id.startsWith(LABELS_CACHE_PREFIX)
+    );
+  }
+
+  /** Forgets the labels, so the next request asks the ERP again (answered with a 304 while nothing changed). */
+  public static clearLabelsCache() {
+    Metadata.labels.clear();
   }
 
   public static clearToolbarCache() {

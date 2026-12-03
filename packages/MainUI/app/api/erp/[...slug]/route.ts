@@ -451,10 +451,11 @@ async function handleMutationRequest(
  * a 304 instead of 1–3 MB.
  *
  * The module extension scripts (`meta/ui-extensions`) follow the same path: their ETag is built from the deployed
- * files, so a reload costs a 304 until a module deployment (e.g. smartbuild) changes a script.
+ * files, so a reload costs a 304 until a module deployment (e.g. smartbuild) changes a script. So do the labels
+ * (`meta/labels`): their ETag changes when a message or its translation changes, so a new text is seen on reload.
  */
 function isRevalidatedMetadataRoute(slug: string, method: string): boolean {
-  return method === "GET" && /^meta\/(?:(?:window|tab)\/[^/]+|menu|ui-extensions)$/.test(slug);
+  return method === "GET" && /^meta\/(?:(?:window|tab)\/[^/]+|menu|ui-extensions|labels)$/.test(slug);
 }
 
 const REVALIDATION_RESPONSE_HEADERS = ["content-type", "etag", "cache-control"];

@@ -28,8 +28,13 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Labels } from "@workspaceui/api-client/src/api/types";
 import { useBackendLabels } from "../useBackendLabels";
+import { registerSessionReset } from "@/utils/session/resetSessionState";
 
 jest.mock("@workspaceui/api-client/src/api/metadata");
+jest.mock("@/utils/session/resetSessionState", () => ({ registerSessionReset: jest.fn() }));
+
+/** The cleanup the hook module registered for logout, captured before any mock is cleared. */
+const labelsSessionReset = (registerSessionReset as jest.Mock).mock.calls[0][0] as () => void;
 
 const mockMetadata = Metadata as jest.Mocked<typeof Metadata>;
 
@@ -50,6 +55,12 @@ const renderWithLabels = (
 describe("useBackendLabels", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("forgets the labels on logout, so the next session reads them again", () => {
+    labelsSessionReset();
+
+    expect(mockMetadata.clearLabelsCache).toHaveBeenCalledTimes(1);
   });
 
   it("loads the dictionary when language and token are present", async () => {

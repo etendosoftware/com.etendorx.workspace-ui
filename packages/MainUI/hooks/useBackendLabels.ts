@@ -18,6 +18,11 @@
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Labels } from "@workspaceui/api-client/src/api/types";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import { registerSessionReset } from "@/utils/session/resetSessionState";
+
+// A new session reads the labels again, so the texts of messages added meanwhile are not missed. The request is
+// revalidated with its ETag, so it costs a 304 while nothing changed.
+registerSessionReset(() => Metadata.clearLabelsCache());
 
 /**
  * Loads the backend message dictionary (AD_MESSAGE labels) for the current
