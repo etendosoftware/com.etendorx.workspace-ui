@@ -1,7 +1,9 @@
 # Exporting Process JavaScript to `com.etendoerp.metadata.template`
 
 Use this procedure after changing the JavaScript stored for a Defined Process in the database (see
-[new-javascript-code.md](./new-javascript-code.md)). Until it is exported, the change exists only in your local
+[new-javascript-code.md](./new-javascript-code.md)). For new or migrated code, prefer delivering it as a file of
+the module that owns the process ([module-scripts.md](./module-scripts.md)); the stored fields still win over the
+file, so this procedure remains the override and rollback path. Until it is exported, the change exists only in your local
 database. Other environments receive it only through the `com.etendoerp.metadata.template` module.
 
 ## Where the JavaScript is delivered from

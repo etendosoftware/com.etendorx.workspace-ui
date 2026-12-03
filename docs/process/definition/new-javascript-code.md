@@ -26,6 +26,10 @@ for two audiences:
 After changing the stored JavaScript of a process, export it to `com.etendoerp.metadata.template` so it reaches
 other environments: see [exporting-process-js.md](./exporting-process-js.md).
 
+The recommended place for the migrated code is now a file in the module that owns the process
+(`web/<javaPackage>/newui/`), bound by the Classic function names; the metadata columns remain the fallback and
+override. See [module-scripts.md](./module-scripts.md).
+
 **Companion document.** This file describes the *platform*. The per-process inventory — which
 processes are in scope, which hook points each uses, and the QA acceptance criteria — lives in
 [`process-definition-js-testing.md`](./process-definition-js-testing.md) and is the authority for *what

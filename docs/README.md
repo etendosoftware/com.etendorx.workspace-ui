@@ -21,6 +21,7 @@ docs/
 │   ├── process-scripts/              # Feature: Dynamic process scripts (onLoad / onProcess / PayScript)
 │   │   └── preferences.md           # Reading ERP preferences in scripts
 │   │   (export of stored process JS: ../process/definition/exporting-process-js.md)
+│   │   (process JS delivered by modules: ../process/definition/module-scripts.md)
 │   ├── form-rendering/               # Feature: Form rendering
 │   │   └── README.md
 │   ├── callout-changed-field-highlight/ # Feature: Brief highlight of the fields a callout changed
