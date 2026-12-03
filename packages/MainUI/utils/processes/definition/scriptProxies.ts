@@ -930,7 +930,7 @@ function assignLiveFormMethods(
     // No-op: react-hook-form re-renders reactively on value changes.
   };
   Object.defineProperty(formProxy, "values", {
-    get: () => form.getValues(),
+    get: () => valuesWithColumnNames(form.getValues() as Record<string, unknown>, parameters),
     enumerable: true,
     configurable: true,
   });
@@ -1066,7 +1066,7 @@ export function createFormProxy(
       const key = parameter?.name ?? name;
       return createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
     },
-    getValues: () => form.getValues(),
+    getValues: () => valuesWithColumnNames(form.getValues() as Record<string, unknown>, parameters),
     redraw: () => {
       // No-op: react-hook-form re-renders reactively on value changes.
     },
@@ -1262,6 +1262,17 @@ export function valuesByColumnName(
   return byColumn;
 }
 
+/**
+ * The form values keyed both by form key and by column name (`dBColumnName`), as Classic `form.getValues()` returns
+ * them by column name. The column name wins when it equals another parameter's form key.
+ */
+export function valuesWithColumnNames(
+  values: Record<string, unknown>,
+  parameters: ParametersMap | undefined
+): Record<string, unknown> {
+  return { ...values, ...valuesByColumnName(values, parameters) };
+}
+
 /** Read-only environment data and the always-live context accessors. */
 function assignViewData(
   view: ViewProxy,
@@ -1283,8 +1294,7 @@ function assignViewData(
     return {
       inpTabId: data.activeTabId,
       ...(data.parentRecord ?? {}),
-      ...values,
-      ...valuesByColumnName(values, parameters),
+      ...valuesWithColumnNames(values, parameters),
       ...(data.getGridValues?.() ?? {}),
     };
   };

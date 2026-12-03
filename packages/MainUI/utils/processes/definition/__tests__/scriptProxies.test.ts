@@ -13,6 +13,7 @@ import {
   notImplemented,
   resolveFormKey,
   valuesByColumnName,
+  valuesWithColumnNames,
   withLabelLookup,
   withScriptScope,
   type FieldController,
@@ -257,6 +258,19 @@ describe("scriptProxies", () => {
     it("keys the parameter values by column name, skipping values the form does not hold", () => {
       expect(valuesByColumnName({ amount: 7 }, PARAMETERS)).toEqual({ amount_col: 7 });
       expect(valuesByColumnName({ amount: 7 }, undefined)).toEqual({});
+    });
+
+    it("returns form.getValues() and form.values by form key and by column name, as Classic", () => {
+      const { handle } = makeFormHandle({ amount: 7, currency: "EUR" });
+      const expected = { amount: 7, currency: "EUR", amount_col: 7, c_currency_id: "EUR" };
+
+      expect(createFormProxy(handle, PARAMETERS).getValues()).toEqual(expected);
+      expect(createFormProxy(handle, PARAMETERS, makeController()).values).toEqual(expected);
+    });
+
+    it("lets the column name win over another parameter's form key", () => {
+      const clashing = { total: param("total", "amount"), amount: param("amount", "amount_col") };
+      expect(valuesWithColumnNames({ total: 1, amount: 2 }, clashing)).toEqual({ total: 1, amount: 1, amount_col: 2 });
     });
   });
 
@@ -1053,7 +1067,7 @@ describe("scriptProxies", () => {
       const fields = call(form.getFields)() as Array<{ name: string }>;
       expect(fields.map((f) => f.name)).toEqual(["amount", "currency"]);
       expect((call(form.getField)(0) as { name: string }).name).toBe("amount");
-      expect(form.values).toEqual({ amount: 1, currency: "USD" });
+      expect(form.values).toEqual({ amount: 1, currency: "USD", amount_col: 1, c_currency_id: "USD" });
 
       const field = { name: "extra", reference: "10" };
       call(form.addField)(field);
