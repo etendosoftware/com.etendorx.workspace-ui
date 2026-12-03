@@ -1012,6 +1012,24 @@ describe("WindowReferenceGrid Utilities", () => {
       columnValidator: new Map(),
     });
 
+    it("loads the next page through the api, when the grid can", () => {
+      const fetchMore = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ fetchMore }),
+        () => [],
+        emptySubs()
+      );
+      controller.loadMore?.();
+      expect(fetchMore).toHaveBeenCalled();
+      expect(() =>
+        createEmbeddedGridController(
+          () => makeApi(),
+          () => [],
+          emptySubs()
+        ).loadMore?.()
+      ).not.toThrow();
+    });
+
     it("reads rows, edited cells and total live from the api getter", () => {
       const api = makeApi();
       const controller = createEmbeddedGridController(

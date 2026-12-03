@@ -1831,6 +1831,8 @@ export interface EmbeddedGridApi {
   rows: EntityData[];
   /** The grid still has records to load (it pages its datasource while scrolling). */
   hasMoreRecords?: boolean;
+  /** Loads the next page of records, as scrolling to the bottom does. */
+  fetchMore?: () => void;
   refetch?: () => void;
   criteria: unknown;
   fields?: Field[];
@@ -1938,6 +1940,7 @@ export function createEmbeddedGridController(
     getEditedRecord: (index) => rows()[index],
     getTotalRows: () => rows().length,
     hasMoreRecords: () => Boolean(getApi().hasMoreRecords),
+    loadMore: () => getApi().fetchMore?.(),
     setEditValue: (rowIndex, colName, value) => {
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
@@ -3563,6 +3566,7 @@ const WindowReferenceGrid = ({
   gridApiRef.current = {
     rows: localRecords,
     hasMoreRecords,
+    fetchMore,
     refetch,
     criteria: datasourceOptions?.criteria,
     fields,

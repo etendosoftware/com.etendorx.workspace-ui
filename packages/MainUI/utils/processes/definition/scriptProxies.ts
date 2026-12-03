@@ -233,6 +233,8 @@ export interface GridController {
   getTotalRows: () => number;
   /** Whether the grid still has records to load; absent means every record is loaded. */
   hasMoreRecords?: () => boolean;
+  /** Asks the grid for its next page of records (they arrive later, through `dataArrived`). */
+  loadMore?: () => void;
   // Edit values (overlay merged into the loaded rows)
   setEditValue: (rowIndex: number, colName: string, value: unknown) => void;
   getEditValues: (rowIndex: number) => Record<string, unknown>;
@@ -367,12 +369,44 @@ export interface FormProxy extends Record<string, unknown> {
  * many are loaded (`cachedRows`) and the total (`totalRows`). While the grid still has records to load the total
  * is not known yet, so `totalRows` is one more than `cachedRows`: `cachedRows < totalRows` tells a partial load,
  * as classic Add Payment checks before distributing an amount.
+ *
+ * It also has the ResultSet reads Classic scripts use: `getLength()` (the total), `get(index)` and
+ * `getRange(start, end)`. A range past the loaded rows asks the grid for its next page, as the ResultSet does; the
+ * rows not loaded yet are left out (Classic returns a loading marker for them) and arrive later, through
+ * `dataArrived`.
  */
 export interface GridProxyData {
   localData: EntityData[];
   allRows: EntityData[];
   cachedRows: number;
   totalRows: number;
+  getLength: () => number;
+  get: (index: number) => EntityData | undefined;
+  getRange: (start: number, end: number) => EntityData[];
+}
+
+/**
+ * Builds `grid.data` over the loaded rows.
+ *
+ * @param rows      - The loaded rows
+ * @param totalRows - The total, or one more than the loaded rows while there are more to load
+ * @param loadMore  - Asks for the next page, when the grid can
+ */
+export function buildGridData(rows: EntityData[], totalRows: number, loadMore?: () => void): GridProxyData {
+  return {
+    localData: rows,
+    allRows: rows,
+    cachedRows: rows.length,
+    totalRows,
+    getLength: () => totalRows,
+    get: (index) => rows[index],
+    getRange: (start, end) => {
+      if (end > rows.length && rows.length < totalRows) {
+        loadMore?.();
+      }
+      return rows.slice(start, end);
+    },
+  };
 }
 
 /**
@@ -381,14 +415,11 @@ export interface GridProxyData {
  * @param controller - Controller of the grid
  */
 export function readGridData(
-  controller: Pick<GridController, "getRows" | "getTotalRows" | "hasMoreRecords">
+  controller: Pick<GridController, "getRows" | "getTotalRows" | "hasMoreRecords" | "loadMore">
 ): GridProxyData {
   const rows = controller.getRows();
-  const cachedRows = rows.length;
-  if (controller.hasMoreRecords?.()) {
-    return { localData: rows, allRows: rows, cachedRows, totalRows: cachedRows + 1 };
-  }
-  return { localData: rows, allRows: rows, cachedRows, totalRows: controller.getTotalRows() };
+  const totalRows = controller.hasMoreRecords?.() ? rows.length + 1 : controller.getTotalRows();
+  return buildGridData(rows, totalRows, controller.loadMore);
 }
 
 export interface GridProxy extends Record<string, unknown> {
@@ -1210,7 +1241,7 @@ export function createGridProxy(state: GridState, controller?: GridController, v
     getSelectedRecords: () => state.selectedRecords,
     getRecord: (index: number) => state.rows[index],
     getRecordIndex: (record: EntityData) => state.rows.findIndex((row) => row.id === record?.id),
-    data: { localData: state.rows, allRows: state.rows, cachedRows: state.rows.length, totalRows: state.rows.length },
+    data: buildGridData(state.rows, state.rows.length),
   };
   if (controller) {
     assignLiveGridMethods(gridProxy, controller);

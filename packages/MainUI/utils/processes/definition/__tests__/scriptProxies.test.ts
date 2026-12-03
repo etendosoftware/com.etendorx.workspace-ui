@@ -1,6 +1,7 @@
 import type { UseFormReturn } from "react-hook-form";
 import type { EntityData, ListOption, ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import {
+  buildGridData,
   buildGridVisibility,
   clearScriptScope,
   createFormHandle,
@@ -1078,6 +1079,51 @@ describe("scriptProxies", () => {
 
       call(form.focusInItem)("amount");
       expect(controller.focusField).toHaveBeenCalledWith("amount");
+    });
+  });
+
+  describe("grid.data as a Classic ResultSet", () => {
+    const rows = [row("1"), row("2"), row("3")];
+
+    it("reads the total, one row and a range of the loaded rows", () => {
+      const data = buildGridData(rows, 3);
+      expect(data.getLength()).toBe(3);
+      expect(data.get(1)).toBe(rows[1]);
+      expect(data.getRange(1, 3)).toEqual([rows[1], rows[2]]);
+      expect(data.getRange(2, 10)).toEqual([rows[2]]);
+    });
+
+    it("asks for the next page only for a range past the loaded rows while there are more", () => {
+      const loadMore = jest.fn();
+      const partial = buildGridData(rows, 4, loadMore);
+
+      partial.getRange(0, 3);
+      expect(loadMore).not.toHaveBeenCalled();
+      expect(partial.getRange(0, 10)).toEqual(rows);
+      expect(loadMore).toHaveBeenCalledTimes(1);
+
+      buildGridData(rows, 3, loadMore).getRange(0, 10);
+      expect(loadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads it from the controller, which loads the next page", () => {
+      const loadMore = jest.fn();
+      const controller = makeGridController({
+        getRows: jest.fn(() => rows),
+        hasMoreRecords: jest.fn(() => true),
+        loadMore,
+      });
+      const data = createGridProxy({ rows: [], selectedRecords: [] }, controller).data;
+
+      expect(data.getLength()).toBe(4);
+      data.getRange(0, 100);
+      expect(loadMore).toHaveBeenCalled();
+    });
+
+    it("serves a snapshot grid from its rows", () => {
+      const data = createGridProxy({ rows, selectedRecords: [] }).data;
+      expect(data.getLength()).toBe(3);
+      expect(data.getRange(0, 2)).toEqual([rows[0], rows[1]]);
     });
   });
 
