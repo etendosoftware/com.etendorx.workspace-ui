@@ -15,6 +15,7 @@ jest.mock("@/utils/logger", () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
 }));
 
+import { SUPPORTED_ISC_MEMBERS } from "../iscSupport";
 import { logger } from "@/utils/logger";
 
 describe("dialogs", () => {
@@ -125,6 +126,10 @@ describe("dialogs", () => {
     await expect(a).resolves.toBe(false);
     await expect(b).resolves.toBe(false);
     expect(getDialogQueue()).toHaveLength(0);
+  });
+
+  it("offers exactly the isc members the migration lint accepts", () => {
+    expect(Object.keys(isc).sort()).toEqual([...SUPPORTED_ISC_MEMBERS].sort());
   });
 
   it("exposes the classic isc.OBMessageBar.TYPE_* severity constants", () => {

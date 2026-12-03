@@ -33,6 +33,7 @@
  * `buildProcessScriptContext` while the visual shell stays in the modal subtree.
  */
 
+import type { SupportedIscMember } from "./iscSupport";
 import { logger } from "@/utils/logger";
 import { MESSAGE_BAR_TYPES } from "./messageBarStore";
 
@@ -183,7 +184,10 @@ export function say(
 }
 
 /** Classic `isc` namespace shim, mirroring the standalone helpers. */
-export const isc = { confirm, ask, warn, say, OBMessageBar: MESSAGE_BAR_TYPES };
+export const isc = { confirm, ask, warn, say, OBMessageBar: MESSAGE_BAR_TYPES } satisfies Record<
+  SupportedIscMember,
+  unknown
+>;
 
 /** Shape of the dialog helpers injected into the process script context. */
 export interface DialogScriptApi {

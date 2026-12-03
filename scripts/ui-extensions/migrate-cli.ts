@@ -20,11 +20,14 @@
  *
  *   node scripts/ui-extensions/migrate.cjs generate --erp <erp root> --dictionary <dictionary.json> [--module <javaPackage>] [--write]
  *   node scripts/ui-extensions/migrate.cjs check --erp <erp root> --dictionary <dictionary.json>
+ *   node scripts/ui-extensions/migrate.cjs lint --erp <erp root> [--module <javaPackage>] [--print-eslint]
  *
  * `generate` prints (or, with --write, writes) the files of every module, or of one module. `check` loads every
  * `newui` file of the installation and verifies that each hook with code in its column resolves to that same code.
  * The dictionary comes from `dictionary.sql`; the rules (hooks by identifier, removed, never published or patched
- * hooks, shared names, placements) from `migration.config.json`. See docs/process/definition/module-scripts-migration.md.
+ * hooks, shared names, placements) from `migration.config.json`. `lint` reports the SmartClient-only code of the `newui`
+ * files (or, with --print-eslint, prints the same rules as ESLint selectors). See
+ * docs/process/definition/module-scripts-migration.md.
  */
 
 import { execFileSync } from "node:child_process";
@@ -42,6 +45,10 @@ import {
   parseConfigScript,
   parseSourceData,
 } from "../../packages/MainUI/utils/processes/definition/migration/configScript";
+import {
+  eslintRestrictedSyntax,
+  lintModuleSource,
+} from "../../packages/MainUI/utils/processes/definition/migration/apiUsage";
 import {
   checkEquivalence,
   type ModuleSource,
@@ -324,17 +331,36 @@ function check(erp: string, config: MigrationConfig): void {
   process.exitCode = issues.length > 0 ? 1 : 0;
 }
 
-function main(): void {
-  const erp = resolve(required("erp"));
-  const config = loadConfig();
-  const command = process.argv[2];
-  if (command === "generate") {
-    generate(erp, config);
-  } else if (command === "check") {
-    check(erp, config);
-  } else {
-    throw new Error("usage: migrate.cjs generate|check --erp <erp root> --dictionary <dictionary.json>");
+function lint(erp: string): void {
+  if (process.argv.includes("--print-eslint")) {
+    console.log(JSON.stringify({ "no-restricted-syntax": ["error", ...eslintRestrictedSyntax()] }, null, 2));
+    return;
   }
+  const only = argument("module");
+  const issues = installedSources(erp)
+    .filter((source) => !only || source.javaPackage === only)
+    .flatMap((source) =>
+      source.files.flatMap((file) => lintModuleSource(file.code, `${source.javaPackage}/${file.path}`))
+    );
+  for (const issue of issues) {
+    console.error(`[${issue.rule}] ${issue.file}:${issue.line} ${issue.message}`);
+  }
+  console.log(`${issues.length} SmartClient-only uses in the newui files`);
+  process.exitCode = issues.length > 0 ? 1 : 0;
+}
+
+const COMMANDS: Record<string, (erp: string) => void> = {
+  generate: (erp) => generate(erp, loadConfig()),
+  check: (erp) => check(erp, loadConfig()),
+  lint,
+};
+
+function main(): void {
+  const command = COMMANDS[process.argv[2]];
+  if (!command) {
+    throw new Error(`usage: migrate.cjs ${Object.keys(COMMANDS).join("|")} --erp <erp root> [options]`);
+  }
+  command(resolve(required("erp")));
 }
 
 main();
