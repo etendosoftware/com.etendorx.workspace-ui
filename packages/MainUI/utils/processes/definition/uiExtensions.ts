@@ -29,7 +29,11 @@
 import { useEffect, useState } from "react";
 import { fetchUiExtensions, type UiExtensionModule } from "@workspaceui/api-client/src/api/uiExtensions";
 import { logger } from "@/utils/logger";
-import { clearUiExtensionFailures, recordUiExtensionFailure } from "@/utils/processes/definition/uiExtensionFailures";
+import {
+  clearUiExtensionFailures,
+  errorMessage,
+  recordUiExtensionFailure,
+} from "@/utils/processes/definition/uiExtensionFailures";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
 
 /** Highest extension API version this build understands. Modules written for a newer one are skipped. */
@@ -50,10 +54,6 @@ registerSessionReset(resetUiExtensions);
 /** Name of a file in the browser developer tools and in error messages. */
 function sourceName(module: UiExtensionModule, path: string): string {
   return `newui/${module.javaPackage}/${path}`;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

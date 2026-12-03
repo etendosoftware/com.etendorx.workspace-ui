@@ -53,3 +53,8 @@ export function clearUiExtensionFailures(): void {
 export function describeUiExtensionFailures(list: UiExtensionFailure[]): string {
   return list.map((f) => `${f.javaPackage}/${f.path} (${f.stage}: ${f.message})`).join("; ");
 }
+
+/** The message of a thrown value, whatever was thrown. */
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

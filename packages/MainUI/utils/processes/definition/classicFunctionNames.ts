@@ -32,7 +32,11 @@
 
 import type { ProcessDefinition, ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { logger } from "@/utils/logger";
-import { describeUiExtensionFailures, getUiExtensionFailures } from "@/utils/processes/definition/uiExtensionFailures";
+import {
+  describeUiExtensionFailures,
+  errorMessage,
+  getUiExtensionFailures,
+} from "@/utils/processes/definition/uiExtensionFailures";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
 
 export type HookKind = "onLoad" | "onProcess" | "onRefresh" | "onParameterChange" | "onGridLoad";
@@ -214,10 +218,6 @@ export function resolveProcessHookBodies(processDefinition: ProcessDefinition, o
 /** The `OB` object hooks of this script context bind to, when the context carries the runner. */
 export function namedHookScope(context: Record<string, unknown>): unknown {
   return context[CLASSIC_HOOK_RUNNER] ? context.OB : undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
