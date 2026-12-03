@@ -1,0 +1,15 @@
+async (_processDefinition, { recordIds, ...formValues }) => {
+  console.log("Executing GenerateBankPayment with values:", { recordIds, formValues });
+  const finPaymentId = formValues.fin_payment_id || recordIds?.[0];
+  if (!finPaymentId) throw new Error("No payment selected");
+
+  const data = await callAction(
+    "com.etendoerp.psd2.bank.integration.actionhandler.GenerateBankPayment",
+    { ...formValues, finPaymentId }
+  );
+
+  if (data.message?.severity === "error") throw new Error(data.message.text);
+  if (data.payment_url) return { type: "openUrl", url: data.payment_url, closeModal: true };
+
+  throw new Error("Unexpected response — no payment_url");
+}

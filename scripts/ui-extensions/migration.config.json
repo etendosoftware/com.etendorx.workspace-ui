@@ -1,0 +1,66 @@
+{
+  "templateRef": "origin/main",
+  "moduleData": ["modules/org.openbravo.module.remittance/src-db/database/sourcedata/OBUIAPP_PROCESS.xml"],
+  "registryHooks": [
+    {
+      "recordId": "99E532BA0306450A839F5DE238375238",
+      "kind": "onLoad"
+    },
+    {
+      "recordId": "4EDC18E376BB4EEB937AE1F1EF4EB8B1",
+      "kind": "onGridLoad"
+    },
+    {
+      "recordId": "0AC32C93E78E47FBA10B62CB1AE72303",
+      "kind": "onGridLoad"
+    },
+    {
+      "recordId": "D18581DE288A4E3891A8F047355D1CE5",
+      "kind": "onGridLoad"
+    },
+    {
+      "recordId": "0661406A983B4D8EA611F8596F114D52",
+      "kind": "onProcess"
+    }
+  ],
+  "removedHooks": [
+    {
+      "recordId": "8DF818E471394C01A6546A4AB7F5E529",
+      "kind": "onProcess"
+    }
+  ],
+  "addedHooks": [
+    {
+      "recordId": "33338B1F2C4F499EBA4F5547BE0B2A4E",
+      "kind": "onLoad",
+      "file": "unpublished/process-shipment-onload.txt"
+    },
+    {
+      "recordId": "0661406A983B4D8EA611F8596F114D52",
+      "kind": "onProcess",
+      "file": "unpublished/generate-bank-payment-onprocess.txt"
+    }
+  ],
+  "sharedProcesses": ["A5A9B914DEAF4C16B028C9D8A4F39A6F", "B4A21A617AD64137BF8C9A6770F65AD2"],
+  "locations": {
+    "A2C19D0EF6594D14A64BC62E99A89CC3": {
+      "module": "org.openbravo.client.application",
+      "file": "ob-return-material.js",
+      "classicPath": "js/return-material/ob-return-material.js"
+    },
+    "71E00A0E964E43AE81C5AFBCDCA5F87C": {
+      "module": "com.etendoerp.reportvaluationstock",
+      "file": "valued-stock-report.js",
+      "classicPath": "js/etrvs-onchange.js"
+    }
+  },
+  "patchedHooks": [
+    {
+      "recordId": "8DF818E471394C01A6546A4AB7F5E529",
+      "kind": "onLoad",
+      "replace": "_action: `${process.javaClassName}Defaults`,",
+      "with": "_action: 'com.smf.jobs.defaults.ProcessOrdersDefaults',",
+      "reason": "OB.Jobs.ProcessOrders.onLoad is shared with Create Inverse document for Order (intercompany), whose Java class has no Defaults handler. Classic always calls ProcessOrdersDefaults; for Process Orders the handler is the same."
+    }
+  ]
+}

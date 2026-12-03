@@ -38,24 +38,25 @@ import {
   getUiExtensionFailures,
 } from "@/utils/processes/definition/uiExtensionFailures";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
+import {
+  CLASSIC_NAME_PATTERN,
+  type HookKind,
+  NEW_UI_REGISTRY,
+  PARAMETER_REGISTRY,
+  PROCESS_REGISTRY,
+  type RegistryName,
+} from "@/utils/processes/definition/registryNames";
 
-export type HookKind = "onLoad" | "onProcess" | "onRefresh" | "onParameterChange" | "onGridLoad";
+export { type HookKind, NEW_UI_REGISTRY, PARAMETER_REGISTRY, PROCESS_REGISTRY };
 
 /** Script context key of the runner that calls a hook resolved by name. */
 export const CLASSIC_HOOK_RUNNER = "__runClassicHook";
-
-/** Namespace, under `OB`, of the hooks registered by identifier. */
-export const NEW_UI_REGISTRY = "NewUI";
-export const PROCESS_REGISTRY = "processes";
-export const PARAMETER_REGISTRY = "parameters";
 
 /** AD_Message of a hook resolved by name that failed: `%0` is the hook name, `%1` the error. */
 export const HOOK_FAILED_MESSAGE = "ETMETA_NewUIHookFailed";
 /** AD_Message of a hook name with no function while a module script failed: `%0` the name, `%1` the files. */
 export const HOOK_UNAVAILABLE_MESSAGE = "ETMETA_NewUIHookUnavailable";
 
-/** A Classic function name: `OB` followed by identifiers. Only such names are turned into code. */
-const CLASSIC_NAME_PATTERN = /^OB(?:\.[A-Za-z_$][\w$]*)+$/;
 /** An Application Dictionary identifier. Only such identifiers are turned into code. */
 const RECORD_ID_PATTERN = /^[0-9A-F]{32}$/i;
 
@@ -74,7 +75,7 @@ export interface HookSource {
   /** The Classic function name stored in the dictionary for the same hook. */
   classicName?: string | null;
   /** Identifier registration: the registry and the process or parameter id. */
-  registry?: { name: typeof PROCESS_REGISTRY | typeof PARAMETER_REGISTRY; id?: string | null };
+  registry?: { name: RegistryName; id?: string | null };
 }
 
 /** The process hook bodies the dialog runs, after applying the precedence above. */

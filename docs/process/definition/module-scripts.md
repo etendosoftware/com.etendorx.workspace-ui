@@ -39,7 +39,10 @@ OB.ETRVS.OnChange.organizationOnChange = (item, view, form, grid) => {
 };
 ```
 
-- Helpers that were in `EM_ETMETA_PAYSCRIPT_LOGIC` become top-level declarations of the file.
+- Helpers that were in `EM_ETMETA_PAYSCRIPT_LOGIC` stay with their process: the generator wraps the hooks and the
+  helpers of each process in its own function, so helpers of different processes never collide.
+- Core's own files are delivered by `org.openbravo.client.application`: the build minifies core's `web/` folder with
+  an ES5-only compressor, which breaks modern code.
 - Files run in module dependency order (core first), as Classic loads its global JavaScript, so a module can
   redefine a function of a module it depends on.
 
@@ -129,3 +132,5 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
   `components/ProcessModal/ProcessDefinitionModal.tsx` and `hooks/useParameterChangeHooks.ts` (binding);
   `app/api/erp/[...slug]/route.ts` (revalidation); `packages/api-client/src/api/uiExtensions.ts`.
 - Example module: `com.etendoerp.reportvaluationstock` (`web/com.etendoerp.reportvaluationstock/newui/`).
+- Migration of the stored code to module files (generator and equivalence check):
+  [module-scripts-migration.md](./module-scripts-migration.md).
