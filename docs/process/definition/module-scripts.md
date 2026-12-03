@@ -110,7 +110,8 @@ processes, onRefresh after a nested process) already consumes string bodies, so 
 | A Classic name has no function and every file loaded | console warning only (Classic parity: a dangling name is ignored, e.g. Process Shipment's `onChangeDocumentAction`) |
 
 Files are named `newui/<javaPackage>/<file>` in the browser developer tools (`sourceURL`), so they can be debugged
-like real files. The texts come from `AD_Message` (module `com.etendoerp.metadata`).
+like real files. The texts come from `AD_Message` (module `com.etendoerp.metadata`); a message added or changed is
+seen on the next reload ([labels catalog](../../features/labels-catalog/README.md)).
 
 ## Differences with Classic
 

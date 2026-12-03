@@ -55,6 +55,8 @@ docs/
 │   │   └── README.md                # OBUIAPP_ProcessFileUploadMaxSize check before sending
 │   ├── recent-items/                 # Feature: Recently viewed items (drawer + Home widget)
 │   │   └── README.md                # AD_Preference storage, size limit vs UINAVBA_RecentListSize
+│   ├── labels-catalog/               # Feature: ERP texts (/meta/labels) and how their cache stays current
+│   │   └── README.md                # ETag revalidation, no localStorage, new messages seen on reload
 │   ├── unavailable-recent-entries/   # Feature: Recent documents, favorites and recents that can no longer be opened
 │   │   └── README.md                # Deleted record check, role menu filter, ETMETA_RecordNoLongerExists
 │   ├── selector-loading-state/       # Feature: Loading state of selectors while searching
