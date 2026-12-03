@@ -478,6 +478,8 @@ const es = {
     openExternalLink: "Abrir enlace",
     legacyWindowPopupBlocked: "El navegador bloqueó la ventana que esta entrada del menú intentó abrir.",
     openLegacyWindow: "Abrir ventana",
+    entryCannotBeOpened:
+      "Esta entrada del menú no se puede abrir: le falta la configuración que necesita para abrirse.",
     noResults: "No hay elementos para mostrar.",
   },
   login: {

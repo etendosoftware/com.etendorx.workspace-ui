@@ -35,3 +35,18 @@ export function useEntryUnavailableNotice() {
     toast.warning(resolveCatalogLabel(ENTRY_UNAVAILABLE_MESSAGE, "dashboard.entryUnavailable", { getLabel, t }));
   }, [getLabel, t]);
 }
+
+/**
+ * Tells the user that a menu entry cannot be opened because it lacks what it needs to open (a form without
+ * address, a report whose process is inactive, a link without URL...). Every place that opens menu entries
+ * shows this same message.
+ *
+ * @returns A function that shows the message
+ */
+export function useEntryCannotOpenNotice() {
+  const { t } = useTranslation();
+
+  return useCallback(() => {
+    toast.warning(t("drawer.entryCannotBeOpened"));
+  }, [t]);
+}
