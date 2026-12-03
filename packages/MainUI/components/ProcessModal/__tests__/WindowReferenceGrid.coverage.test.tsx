@@ -36,6 +36,10 @@ import {
   applyEditToReadStore,
   buildValidatorCandidate,
   shouldRunColumnValidators,
+  identifyGrid,
+  runColumnValidator,
+  selectionSubscriber,
+  addSubscriber,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
   publishDeliveredRows,
@@ -918,6 +922,60 @@ describe("isFieldVisibleForContext", () => {
       // Pre-write row → rejected (the bug); candidate with the written value → accepted.
       expect(validate(ROW_DATA)).toBe(false);
       expect(validate(buildValidatorCandidate(ROW_DATA, { amount: 2.07 }) as { amount: number })).toBe(true);
+    });
+  });
+
+  describe("selectionSubscriber", () => {
+    it("calls the Classic selection function with the script grid, the record and the state", () => {
+      const selection = jest.fn();
+      const grid = { ID: "grid" } as never;
+      selectionSubscriber(selection, () => grid)({ id: "1" } as EntityData, true);
+      expect(selection).toHaveBeenCalledWith(grid, { id: "1" }, true);
+    });
+  });
+
+  describe("addSubscriber", () => {
+    it("adds a subscriber and removes only it", () => {
+      const other = jest.fn();
+      const subscriber = jest.fn();
+      const subscribers = [other];
+      const remove = addSubscriber(subscribers, subscriber);
+      expect(subscribers).toEqual([other, subscriber]);
+      remove();
+      remove();
+      expect(subscribers).toEqual([other]);
+    });
+  });
+
+  describe("identifyGrid", () => {
+    it("gives the grid its OB.OnChangeRegistry id and parameter name", () => {
+      const grid = identifyGrid({} as never, {
+        registryId: "P$grid",
+        parameterName: "grid",
+        validators: new Map(),
+        onChange: new Map(),
+      });
+      expect(grid).toMatchObject({ ID: "P$grid", parameterName: "grid" });
+    });
+
+    it("leaves the grid as it is without dictionary hooks", () => {
+      expect(identifyGrid({} as never, undefined)).toEqual({});
+    });
+  });
+
+  describe("runColumnValidator", () => {
+    it("validates the value being written", () => {
+      const validator = jest.fn(() => false);
+      const candidate = { id: "1", amount: 5 };
+      expect(runColumnValidator(validator, {} as never, candidate, "amount")).toBe(false);
+      expect(validator).toHaveBeenCalledWith({}, undefined, 5, candidate);
+    });
+
+    it("does not reject the value when the validator throws", () => {
+      const validator = () => {
+        throw new Error("boom");
+      };
+      expect(runColumnValidator(validator, {} as never, { amount: 1 }, "amount")).toBe(true);
     });
   });
 

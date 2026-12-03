@@ -28,7 +28,7 @@
  * A function marked with `OB.NewUI.newUiSignature(fn)` always gets the New UI arguments.
  */
 
-import { type HookKind, hasNewUiSignature } from "@/utils/processes/definition/registryNames";
+import { hasNewUiSignature, type InvokedHookKind } from "@/utils/processes/definition/registryNames";
 
 export const HOOK_CONVENTION = {
   NEW_UI: "newUi",
@@ -45,7 +45,7 @@ export type HookInvoker = (fn: CallableFunction, args: unknown[]) => unknown;
 export const callWithNewUiArguments: HookInvoker = (fn, args) => fn(...args);
 
 /** Classic calls by hook kind. A kind without an entry keeps the New UI call. */
-const CLASSIC_INVOKERS: Partial<Record<HookKind, HookInvoker>> = {};
+const CLASSIC_INVOKERS: Partial<Record<InvokedHookKind, HookInvoker>> = {};
 
 /**
  * The invoker of a bound function.
@@ -54,7 +54,7 @@ const CLASSIC_INVOKERS: Partial<Record<HookKind, HookInvoker>> = {};
  * @param convention the convention of the binding
  * @param fn         the bound function
  */
-export function invokerFor(kind: HookKind, convention: HookConvention, fn: CallableFunction): HookInvoker {
+export function invokerFor(kind: InvokedHookKind, convention: HookConvention, fn: CallableFunction): HookInvoker {
   if (convention === HOOK_CONVENTION.NEW_UI || hasNewUiSignature(fn)) {
     return callWithNewUiArguments;
   }

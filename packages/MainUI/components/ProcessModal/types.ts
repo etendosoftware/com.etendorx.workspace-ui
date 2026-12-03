@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import type { GridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
 import type { ProcessConfigResponse } from "@/hooks/datasource/useProcessDatasourceConfig";
 import type { CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
 import type {
@@ -214,6 +215,11 @@ export interface WindowReferenceGridProps {
   processDefinition?: ProcessDefinition;
   /** Compiled `etmetaOnGridLoad` hook for this grid parameter (null when unset). Invoked once per datasource load. */
   onGridLoadHook?: CompiledParameterHook | null;
+  /**
+   * Selection, validator and change functions the dictionary names for this grid (bound to the module files by their
+   * Classic names), and the `OB.OnChangeRegistry` chain of its columns.
+   */
+  dictionaryHooks?: GridDictionaryHooks;
   /** Form adapter used to build the `view`/`form` proxies passed to `onGridLoad`. */
   gridLoadFormHandle?: FormHandle;
   /** Backing for `view.messageBar` inside `onGridLoad`. */

@@ -42,6 +42,7 @@ import { HOOK_CONVENTION, type HookConvention, invokerFor } from "@/utils/proces
 import {
   CLASSIC_NAME_PATTERN,
   type HookKind,
+  type InvokedHookKind,
   NEW_UI_REGISTRY,
   PARAMETER_REGISTRY,
   PROCESS_REGISTRY,
@@ -62,7 +63,7 @@ export const HOOK_UNAVAILABLE_MESSAGE = "ETMETA_NewUIHookUnavailable";
 const RECORD_ID_PATTERN = /^[0-9A-F]{32}$/i;
 
 /** Hooks whose caller already shows a thrown error: the runner does not show it a second time. */
-const HOOKS_SURFACED_BY_CALLER: ReadonlySet<HookKind> = new Set<HookKind>(["onProcess"]);
+const HOOKS_SURFACED_BY_CALLER: ReadonlySet<InvokedHookKind> = new Set<InvokedHookKind>(["onProcess"]);
 
 /** Names already reported as missing in this session, so the console is not flooded on every render. */
 const warnedNames = new Set<string>();
@@ -153,15 +154,22 @@ function warnMissingOnce(name: string): void {
   logger.warn(`[uiExtensions] ${name} has no New UI implementation (no EM_ETMETA_* body, no module script)`);
 }
 
-/** Binds a Classic name: when a function implements it, or when a failed module script may be the cause. */
-function selectByClassicName(kind: HookKind, name: string, ob: unknown): string | undefined {
+/**
+ * Whether a Classic name is bound: when a function implements it, or when a failed module script may be the cause
+ * (the runner then reports which file). Classic parity: a name with no function behind it is a silent no-op (e.g.
+ * Process Shipment's onChangeDocumentAction), so it stays unbound and only the console says why.
+ */
+export function bindsClassicName(name: string, ob: unknown): boolean {
   if (resolveClassicFunction(name, ob) || getUiExtensionFailures().length > 0) {
-    return buildDelegatingBody(kind, name);
+    return true;
   }
-  // Classic parity: a name with no function behind it is a silent no-op (e.g. Process Shipment's
-  // onChangeDocumentAction), so the hook keeps its current behaviour and only the console says why.
   warnMissingOnce(name);
-  return undefined;
+  return false;
+}
+
+/** Binds a Classic name, see {@link bindsClassicName}. */
+function selectByClassicName(kind: HookKind, name: string, ob: unknown): string | undefined {
+  return bindsClassicName(name, ob) ? buildDelegatingBody(kind, name) : undefined;
 }
 
 /** Binds an identifier registration, only when a module script defines it. */
@@ -240,7 +248,12 @@ function label(ob: unknown, key: string, params: string[]): string {
   return getLabel ? getLabel(key, params) : `${key}: ${params.join(" ")}`;
 }
 
-export type ClassicHookRunner = (kind: HookKind, path: string, args: unknown[], convention?: HookConvention) => unknown;
+export type ClassicHookRunner = (
+  kind: InvokedHookKind,
+  path: string,
+  args: unknown[],
+  convention?: HookConvention
+) => unknown;
 
 /**
  * Builds the runner that calls the function registered under a path. The path is resolved on every call.
@@ -250,13 +263,13 @@ export type ClassicHookRunner = (kind: HookKind, path: string, args: unknown[], 
  * shows it), and then thrown again, so each hook path keeps its own flow (abort the submit, stop the onLoad).
  */
 export function createClassicHookRunner({ ob, messageBar }: { ob: unknown; messageBar?: MessageBarLike }) {
-  const report = (kind: HookKind, text: string, error?: unknown) => {
+  const report = (kind: InvokedHookKind, text: string, error?: unknown) => {
     logger.error(`[uiExtensions] ${text}`, error ?? "");
     if (!HOOKS_SURFACED_BY_CALLER.has(kind)) {
       messageBar?.setMessage?.("error", null, text);
     }
   };
-  const fail = (kind: HookKind, path: string, error: unknown): never => {
+  const fail = (kind: InvokedHookKind, path: string, error: unknown): never => {
     report(kind, label(ob, HOOK_FAILED_MESSAGE, [path, errorMessage(error)]), error);
     throw error;
   };

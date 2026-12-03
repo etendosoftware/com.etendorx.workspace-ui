@@ -1,5 +1,6 @@
 import type { ProcessDefinition, ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import {
+  bindsClassicName,
   buildDelegatingBody,
   CLASSIC_HOOK_RUNNER,
   createClassicHookRunner,
@@ -171,6 +172,25 @@ describe("namedHookScope", () => {
     const OB = {};
     expect(namedHookScope({ OB, [CLASSIC_HOOK_RUNNER]: jest.fn() })).toBe(OB);
     expect(namedHookScope({ OB })).toBeUndefined();
+  });
+});
+
+describe("bindsClassicName", () => {
+  it("binds a name a module function implements", () => {
+    expect(bindsClassicName(CLASSIC_NAME, obWith(jest.fn()))).toBe(true);
+  });
+
+  it("binds a missing name while a module file failed, so the runner can say which", () => {
+    recordUiExtensionFailure(FAILED_FILE);
+    expect(bindsClassicName(CLASSIC_NAME, {})).toBe(true);
+  });
+
+  it("leaves a missing name unbound and says so once in the console", () => {
+    expect(bindsClassicName("OB.Unique.unbound", {})).toBe(false);
+    expect(bindsClassicName("OB.Unique.unbound", {})).toBe(false);
+    expect(
+      (logger.warn as jest.Mock).mock.calls.filter(([text]) => String(text).includes("OB.Unique.unbound"))
+    ).toHaveLength(1);
   });
 });
 

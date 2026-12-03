@@ -126,6 +126,7 @@ import { classifyPayscriptBody, evaluateModuleScope } from "@/utils/processes/de
 import { applyUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
 import {
   CLASSIC_HOOK_RUNNER,
+  type ClassicHookRunner,
   createClassicHookRunner,
   namedHookScope,
   resolveProcessHookBodies,
@@ -175,6 +176,8 @@ import {
   PROCESS_FILE_MAX_SIZE_EXCEEDED_MESSAGE,
 } from "@/utils/process/fileUploadMaxSize";
 import { createI18N } from "@/utils/ob/i18n";
+import type { OBShim } from "@/utils/ob/types";
+import { type GridDictionaryHooks, resolveGridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
 import {
   isDirectExecuteResult,
   shouldFireDirectExecute,
@@ -337,6 +340,13 @@ function selectAllGridRows(prev: GridSelectionStructure): GridSelectionStructure
  * 2. Direct Java Processes - Executes servlet directly using javaClassName
  * 3. String Function Processes - Executes client-side JavaScript functions
  */
+
+/** The tab of a window-reference (grid) parameter, or null for any other parameter. */
+function windowReferenceTabOf(parameter: ProcessParameter): Tab | null {
+  if (parameter.reference !== WINDOW_REFERENCE_ID || !parameter.window?.tabs) return null;
+  return parameter.window.tabs[0] as Tab;
+}
+
 function ProcessDefinitionModalContent({
   onClose,
   button,
@@ -1047,6 +1057,25 @@ function ProcessDefinitionModalContent({
     // the callout hooks use); Classic only fires onChange on a user change.
     enabled: open && !loading && !initializationLoading,
   });
+
+  // Dictionary selection, validator and change functions of each grid parameter (see gridDictionaryHooks.ts).
+  const gridDictionaryHooks = useMemo(() => {
+    const map = new Map<string, GridDictionaryHooks>();
+    const registry = (scriptHookContext.OB as OBShim | undefined)?.OnChangeRegistry;
+    for (const param of Object.values(parameters)) {
+      if (param.reference !== WINDOW_REFERENCE_ID) continue;
+      const hooks = resolveGridDictionaryHooks({
+        tab: windowReferenceTabOf(param),
+        processId,
+        parameterName: param.dBColumnName,
+        ob: namedHookScope(scriptHookContext),
+        runner: scriptHookContext[CLASSIC_HOOK_RUNNER] as ClassicHookRunner | undefined,
+        registry,
+      });
+      map.set(param.id || param.name, hooks);
+    }
+    return map;
+  }, [parameters, scriptHookContext, processId]);
 
   const gridLoadHooks = useMemo(() => {
     const map = new Map<string, CompiledParameterHook | null>();
@@ -1771,10 +1800,7 @@ function ProcessDefinitionModalContent({
     );
   };
 
-  const getTabForParameter = useCallback((parameter: ProcessParameter) => {
-    if (parameter.reference !== WINDOW_REFERENCE_ID || !parameter.window?.tabs) return null;
-    return parameter.window.tabs[0] as Tab;
-  }, []);
+  const getTabForParameter = useCallback(windowReferenceTabOf, []);
 
   const isWindowReferenceParameter = useCallback(
     (parameter: ProcessParameter) => parameter.reference === WINDOW_REFERENCE_ID,
@@ -1866,6 +1892,7 @@ function ProcessDefinitionModalContent({
         onClose={onClose}
         processDefinition={button.processDefinition}
         onGridLoadHook={gridLoadHooks.get(parameter.id || parameter.name) ?? null}
+        dictionaryHooks={gridDictionaryHooks.get(parameter.id || parameter.name)}
         gridLoadFormHandle={scriptFormHandle}
         messageBar={messageBar}
         viewController={viewController}

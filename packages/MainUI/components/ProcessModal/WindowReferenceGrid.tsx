@@ -95,6 +95,13 @@ import {
   addSelectedIDsToCriteria,
 } from "@/utils/processes/definition/utils";
 import { logger } from "@/utils/logger";
+import { runOnChangeChain } from "@/utils/ob/onChangeRegistry";
+import {
+  columnOnChangeChain,
+  columnValidatorFor,
+  type GridDictionaryHooks,
+  type GridSelectionFunction,
+} from "@/utils/processes/definition/gridDictionaryHooks";
 import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
 import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
@@ -111,6 +118,7 @@ import type {
   FormHandle,
   GridController,
   GridProxy,
+  ItemProxy,
   RowActionButton,
   RowActionContext,
   RowActionDescriptor,
@@ -1272,6 +1280,56 @@ export const buildValidatorCandidate = (
 // message — by a validator that was only ever meant for user input. The gate
 // also stays off during a column-onChange re-entry and when no validator is
 // registered (the prior conditions).
+/**
+ * Gives a script grid its Classic identity in `OB.OnChangeRegistry`: `grid.ID` and `grid.parameterName`, so a script
+ * registers a column change function as `OB.OnChangeRegistry.register(grid.ID, grid.parameterName + '$' + col, fn)`.
+ */
+export const identifyGrid = (grid: GridProxy, hooks: GridDictionaryHooks | undefined): GridProxy => {
+  if (hooks) {
+    grid.ID = hooks.registryId;
+    grid.parameterName = hooks.parameterName;
+  }
+  return grid;
+};
+
+/**
+ * Runs a column validator on the value being written. A validator that throws is logged and does not reject the
+ * value, so a faulty script never blocks the user's edit.
+ */
+export const runColumnValidator = (
+  validator: ColumnValidator,
+  item: ItemProxy,
+  candidate: Record<string, unknown>,
+  colName: string
+): boolean => {
+  try {
+    return validator(item, undefined, candidate[colName], candidate as EntityData);
+  } catch (error) {
+    logger.error("[WindowReferenceGrid] column validator failed", error);
+    return true;
+  }
+};
+
+/** A selection toggle subscriber that calls a Classic selection function `(grid, record, state)`. */
+export const selectionSubscriber =
+  (selection: GridSelectionFunction, scriptGrid: () => GridProxy) =>
+  (record: EntityData, state: boolean): void => {
+    selection(scriptGrid(), record, state);
+  };
+
+/**
+ * Adds a subscriber to a subscription list.
+ *
+ * @returns the function that removes it again
+ */
+export const addSubscriber = <T,>(subscribers: T[], subscriber: T): (() => void) => {
+  subscribers.push(subscriber);
+  return () => {
+    const position = subscribers.indexOf(subscriber);
+    if (position >= 0) subscribers.splice(position, 1);
+  };
+};
+
 export const shouldRunColumnValidators = (
   programmatic: boolean,
   inColumnOnChange: boolean,
@@ -1952,6 +2010,7 @@ const WindowReferenceGrid = ({
   onClose,
   processDefinition,
   onGridLoadHook,
+  dictionaryHooks,
   gridLoadFormHandle,
   messageBar,
   viewController,
@@ -2757,6 +2816,9 @@ const WindowReferenceGrid = ({
   const selectionToggleSubsRef = useRef<Array<(record: EntityData, state: boolean) => void>>([]);
   const columnOnChangeRef = useRef<Map<string, ColumnOnChange>>(new Map());
   const columnValidatorRef = useRef<Map<string, ColumnValidator>>(new Map());
+  // The dictionary functions of this grid, read by the stable cell-edit callbacks at call time.
+  const dictionaryHooksRef = useRef<GridDictionaryHooks | undefined>(dictionaryHooks);
+  dictionaryHooksRef.current = dictionaryHooks;
   // What the last onGridLoad execution subscribed, replaced on the next execution.
   const gridLoadSubscriptionsRef = useRef<Array<Array<unknown>> | null>(null);
   // Ids selected as of the last selectionChanged fire, for the onSelectionToggle diff.
@@ -2819,10 +2881,13 @@ const WindowReferenceGrid = ({
     // lets the script read sibling parameter values.
     if (onGridLoadHook && gridLoadFormHandle && messageBar) {
       const selectedRecords = prepared.filter((record: EntityData) => Boolean(record?.obSelected));
-      const grid = createGridProxy(
-        { rows: prepared, selectedRecords },
-        gridControllerRef.current ?? undefined,
-        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+      const grid = identifyGrid(
+        createGridProxy(
+          { rows: prepared, selectedRecords },
+          gridControllerRef.current ?? undefined,
+          fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+        ),
+        dictionaryHooksRef.current
       );
       const view = createGridScriptView(gridLoadFormHandle, parameters, {
         messageBar,
@@ -3270,10 +3335,13 @@ const WindowReferenceGrid = ({
   // null when the form handle isn't available (read-only / test contexts).
   const buildCellHookProxies = useCallback((): { grid: GridProxy; view: ViewProxy } | null => {
     if (!gridLoadFormHandle || !messageBar) return null;
-    const grid = createGridProxy(
-      { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
-      gridControllerRef.current ?? undefined,
-      fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+    const grid = identifyGrid(
+      createGridProxy(
+        { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
+        gridControllerRef.current ?? undefined,
+        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+      ),
+      dictionaryHooksRef.current
     );
     const view = createGridScriptView(gridLoadFormHandle, parameters, {
       messageBar,
@@ -3328,10 +3396,10 @@ const WindowReferenceGrid = ({
       const candidate = buildValidatorCandidate(rowData, mergedChanges);
       let rejected = false;
       for (const colName of Object.keys(mergedChanges ?? {})) {
-        const validator = columnValidatorRef.current.get(colName);
+        const validator = columnValidatorFor(dictionaryHooksRef.current, columnValidatorRef.current, colName);
         if (!validator) continue;
         const item = buildColumnItemProxy(gridLoadFormHandle, candidate, colName, grid, view);
-        if (validator(item, undefined, candidate[colName], candidate as EntityData) === false) {
+        if (runColumnValidator(validator, item, candidate, colName) === false) {
           const prior = records.find((r) => String(r.id) === String(row.id)) as Record<string, unknown> | undefined;
           if (prior && colName in prior) rowData[colName] = prior[colName];
           rejected = true;
@@ -3349,14 +3417,20 @@ const WindowReferenceGrid = ({
   // stops a column onChange that calls `grid.setEditValue` from looping forever.
   const fireCellEditHooks = useCallback(
     (row: any, mergedChanges: Record<string, unknown>): void => {
+      const changes = mergedChanges ?? {};
       const hasSubs = recordChangeSubsRef.current.length > 0;
-      const hasColumnOnChange = columnOnChangeRef.current.size > 0;
+      const columnChains = Object.keys(changes)
+        .map((colName) => ({
+          colName,
+          chain: columnOnChangeChain(dictionaryHooksRef.current, columnOnChangeRef.current.get(colName), colName),
+        }))
+        .filter(({ chain }) => chain.length > 0);
+      const hasColumnOnChange = columnChains.length > 0;
       if ((!hasSubs && !hasColumnOnChange) || inColumnOnChangeRef.current) return;
       const proxies = buildCellHookProxies();
       if (!proxies || !gridLoadFormHandle) return;
       const { grid, view } = proxies;
       const rowData = (row.original ?? row) as Record<string, unknown>;
-      const changes = mergedChanges ?? {};
 
       for (const fn of recordChangeSubsRef.current) {
         try {
@@ -3369,12 +3443,10 @@ const WindowReferenceGrid = ({
       if (!hasColumnOnChange) return;
       inColumnOnChangeRef.current = true;
       try {
-        for (const colName of Object.keys(changes)) {
-          const onChange = columnOnChangeRef.current.get(colName);
-          if (!onChange) continue;
+        for (const { colName, chain } of columnChains) {
           const item = buildColumnItemProxy(gridLoadFormHandle, rowData, colName, grid, view);
           try {
-            onChange(item, view, view.theForm, grid);
+            runOnChangeChain(chain, [item, view, view.theForm, grid]);
           } catch (error) {
             logger.error("[WindowReferenceGrid] column onChange failed", error);
           }
@@ -3413,7 +3485,11 @@ const WindowReferenceGrid = ({
       // re-entry; programmatic writes (distribute/seed) are never validated, matching
       // classic. On reject the edited cell is reverted and the change is aborted.
       if (
-        shouldRunColumnValidators(!!options?.programmatic, inColumnOnChangeRef.current, columnValidatorRef.current.size)
+        shouldRunColumnValidators(
+          !!options?.programmatic,
+          inColumnOnChangeRef.current,
+          columnValidatorRef.current.size + (dictionaryHooksRef.current?.validators.size ?? 0)
+        )
       ) {
         if (rejectByColumnValidator(row, mergedChanges, records)) return;
       }
@@ -3567,6 +3643,23 @@ const WindowReferenceGrid = ({
     },
     [discardRowEdits]
   );
+
+  // The dictionary selection function (Classic `selectionFn(grid, record, state)`) takes part as one more toggle
+  // subscriber, outside the ones an onGridLoad execution registers (those are replaced on every load).
+  useEffect(() => {
+    const selection = dictionaryHooks?.selection;
+    if (!selection) return;
+    const scriptGrid = () =>
+      buildCellHookProxies()?.grid ??
+      identifyGrid(
+        createGridProxy(
+          { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
+          gridControllerRef.current ?? undefined
+        ),
+        dictionaryHooks
+      );
+    return addSubscriber(selectionToggleSubsRef.current, selectionSubscriber(selection, scriptGrid));
+  }, [dictionaryHooks, buildCellHookProxies]);
 
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).

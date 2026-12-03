@@ -22,6 +22,16 @@
 
 export type HookKind = "onLoad" | "onProcess" | "onRefresh" | "onParameterChange" | "onGridLoad";
 
+/**
+ * Functions a grid parameter's tab and fields name in the Application Dictionary: the tab selection function
+ * (`AD_Tab.EM_OBUIAPP_Selection`), a column validator (`AD_Field.EM_OBUIAPP_Validator`) and a column change function
+ * (`AD_Field.OnChangeFunction`).
+ */
+export type GridHookKind = "onGridSelection" | "onCellValidate" | "onCellChange";
+
+/** Every kind of hook the runner calls. */
+export type InvokedHookKind = HookKind | GridHookKind;
+
 /** Namespace, under `OB`, of the hooks registered by identifier. */
 export const NEW_UI_REGISTRY = "NewUI";
 export const PROCESS_REGISTRY = "processes";
