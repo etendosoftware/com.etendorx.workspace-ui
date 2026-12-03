@@ -13,6 +13,7 @@ import {
   notImplemented,
   resolveFormKey,
   valuesByColumnName,
+  withLabelLookup,
   withScriptScope,
   type FieldController,
   type FooterButtonHandle,
@@ -897,6 +898,137 @@ describe("scriptProxies", () => {
 
       expect(() => call(item.fetchData)()).toThrow("item.fetchData is not implemented yet");
       expect(() => call(item.getElementValue)()).toThrow("item.getElementValue is not implemented yet");
+    });
+  });
+
+  describe("Classic item object: scope, title and value map", () => {
+    const OPTIONS: ListOption[] = [
+      { id: "A1B2", value: "CO", label: "Complete" },
+      { id: "C3D4", value: "VO", label: "Void" },
+    ];
+
+    const formWithScope = (scope: Record<string, unknown>, controller = makeController()) =>
+      createFormProxy(makeFormHandle({ amount: 1 }).handle, PARAMETERS, controller, undefined, scope);
+
+    it("keeps a property a script set on an item for later getItem calls and getFields", () => {
+      const form = formWithScope({});
+
+      form.getItem("amount")._loaded = true;
+
+      expect(form.getItem("amount")._loaded).toBe(true);
+      expect(form.getItem("amount_col")._loaded).toBe(true);
+      expect(call(form.getFields)().map((item) => (item as Record<string, unknown>)._loaded)).toEqual([
+        true,
+        undefined,
+      ]);
+    });
+
+    it("shares the item properties through the views of the modal and clears them with the scope", () => {
+      const scope = {};
+      const { handle } = makeFormHandle();
+      const first = createViewProxy(handle, PARAMETERS, {
+        messageBar: { setMessage: jest.fn(), hide: jest.fn() },
+        data: { scriptScope: scope },
+      });
+      const second = createViewProxy(handle, PARAMETERS, {
+        messageBar: { setMessage: jest.fn(), hide: jest.fn() },
+        data: { scriptScope: scope },
+      });
+
+      first.theForm.getItem("amount")._flag = "set";
+      expect(second.theForm.getItem("amount")._flag).toBe("set");
+
+      clearScriptScope(scope);
+      expect(second.theForm.getItem("amount")._flag).toBeUndefined();
+    });
+
+    it("keeps each item's properties apart and drops them without a scope", () => {
+      const form = formWithScope({});
+      form.getItem("amount")._flag = "amount";
+      expect(form.getItem("currency")._flag).toBeUndefined();
+
+      const item = createItemProxy(makeFormHandle().handle, "amount", {}, makeController());
+      item._flag = "lost";
+      expect(createItemProxy(makeFormHandle().handle, "amount", {}, makeController())._flag).toBeUndefined();
+    });
+
+    it("reads item.title as the parameter label until a script sets it", () => {
+      const controller = makeController();
+      const form = formWithScope({}, controller);
+
+      expect(form.getItem("amount").title).toBe("amount");
+      form.getItem("amount").title = "Received From";
+
+      expect(controller.setTitle).toHaveBeenCalledWith("amount", "Received From");
+      expect(form.getItem("amount").title).toBe("Received From");
+    });
+
+    it("refuses to write item.title without a controller", () => {
+      const item = createItemProxy(makeFormHandle().handle, "amount", {}, undefined, undefined, PARAMETERS.amount);
+      expect(item.title).toBe("amount");
+      expect(() => {
+        item.title = "Other";
+      }).toThrow("item.title is not implemented yet");
+    });
+
+    it("reads item.valueMap as a Classic { value: label } object", () => {
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, makeController({ action: OPTIONS }));
+      expect({ ...(item.valueMap as Record<string, string>) }).toEqual({ CO: "Complete", VO: "Void" });
+    });
+
+    it("changes one label, or adds an option, when a script writes a key of item.valueMap", () => {
+      const controller = makeController({ action: OPTIONS });
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, controller);
+
+      (item.valueMap as Record<string, string>).CO = "Completed";
+      expect(controller.setValueMap).toHaveBeenLastCalledWith("action", [
+        { ...OPTIONS[0], label: "Completed" },
+        OPTIONS[1],
+      ]);
+
+      (item.valueMap as Record<string, string>).RE = "Reactivate";
+      expect(controller.setValueMap).toHaveBeenLastCalledWith("action", [
+        ...OPTIONS,
+        { id: "RE", value: "RE", label: "Reactivate" },
+      ]);
+    });
+
+    it("replaces the options when a script assigns item.valueMap", () => {
+      const controller = makeController();
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, controller);
+      item.valueMap = { CO: "Complete" };
+      expect(controller.setValueMap).toHaveBeenCalledWith("action", { CO: "Complete" });
+    });
+
+    it("returns getValueMap() as the options, also readable by value and by id", () => {
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, makeController({ action: OPTIONS }));
+      const map = call(item.getValueMap)() as ListOption[] & Record<string, string>;
+
+      expect(map).toEqual(OPTIONS);
+      expect(map.length).toBe(2);
+      expect(JSON.stringify(map)).toBe(JSON.stringify(OPTIONS));
+      expect(map.CO).toBe("Complete");
+      expect(map.C3D4).toBe("Void");
+    });
+  });
+
+  describe("withLabelLookup", () => {
+    it("never shadows an array index or member", () => {
+      const options: ListOption[] = [
+        { id: "1", value: "1", label: "One" },
+        { id: "length", value: "map", label: "Member" },
+      ];
+      const lookup = withLabelLookup(options) as ListOption[] & Record<string, unknown>;
+
+      expect(lookup[1]).toBe(options[1]);
+      expect(lookup.length).toBe(2);
+      expect(typeof lookup.map).toBe("function");
+    });
+
+    it("leaves the given options unchanged", () => {
+      const options: ListOption[] = [{ id: "A1", value: "CO", label: "Complete" }];
+      withLabelLookup(options);
+      expect((options as unknown as Record<string, unknown>).CO).toBeUndefined();
     });
   });
 

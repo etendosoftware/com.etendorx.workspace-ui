@@ -127,7 +127,7 @@ export function useParameterChangeHooks({
         const item = createItemProxy(
           formHandle,
           name,
-          {},
+          { scriptScope: viewData?.scriptScope },
           fieldController,
           gridResolver,
           findParameter(name, parameters)

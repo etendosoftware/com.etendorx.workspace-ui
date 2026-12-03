@@ -347,4 +347,29 @@ describe("useParameterChangeHooks", () => {
     expect(gridResolver).toHaveBeenCalledWith("p1");
     expect(gridController.invalidateCache).toHaveBeenCalled();
   });
+
+  it("hands the hook the same Classic item across changes of the modal (properties a script set persist)", () => {
+    const formHook = renderHook(() => useForm({ defaultValues: { p1: "", p2: "" } }));
+    const form = formHook.result.current;
+    const seen: unknown[] = [];
+    const body = "(item) => { seen.push(item._count); item._count = (item._count ?? 0) + 1; }";
+    renderHook(() =>
+      useParameterChangeHooks({
+        form,
+        parameters: { p1: param("p1", body) },
+        context: { seen },
+        messageBar,
+        fieldController: makeController(),
+        viewData: { scriptScope: {} },
+        enabled: true,
+      })
+    );
+
+    act(() => form.setValue("p1", "a", { shouldDirty: true }));
+    act(() => jest.advanceTimersByTime(300));
+    act(() => form.setValue("p1", "b", { shouldDirty: true }));
+    act(() => jest.advanceTimersByTime(300));
+
+    expect(seen).toEqual([undefined, 1]);
+  });
 });

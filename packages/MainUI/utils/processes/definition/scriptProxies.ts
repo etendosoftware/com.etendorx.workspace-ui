@@ -36,6 +36,7 @@ import type {
 import { isNumericReference } from "@/utils/form/constants";
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import { openParameterDialog } from "./parameterDialogStore";
+import { parameterLabel } from "./uniqueParameterNames";
 import type { DynamicParameter } from "./utils";
 import type { SetSelectorValuePayload } from "@/components/ProcessModal/utils/responseActionDispatcher";
 
@@ -496,6 +497,11 @@ export interface ViewProxy extends Record<string, unknown> {
 export interface ItemProxyExtras {
   rowNum?: number;
   columnName?: string;
+  /**
+   * The modal's shared script scope: the properties a script assigns on an item are kept for every later `getItem`
+   * of the same parameter and every hook of the modal, as Classic hands out the same item object.
+   */
+  scriptScope?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------
@@ -686,6 +692,11 @@ function recordId(record: Record<string, unknown> | undefined): unknown {
 const IDENTIFIER_KEY_SUFFIX = "$_identifier";
 /** Form-key suffix holding a selector's injected dropdown options. */
 const ENTRIES_KEY_SUFFIX = "$_entries";
+/** Classic item properties read and written directly (`item.valueMap[id] = label`, `item.title = text`). */
+const VALUE_MAP_PROPERTY = "valueMap";
+const TITLE_PROPERTY = "title";
+/** Key, in an item scope, of the title a script set: a symbol so it never clashes with a script property. */
+const SCRIPT_TITLE = Symbol("scriptTitle");
 
 /** Builds a normalized selector entry from one raw classic map element, or null. */
 function toSelectorEntry(raw: unknown): ListOption | null {
@@ -773,6 +784,93 @@ function readValueMap(form: FormHandle, name: string, controller: FieldControlle
   return controller.getValueMap(name);
 }
 
+/** A key that would read an array index or member (`"0"`, `"length"`, `"map"`): never added as a label lookup. */
+function isArrayKey(options: ListOption[], key: string): boolean {
+  return /^\d+$/.test(key) || key in options;
+}
+
+/** The keys an option is looked up by in a Classic value map: its value and its id. */
+function optionKeys(option: ListOption): string[] {
+  return [...new Set([option.value, option.id].filter((key): key is string => typeof key === "string"))];
+}
+
+/**
+ * The options of a value map, also readable by key as a Classic `{ id: label }` map (`valueMap[action]`). The keys
+ * are non-enumerable, so iterating, spreading or serializing the options is unchanged. Keys that would read an array
+ * index or member are not added.
+ */
+export function withLabelLookup(options: ListOption[]): ListOption[] {
+  const lookup = [...options];
+  for (const option of options) {
+    for (const key of optionKeys(option)) {
+      if (!isArrayKey(lookup, key)) {
+        Object.defineProperty(lookup, key, { value: option.label, enumerable: false });
+      }
+    }
+  }
+  return lookup;
+}
+
+/** The options with the label of one key changed, or a new option for a key not present yet. */
+function withOptionLabel(options: ListOption[], key: string, label: string): ListOption[] {
+  const index = options.findIndex((option) => optionKeys(option).includes(key));
+  if (index < 0) {
+    return [...options, { id: key, value: key, label }];
+  }
+  return options.map((option, position) => (position === index ? { ...option, label } : option));
+}
+
+/**
+ * Classic `item.valueMap`: the options as an `{ id: label }` object. Writing a key (`item.valueMap[id] = label`)
+ * changes that option's label, or adds it, keeping the rest of each option.
+ */
+function valueMapObject(form: FormHandle, name: string, controller: FieldController): Record<string, string> {
+  const options = readValueMap(form, name, controller);
+  const map = Object.fromEntries(options.map((option) => [option.value ?? option.id, option.label]));
+  return new Proxy(map, {
+    set: (target, key, label) => {
+      if (typeof key !== "string") return false;
+      target[key] = String(label);
+      applyValueMap(form, name, withOptionLabel(readValueMap(form, name, controller), key, String(label)), controller);
+      return true;
+    },
+  });
+}
+
+/** Classic `item.valueMap`, read and written as a property. */
+function assignValueMapProperty(item: ItemProxy, form: FormHandle, name: string, controller: FieldController): void {
+  Object.defineProperty(item, VALUE_MAP_PROPERTY, {
+    get: () => valueMapObject(form, name, controller),
+    set: (map: unknown) => applyValueMap(form, name, map, controller),
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Classic `item.title`, read and written as a property. Reading returns the last title a script set in this modal
+ * (kept in the item scope), or the parameter label; writing retitles the field like `item.setTitle`.
+ */
+function assignTitleProperty(
+  item: ItemProxy,
+  name: string,
+  scope: Record<string, unknown>,
+  parameter?: ProcessParameter,
+  controller?: FieldController
+): void {
+  const titles = scope as Record<symbol, unknown>;
+  Object.defineProperty(item, TITLE_PROPERTY, {
+    get: () => (titles[SCRIPT_TITLE] as string | undefined) ?? (parameter ? parameterLabel(parameter) : name),
+    set: (title: string) => {
+      if (!controller) notImplemented("item.title");
+      titles[SCRIPT_TITLE] = title;
+      controller.setTitle(name, title);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 /**
  * Assigns the live `item` mutation methods, delegating each to the injected
  * controller (or the form handle for value-only operations). One statement per
@@ -791,7 +889,7 @@ function assignLiveItemMethods(
   item.hide = () => controller.setDisplayed(paramName, false);
   item.isVisible = () => controller.isDisplayed(paramName);
   item.setValueMap = (map: unknown) => applyValueMap(form, paramName, map, controller);
-  item.getValueMap = () => readValueMap(form, paramName, controller);
+  item.getValueMap = () => withLabelLookup(readValueMap(form, paramName, controller));
   item.clearValue = () => form.setValue(paramName, null, { shouldDirty: true, shouldValidate: true });
   item.setValueFromRecord = (record: Record<string, unknown> | undefined) =>
     updateSelectorValue(form.setValue as unknown as UseFormSetValue<FieldValues>, paramName, recordId(record), record);
@@ -815,11 +913,12 @@ function assignLiveFormMethods(
   form: FormHandle,
   parameters: ParametersMap | undefined,
   controller: FieldController,
-  gridResolver?: GridResolver
+  gridResolver?: GridResolver,
+  scriptScope?: Record<string, unknown>
 ): void {
   const getFields = () =>
     Object.values(parameters ?? {}).map((parameter) =>
-      createItemProxy(form, parameter.name, {}, controller, gridResolver, parameter)
+      createItemProxy(form, parameter.name, { scriptScope }, controller, gridResolver, parameter)
     );
   formProxy.getFields = getFields;
   formProxy.getField = (index: number) => getFields()[index];
@@ -935,14 +1034,17 @@ export function createItemProxy(
   if (parameter?.id) item.paramId = parameter.id;
   if (extras.rowNum !== undefined) item.rowNum = extras.rowNum;
   if (extras.columnName !== undefined) item.columnName = extras.columnName;
+  const scope = itemScopeOf(extras.scriptScope, paramName);
   if (controller) {
     assignLiveItemMethods(item, form, paramName, controller);
+    assignValueMapProperty(item, form, paramName, controller);
     assignDeferred(item, "item", DEFERRED_ITEM_METHODS_WITH_CONTROLLER);
   } else {
     assignDeferred(item, "item", DEFERRED_ITEM_METHODS);
   }
+  assignTitleProperty(item, paramName, scope ?? {}, parameter, controller);
   assignItemCanvas(item, paramName, gridResolver, controller);
-  return item;
+  return withScriptScope(item, scope);
 }
 
 /**
@@ -955,13 +1057,14 @@ export function createFormProxy(
   form: FormHandle,
   parameters: ParametersMap | undefined,
   controller?: FieldController,
-  gridResolver?: GridResolver
+  gridResolver?: GridResolver,
+  scriptScope?: Record<string, unknown>
 ): FormProxy {
   const formProxy: FormProxy = {
     getItem: (name: string) => {
       const parameter = findParameter(name, parameters);
       const key = parameter?.name ?? name;
-      return createItemProxy(form, key, {}, controller, gridResolver, parameter);
+      return createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
     },
     getValues: () => form.getValues(),
     redraw: () => {
@@ -969,7 +1072,7 @@ export function createFormProxy(
     },
   };
   if (controller) {
-    assignLiveFormMethods(formProxy, form, parameters, controller, gridResolver);
+    assignLiveFormMethods(formProxy, form, parameters, controller, gridResolver, scriptScope);
     assignDeferred(formProxy, "form", DEFERRED_FORM_METHODS_WITH_CONTROLLER);
   } else {
     assignDeferred(formProxy, "form", DEFERRED_FORM_METHODS);
@@ -1304,17 +1407,39 @@ function formScopeOf(scope?: Record<string, unknown>): Record<string, unknown> |
   return formScope;
 }
 
+/**
+ * The scopes of the items of each modal, keyed by the modal's view scope and then by the item's form key: Classic
+ * hands out the same item object, so a property a script adds to an item is kept for the rest of the modal.
+ */
+const itemScopes = new WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>();
+
+function itemScopeOf(scope: Record<string, unknown> | undefined, name: string): Record<string, unknown> | undefined {
+  if (!scope) return undefined;
+  let scopes = itemScopes.get(scope);
+  if (!scopes) {
+    scopes = new Map();
+    itemScopes.set(scope, scopes);
+  }
+  let itemScope = scopes.get(name);
+  if (!itemScope) {
+    itemScope = {};
+    scopes.set(name, itemScope);
+  }
+  return itemScope;
+}
+
 function emptyScope(scope: Record<string, unknown>): void {
   for (const key of Object.keys(scope)) {
     delete scope[key];
   }
 }
 
-/** Empties a modal's shared script scope, and its form's, in place (their identity stays stable). */
+/** Empties a modal's shared script scope, its form's and its items', in place (their identity stays stable). */
 export function clearScriptScope(scope: Record<string, unknown>): void {
   emptyScope(scope);
   const formScope = formScopes.get(scope);
   if (formScope) emptyScope(formScope);
+  itemScopes.get(scope)?.clear();
 }
 
 export function createViewProxy(
@@ -1332,7 +1457,7 @@ export function createViewProxy(
     executeProcess?: (actionValue?: string) => Promise<unknown>;
   }
 ): ViewProxy {
-  const formProxy = createFormProxy(form, parameters, deps.controller, deps.gridResolver);
+  const formProxy = createFormProxy(form, parameters, deps.controller, deps.gridResolver, deps.data?.scriptScope);
   const view = {
     ...(deps.hookData ?? {}),
     // Declared after the spread so a stray `hookData` key inside the data can
