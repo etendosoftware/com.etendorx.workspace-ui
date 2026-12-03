@@ -42,6 +42,7 @@ export const DATASOURCE = {
   BUSINESS_PARTNER_CATEGORY: { entity: "BusinessPartnerCategory", windowId: "192", tabId: "322" },
   PREFERENCE: { entity: "ADPreference", windowId: "129", tabId: "156" },
   PRODUCT_CATEGORY: { entity: "ProductCategory", windowId: "144", tabId: "189" },
+  COSTING_RULE: { entity: "CostingRule", windowId: WINDOW_IDS.COSTING_RULES, tabId: TABS.COSTING_RULE },
   /** An execution of a process (`AD_Process_Run`), what the Process Monitor window lists. */
   PROCESS_EXECUTION: {
     entity: "ProcessExecution",

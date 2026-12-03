@@ -97,6 +97,8 @@ export const WINDOWS = {
   },
   /** Chart of accounts: the Element Value tab can show the accounts of an element as a tree. */
   accountTree: { search: "account t", menuId: "105", breadcrumb: /Account Tree/i },
+  /** Costing rules of the organizations; a rule not validated yet offers the "Validate Costing Rule" process. */
+  costingRules: { search: "costing r", menuId: "A519EEB1C1994CCF8208E5B73B5A04C6", breadcrumb: /Costing Rules/i },
 
   // ── General setup ────────────────────────────────────────────────────────
   currency: { search: "currency", menuId: "102", breadcrumb: /Currency/i },
@@ -139,6 +141,7 @@ export const WINDOW_IDS = {
   RETURN_FROM_CUSTOMER: "FF808081330213E60133021822E40007",
   RETURN_MATERIAL_RECEIPT: "123271B9AD60469BAE8A924841456B63",
   RETURN_TO_VENDOR_SHIPMENT: "273673D2ED914C399A6C51DB758BE0F9",
+  COSTING_RULES: "3E945A9102144C16BD211D211089C2DF",
 } as const;
 
 /**
@@ -173,6 +176,7 @@ export const TABS = {
   GOODS_RECEIPT_LINES: "297",
   GOODS_SHIPMENT_HEADER: "257",
   GOODS_SHIPMENT_LINES: "258",
+  COSTING_RULE: "6868B706DA8340158DE353A6C252A564",
   RETURN_FROM_CUSTOMER_HEADER: "AF4090093CFF1431E040007F010048A5",
   RETURN_FROM_CUSTOMER_LINES: "AF4090093D471431E040007F010048A5",
   RETURN_MATERIAL_RECEIPT_HEADER: "30576C6ABD12419F9D19D497216FC9B8",

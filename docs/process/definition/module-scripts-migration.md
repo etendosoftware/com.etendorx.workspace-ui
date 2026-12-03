@@ -32,7 +32,9 @@ node scripts/ui-extensions/migrate.cjs check --erp ../erp --dictionary /tmp/dict
   New UI file after it. `locations` places processes whose names no Classic file defines.
 - Keeps the code **verbatim**: never reformatted nor re-indented (multi-line template literals stay intact).
 - A process with a module scope (`EM_ETMETA_PAYSCRIPT_LOGIC` that is not a PayScript DSL) goes in its own
-  `(() => { …hooks…; …scope… })();`, so its helpers are visible to its hooks and never collide with another process.
+  `(() => { …scope…; …hooks… })();`, so its helpers are visible to its hooks and never collide with another process.
+  The scope runs first, without its final `return { … }` (it only exported the helpers to the field mechanism): a
+  scope may replace the namespace the hooks are registered on (Add Payment ends with `OB.APRM.AddPayment = AP`).
 - One definition per name: several parameters or processes binding the same name share it. When parameter change
   hooks of one process bind a name with different code (Classic told them apart inside the one function), the name
   dispatches by `item.paramId` to each code.
@@ -42,8 +44,8 @@ node scripts/ui-extensions/migrate.cjs check --erp ../erp --dictionary /tmp/dict
 ## What `check` verifies
 
 It runs every `newui` file on a recording `OB` (free names such as `BigDecimal` or `callAction` are stubs) and, for
-each process in the dictionary, verifies that every hook with code resolves, by the name the New UI binds, to a
-function whose source is that code (ignoring indentation and blank lines), that the module scope appears in a file,
+each process in the dictionary, verifies that every hook with code resolves on the `OB` the files leave (so a later
+write that replaces a namespace is caught), by the name the New UI binds, to a function whose source is that code (ignoring indentation and blank lines), that the module scope appears in a file,
 and that no name is defined by more than one module. `sharedProcesses` only need their names to resolve.
 
 ## Rules of the ETC-86 migration (`migration.config.json`)
