@@ -91,7 +91,11 @@ describe("selectHookBody", () => {
 
   it("never turns an invalid name into code, nor falls back to the registry", () => {
     const registered = obWithRegistry("processes", PROCESS_ID, "onLoad", fn);
-    const source = { kind: "onLoad" as const, classicName: "alert('x')", registry: { name: "processes" as const, id: PROCESS_ID } };
+    const source = {
+      kind: "onLoad" as const,
+      classicName: "alert('x')",
+      registry: { name: "processes" as const, id: PROCESS_ID },
+    };
     expect(selectHookBody(source, registered)).toBeUndefined();
   });
 
@@ -106,8 +110,12 @@ describe("selectHookBody", () => {
   it("ignores an identifier registration that does not exist or has an invalid id", () => {
     recordUiExtensionFailure(FAILED_FILE);
     const registered = obWithRegistry("processes", PROCESS_ID, "onLoad", fn);
-    expect(selectHookBody({ kind: "onLoad", registry: { name: "processes", id: "bad-id" } }, registered)).toBeUndefined();
-    expect(selectHookBody({ kind: "onProcess", registry: { name: "processes", id: PROCESS_ID } }, registered)).toBeUndefined();
+    expect(
+      selectHookBody({ kind: "onLoad", registry: { name: "processes", id: "bad-id" } }, registered)
+    ).toBeUndefined();
+    expect(
+      selectHookBody({ kind: "onProcess", registry: { name: "processes", id: PROCESS_ID } }, registered)
+    ).toBeUndefined();
   });
 });
 
@@ -184,9 +192,11 @@ describe("createClassicHookRunner", () => {
   it("shows a thrown error in the message bar and throws it again", () => {
     const error = new Error("boom");
     const run = createClassicHookRunner({
-      ob: labelledOb(obWith(() => {
-        throw error;
-      })),
+      ob: labelledOb(
+        obWith(() => {
+          throw error;
+        })
+      ),
       messageBar,
     });
     expect(() => run("onLoad", CLASSIC_NAME, [])).toThrow(error);

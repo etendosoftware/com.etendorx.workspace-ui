@@ -78,7 +78,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         {/* First-login modal asking system administrators for the purpose of the instance. */}
         <InstancePurposeModal data-testid="InstancePurposeModal__519d5c" />
         {/* Module extension scripts (web/<javaPackage>/newui/), loaded once per session like Classic's global JS. */}
-        <UiExtensionsPreloader />
+        <UiExtensionsPreloader data-testid="UiExtensionsPreloader__519d5c" />
       </div>
     </TopBarSlotsContext.Provider>
   );

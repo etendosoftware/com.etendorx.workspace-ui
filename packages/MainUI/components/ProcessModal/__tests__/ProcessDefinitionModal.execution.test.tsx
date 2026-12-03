@@ -535,7 +535,12 @@ describe("ProcessDefinitionModal Execution Flows", () => {
     const ON_LOAD_NAME = "OB.ACME.onLoad";
     const REGISTERING_CODE = "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined };";
     const acmeModules = [
-      { javaPackage: "com.acme", version: "1.0.0", apiVersion: 1, files: [{ path: "acme.js", code: REGISTERING_CODE }] },
+      {
+        javaPackage: "com.acme",
+        version: "1.0.0",
+        apiVersion: 1,
+        files: [{ path: "acme.js", code: REGISTERING_CODE }],
+      },
     ];
 
     const namedButton = (processDefinition: Record<string, unknown>) => ({
@@ -633,4 +638,3 @@ describe("ProcessDefinitionModal Execution Flows", () => {
     });
   });
 });
-
