@@ -419,6 +419,7 @@ const en = {
     pickAndExecuteNotImplemented:
       "This process has UI Pattern 'Pick and Execute' and is not implemented yet. Please contact support.",
     manualProcessNotMigrated: "This process has logic thas has not been migrated yet. Please contact support.",
+    moduleScriptsBroken: "Some module scripts have errors and were not loaded",
     popupBlocked: "Your browser blocked the window this process tried to open.",
     openLink: "Open link",
     reportFileFailed: "The report was generated but its file could not be opened or downloaded.",

@@ -427,6 +427,7 @@ const es = {
     pickAndExecuteNotImplemented:
       "El proceso tiene UI Pattern igual a 'Pick and Execute' y no está implementado. Contactarse con soporte.",
     manualProcessNotMigrated: "El proceso tiene logica que todavía no fue migrada. Contactarse con soporte.",
+    moduleScriptsBroken: "Algunos scripts de módulos tienen errores y no se cargaron",
     popupBlocked: "El navegador bloqueó la ventana que este proceso intentó abrir.",
     openLink: "Abrir enlace",
     reportFileFailed: "El reporte se generó pero no se pudo abrir ni descargar el archivo.",
