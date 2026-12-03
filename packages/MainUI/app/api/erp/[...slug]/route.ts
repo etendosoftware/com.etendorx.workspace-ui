@@ -449,9 +449,12 @@ async function handleMutationRequest(
  * the body. They skip the Next.js Data Cache (which never revalidates) and pass the conditional
  * headers through, so the browser HTTP cache revalidates them and an unchanged definition costs
  * a 304 instead of 1–3 MB.
+ *
+ * The module extension scripts (`meta/ui-extensions`) follow the same path: their ETag is built from the deployed
+ * files, so a reload costs a 304 until a module deployment (e.g. smartbuild) changes a script.
  */
 function isRevalidatedMetadataRoute(slug: string, method: string): boolean {
-  return method === "GET" && /^meta\/(?:(?:window|tab)\/[^/]+|menu)$/.test(slug);
+  return method === "GET" && /^meta\/(?:(?:window|tab)\/[^/]+|menu|ui-extensions)$/.test(slug);
 }
 
 const REVALIDATION_RESPONSE_HEADERS = ["content-type", "etag", "cache-control"];

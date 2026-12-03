@@ -1161,6 +1161,13 @@ export type ProcessParameter = {
   // grid parameter's data-arrived event.
   etmetaOnParameterChange?: string | null;
   etmetaOnGridLoad?: string | null;
+  /**
+   * Classic function names of the same hooks (OBUIAPP_Parameter.OnChangeFunction / OnGridLoadFunction),
+   * e.g. `OB.ETRVS.OnChange.organizationOnChange`. Used when the etmeta body is empty: the name is resolved
+   * against the extension scripts delivered by the modules (see `fetchUiExtensions`).
+   */
+  onChangeFunction?: string | null;
+  onGridLoadFunction?: string | null;
   /** Sequence number from AD_PROCESS_PARA.seqno — used for ordering the parameter popup fields. */
   sequenceNumber?: number;
   /** DB column name from AD_PROCESS_PARA.dbcolumnname. */
@@ -1195,6 +1202,14 @@ export interface ProcessDefinition extends Record<string, unknown> {
   etmetaOnprocess: string | null;
   etmetaOnRefresh: string | null;
   etmetaPayscriptLogic: string | null;
+  /**
+   * Classic function names of the same hooks (OBUIAPP_Process.ON_Load_Function / Clientsidevalidation /
+   * ON_Refresh_Function), e.g. `OB.APRM.MatchStatement.onLoad`. Used when the etmeta body is empty: the name is
+   * resolved against the extension scripts delivered by the modules (see `fetchUiExtensions`).
+   */
+  loadFunction?: string | null;
+  clientSideValidation?: string | null;
+  refreshFunction?: string | null;
   /** Whether the process renders its own custom UI component (built from the
    *  schema returned by its onLoad) instead of the standard parameter form. The
    *  converter may emit it as boolean or as the legacy `"Y"`/`"N"` string. */
