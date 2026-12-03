@@ -15,6 +15,7 @@ import {
 import { compileStringFunction } from "@/utils/functions";
 import * as hookConventions from "@/utils/processes/definition/hookConventions";
 import { HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
+import { DIRECT_EXECUTE_BODY } from "@/utils/processes/definition/manualHandler";
 import { logger } from "@/utils/logger";
 import { clearUiExtensionFailures, recordUiExtensionFailure } from "@/utils/processes/definition/uiExtensionFailures";
 
@@ -165,6 +166,38 @@ describe("resolveProcessHookBodies", () => {
       etmetaOnRefresh: null,
     });
   });
+
+  describe("manual process handler", () => {
+    const MANUAL = {
+      id: PROCESS_ID,
+      uIPattern: "M",
+      javaClassName: "OB.AEATSII.send",
+      etmetaOnload: null,
+      etmetaOnprocess: null,
+    } as unknown as ProcessDefinition;
+
+    it("executes directly and calls the handler bound by its Classic name with the manual convention", () => {
+      expect(resolveProcessHookBodies(MANUAL, { AEATSII: { send: jest.fn() } })).toEqual({
+        etmetaOnload: DIRECT_EXECUTE_BODY,
+        etmetaOnprocess: buildDelegatingBody("onProcess", "OB.AEATSII.send", HOOK_CONVENTION.MANUAL),
+        etmetaOnRefresh: null,
+      });
+    });
+
+    it("keeps the process without hooks, not even its other Classic names, when no module defines the handler", () => {
+      const withLoadName = { ...MANUAL, loadFunction: "OB.AEATSII.onLoad" } as ProcessDefinition;
+      expect(resolveProcessHookBodies(withLoadName, { AEATSII: { onLoad: jest.fn() } })).toEqual({
+        etmetaOnload: null,
+        etmetaOnprocess: null,
+        etmetaOnRefresh: null,
+      });
+    });
+
+    it("keeps the field code of a manual process that has it", () => {
+      const withCode = { ...MANUAL, etmetaOnprocess: FIELD_BODY } as ProcessDefinition;
+      expect(resolveProcessHookBodies(withCode, { AEATSII: { send: jest.fn() } }).etmetaOnprocess).toBe(FIELD_BODY);
+    });
+  });
 });
 
 describe("namedHookScope", () => {
@@ -225,7 +258,7 @@ describe("createClassicHookRunner", () => {
     const run = createClassicHookRunner({ ob: obWith(fn), messageBar });
     expect(run("onLoad", CLASSIC_NAME, ["process", "view"], HOOK_CONVENTION.CLASSIC)).toBe("invoked");
     expect(invokerFor).toHaveBeenCalledWith("onLoad", HOOK_CONVENTION.CLASSIC, fn);
-    expect(invoke).toHaveBeenCalledWith(fn, ["process", "view"]);
+    expect(invoke).toHaveBeenCalledWith(fn, ["process", "view"], obWith(fn));
     invokerFor.mockRestore();
   });
 

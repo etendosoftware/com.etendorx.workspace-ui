@@ -28,6 +28,7 @@
  * A function marked with `OB.NewUI.newUiSignature(fn)` always gets the New UI arguments.
  */
 
+import { callManualHandler } from "@/utils/processes/definition/manualHandler";
 import { hasNewUiSignature, type InvokedHookKind } from "@/utils/processes/definition/registryNames";
 
 export const HOOK_CONVENTION = {
@@ -38,8 +39,11 @@ export const HOOK_CONVENTION = {
 
 export type HookConvention = (typeof HOOK_CONVENTION)[keyof typeof HOOK_CONVENTION];
 
-/** Calls a bound function with the arguments the hook path passed (the New UI ones). */
-export type HookInvoker = (fn: CallableFunction, args: unknown[]) => unknown;
+/**
+ * Calls a bound function with the arguments the hook path passed (the New UI ones), turned into the ones the
+ * function expects. `ob` is the dialog's `OB`.
+ */
+export type HookInvoker = (fn: CallableFunction, args: unknown[], ob?: unknown) => unknown;
 
 /** The New UI call: the arguments as the hook path passed them. */
 export const callWithNewUiArguments: HookInvoker = (fn, args) => fn(...args);
@@ -57,6 +61,9 @@ const CLASSIC_INVOKERS: Partial<Record<InvokedHookKind, HookInvoker>> = {};
 export function invokerFor(kind: InvokedHookKind, convention: HookConvention, fn: CallableFunction): HookInvoker {
   if (convention === HOOK_CONVENTION.NEW_UI || hasNewUiSignature(fn)) {
     return callWithNewUiArguments;
+  }
+  if (convention === HOOK_CONVENTION.MANUAL) {
+    return callManualHandler;
   }
   return CLASSIC_INVOKERS[kind] ?? callWithNewUiArguments;
 }

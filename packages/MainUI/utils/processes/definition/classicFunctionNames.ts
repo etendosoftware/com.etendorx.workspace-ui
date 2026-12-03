@@ -39,6 +39,7 @@ import {
 } from "@/utils/processes/definition/uiExtensionFailures";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
 import { HOOK_CONVENTION, type HookConvention, invokerFor } from "@/utils/processes/definition/hookConventions";
+import { bindsManualHandler, DIRECT_EXECUTE_BODY } from "@/utils/processes/definition/manualHandler";
 import {
   CLASSIC_NAME_PATTERN,
   type HookKind,
@@ -168,8 +169,13 @@ export function bindsClassicName(name: string, ob: unknown): boolean {
 }
 
 /** Binds a Classic name, see {@link bindsClassicName}. */
-function selectByClassicName(kind: HookKind, name: string, ob: unknown): string | undefined {
-  return bindsClassicName(name, ob) ? buildDelegatingBody(kind, name) : undefined;
+function selectByClassicName(
+  kind: HookKind,
+  name: string,
+  ob: unknown,
+  convention?: HookConvention
+): string | undefined {
+  return bindsClassicName(name, ob) ? buildDelegatingBody(kind, name, convention) : undefined;
 }
 
 /** Binds an identifier registration, only when a module script defines it. */
@@ -221,8 +227,27 @@ export function selectParameterHookBody(
   );
 }
 
+const NO_PROCESS_HOOKS: EffectiveProcessHooks = { etmetaOnload: null, etmetaOnprocess: null, etmetaOnRefresh: null };
+
+/**
+ * The hooks of a manual process with no New UI field code (see `manualHandler.ts`). Classic opens no dialog for it,
+ * so only its handler runs: the dialog executes directly and its onProcess calls the handler the Classic way. With
+ * no module function behind the handler, it has no hooks at all.
+ */
+function manualHandlerHooks(processDefinition: ProcessDefinition, ob: unknown): EffectiveProcessHooks {
+  const handler = String(processDefinition.javaClassName).trim();
+  const onProcess = ob ? selectByClassicName("onProcess", handler, ob, HOOK_CONVENTION.MANUAL) : undefined;
+  if (!onProcess) {
+    return NO_PROCESS_HOOKS;
+  }
+  return { etmetaOnload: DIRECT_EXECUTE_BODY, etmetaOnprocess: onProcess, etmetaOnRefresh: null };
+}
+
 /** The process hook bodies the dialog runs. */
 export function resolveProcessHookBodies(processDefinition: ProcessDefinition, ob: unknown): EffectiveProcessHooks {
+  if (bindsManualHandler(processDefinition)) {
+    return manualHandlerHooks(processDefinition, ob);
+  }
   const registry = { name: PROCESS_REGISTRY, id: processDefinition.id } as const;
   const select = (kind: HookKind, body: string | null | undefined, classicName: string | null | undefined) =>
     selectHookBody({ kind, body, classicName, registry }, ob) ?? null;
@@ -283,7 +308,7 @@ export function createClassicHookRunner({ ob, messageBar }: { ob: unknown; messa
     }
     let result: unknown;
     try {
-      result = invokerFor(kind, convention, fn)(fn, args);
+      result = invokerFor(kind, convention, fn)(fn, args, ob);
     } catch (error) {
       return fail(kind, path, error);
     }

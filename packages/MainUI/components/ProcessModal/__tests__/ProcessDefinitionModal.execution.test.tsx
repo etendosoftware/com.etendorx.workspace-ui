@@ -5,6 +5,8 @@ import type React from "react";
 import { mockExecuteStringFunctionResponse, mockFetchResponseOk, clickExecuteButton, mockFormData } from "../testUtils";
 import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
 import { buildDelegatingBody } from "@/utils/processes/definition/classicFunctionNames";
+import { HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
+import { DIRECT_EXECUTE_BODY } from "@/utils/processes/definition/manualHandler";
 import { resetUiExtensions } from "@/utils/processes/definition/uiExtensions";
 
 // Module extension scripts served by the ERP: none unless a test says otherwise.
@@ -533,7 +535,9 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   describe("hooks bound to module scripts", () => {
     const ON_PROCESS_NAME = "OB.ACME.onProcess";
     const ON_LOAD_NAME = "OB.ACME.onLoad";
-    const REGISTERING_CODE = "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined };";
+    const MANUAL_HANDLER_NAME = "OB.ACME.send";
+    const REGISTERING_CODE =
+      "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined, send: () => undefined };";
     const acmeModules = [
       {
         javaPackage: "com.acme",
@@ -627,9 +631,19 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       await waitFor(() => expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME))).toBe(true));
     });
 
-    test("does not bind the hooks of a Manual process", async () => {
+    test("executes a Manual process directly with the handler a module defines under its Classic name", async () => {
+      mockExecuteStringFunction.mockResolvedValueOnce({ type: "directExecute" });
+      renderModal(namedButton({ uIPattern: "M", javaClassName: MANUAL_HANDLER_NAME }));
+
+      await waitFor(() => expect(calledWithCode(DIRECT_EXECUTE_BODY)).toBe(true));
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", MANUAL_HANDLER_NAME, HOOK_CONVENTION.MANUAL))).toBe(true)
+      );
+    });
+
+    test("does not bind the hooks of a Manual process whose handler no module defines", async () => {
       const container = renderModal(
-        namedButton({ uIPattern: "M", javaClassName: "OB.ACME.send", loadFunction: ON_LOAD_NAME })
+        namedButton({ uIPattern: "M", javaClassName: "OB.ACME.unknown", loadFunction: ON_LOAD_NAME })
       );
       await clickExecuteButton(container);
 

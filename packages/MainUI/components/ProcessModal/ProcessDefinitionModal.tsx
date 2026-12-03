@@ -178,6 +178,7 @@ import {
 import { createI18N } from "@/utils/ob/i18n";
 import type { OBShim } from "@/utils/ob/types";
 import { type GridDictionaryHooks, resolveGridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
+import { bindsManualHandler } from "@/utils/processes/definition/manualHandler";
 import {
   isDirectExecuteResult,
   shouldFireDirectExecute,
@@ -421,10 +422,13 @@ function ProcessDefinitionModalContent({
   }, [open, processDefinition.etmetaPayscriptLogic, processScriptContext]);
 
   // Module extension scripts (web/<javaPackage>/newui/ of each module) register their functions on this
-  // opening's OB, under the names the dictionary references. Manual and custom-component processes keep their
-  // current path. The files run after the module scope (they never re-evaluate it nor reset its state) and
-  // synchronously, so the hooks below bind to them in the same render the scripts arrive.
-  const bindsModuleScripts = !isManualProcess(processDefinition) && !usesCustomComponent(processDefinition);
+  // opening's OB, under the names the dictionary references. Custom-component processes keep their current path,
+  // and so does a manual process unless its Classic handler is bound (see manualHandler.ts). The files run after
+  // the module scope (they never re-evaluate it nor reset its state) and synchronously, so the hooks below bind to
+  // them in the same render the scripts arrive.
+  const bindsModuleScripts =
+    !usesCustomComponent(processDefinition) &&
+    (!isManualProcess(processDefinition) || bindsManualHandler(processDefinition));
   const uiExtensions = useUiExtensions(open && bindsModuleScripts);
   const classicHookRunner = useMemo(() => {
     if (!uiExtensions.ready) {
