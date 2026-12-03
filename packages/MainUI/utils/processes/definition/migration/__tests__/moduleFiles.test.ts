@@ -2,6 +2,7 @@ import { valueKey } from "@/utils/processes/definition/migration/configScript";
 import {
   collectProcessMigration,
   dedupeSharedNames,
+  moduleScopeBody,
   renderManifest,
   renderModuleFile,
   targetPath,
@@ -154,10 +155,10 @@ describe("renderModuleFile", () => {
       [
         `// Acme Report (${PROCESS_ID})`,
         "(() => {",
+        moduleScopeBody(MODULE_SCOPE),
         `${LOAD_NAME} = ${LOAD_CODE};`,
         `${CHANGE_NAME} = ${CHANGE_CODE};`,
         `OB.NewUI.parameters["${GRID_PARAMETER_ID}"].onGridLoad = ${GRID_CODE};`,
-        MODULE_SCOPE,
         "})();",
       ].join("\n")
     );
@@ -177,6 +178,15 @@ describe("renderModuleFile", () => {
     expect(file).not.toContain("(() => {");
     expect(file).not.toContain("// Empty");
     expect(file).not.toContain("Classic counterpart");
+  });
+});
+
+describe("moduleScopeBody", () => {
+  it("drops only the final top-level return, also when it spans several lines", () => {
+    const scope = "const a = () => {\n  return 1;\n};\nreturn {\n  a,\n};";
+
+    expect(moduleScopeBody(scope)).toBe("const a = () => {\n  return 1;\n};");
+    expect(moduleScopeBody("const b = 2;")).toBe("const b = 2;");
   });
 });
 

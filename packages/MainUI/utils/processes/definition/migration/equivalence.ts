@@ -22,7 +22,7 @@
  * migration tooling; nothing here runs in the application.
  */
 
-import { normalizeCode, type ProcessMigration, targetPath } from "./moduleFiles";
+import { moduleScopeBody, normalizeCode, type ProcessMigration, targetPath } from "./moduleFiles";
 
 export { normalizeCode };
 
@@ -42,6 +42,8 @@ export interface Definition {
 export interface LoadResult {
   /** Every path written under `OB`, with each write in load order. */
   definitions: Map<string, Definition[]>;
+  /** The `OB` object as the files left it: a later write may replace a namespace and lose what was under it. */
+  ob: Record<string, unknown>;
   /** Files that could not be compiled or run. */
   failures: string[];
 }
@@ -139,7 +141,7 @@ export function loadModuleSources(modules: ModuleSource[]): LoadResult {
       }
     }
   }
-  return { definitions, failures };
+  return { definitions, failures, ob };
 }
 
 /** Paths written with a function by more than one module. */
@@ -171,14 +173,25 @@ function hasCode(fn: CallableFunction, hook: ProcessMigration["hooks"][number]):
  * @param sameCode whether the function must have the code of the column, or only exist (a process that binds a
  *                 name another process implements)
  */
-function checkHooks(migration: ProcessMigration, definitions: Map<string, Definition[]>, sameCode: boolean): string[] {
+/** The value under a path (`OB.X.fn`) of the `OB` the files left. */
+function resolvePath(ob: Record<string, unknown>, path: string): unknown {
+  let current: unknown = ob;
+  for (const segment of path.split(".").slice(1)) {
+    if (current === null || (typeof current !== "object" && typeof current !== "function")) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
+}
+
+function checkHooks(migration: ProcessMigration, ob: Record<string, unknown>, sameCode: boolean): string[] {
   const issues: string[] = [];
   for (const hook of migration.hooks) {
     const path = targetPath(hook);
-    const writes = definitions.get(path) ?? [];
-    const value = writes.length > 0 ? writes[writes.length - 1].value : undefined;
+    const value = resolvePath(ob, path);
     if (typeof value !== "function") {
-      issues.push(`${migration.process.name}: ${hook.kind} ${path} is not defined by any module file`);
+      issues.push(`${migration.process.name}: ${hook.kind} ${path} has no function once the module files are loaded`);
     } else if (sameCode && !hasCode(value, hook)) {
       issues.push(`${migration.process.name}: ${hook.kind} ${path} differs from its column code`);
     }
@@ -190,7 +203,7 @@ function checkModuleScope(migration: ProcessMigration, sources: ModuleSource[]):
   if (!migration.moduleScope) {
     return [];
   }
-  const scope = normalizeCode(migration.moduleScope);
+  const scope = normalizeCode(moduleScopeBody(migration.moduleScope));
   const found = sources.some((module) => module.files.some((file) => normalizeCode(file.code).includes(scope)));
   return found ? [] : [`${migration.process.name}: its module scope is not in any module file`];
 }
@@ -210,14 +223,11 @@ export function checkEquivalence(
   sources: ModuleSource[],
   sharing: ProcessMigration[] = []
 ): string[] {
-  const { definitions, failures } = loadModuleSources(sources);
+  const { definitions, failures, ob } = loadModuleSources(sources);
   return [
     ...failures.map((failure) => `file failed: ${failure}`),
-    ...migrations.flatMap((migration) => [
-      ...checkHooks(migration, definitions, true),
-      ...checkModuleScope(migration, sources),
-    ]),
-    ...sharing.flatMap((migration) => checkHooks(migration, definitions, false)),
+    ...migrations.flatMap((migration) => [...checkHooks(migration, ob, true), ...checkModuleScope(migration, sources)]),
+    ...sharing.flatMap((migration) => checkHooks(migration, ob, false)),
     ...findDuplicateNames(definitions).map((duplicate) => `defined by more than one module: ${duplicate}`),
   ];
 }

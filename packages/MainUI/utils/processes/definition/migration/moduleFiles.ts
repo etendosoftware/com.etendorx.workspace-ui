@@ -340,10 +340,29 @@ function assignment(hook: MigratedHook): string {
   return `${expression(targetSegments(hook))} = ${code};`;
 }
 
+/** A top-level `return` of a module scope: at the start of a line, as the scopes are written. */
+const TOP_LEVEL_RETURN = /^return\b/;
+
 /**
- * The block of one process. With a module scope, the hooks and the scope go in their own function, so the helpers
- * are visible to the hooks and never collide with those of another process of the same file. The scope is kept
- * as is, including its final `return { … }`, which is harmless at the end of that function.
+ * A module scope without its final `return { … }`, which only exported the helpers to the hooks stored in the
+ * columns. Everything else is kept verbatim.
+ */
+export function moduleScopeBody(scope: string): string {
+  const lines = scope.split("\n");
+  let start = lines.length;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (TOP_LEVEL_RETURN.test(lines[index])) {
+      start = index;
+      break;
+    }
+  }
+  return lines.slice(0, start).join("\n").trimEnd();
+}
+
+/**
+ * The block of one process. With a module scope, the scope and the hooks go in their own function, so the helpers
+ * are visible to the hooks and never collide with those of another process of the same file. The scope runs first:
+ * it may replace the namespace object the hooks are registered on (Add Payment ends with `OB.APRM.AddPayment = AP`).
  */
 function processBlock(migration: ProcessMigration): string[] {
   const lines = [`// ${migration.process.name} (${migration.process.id})`];
@@ -351,7 +370,7 @@ function processBlock(migration: ProcessMigration): string[] {
   if (!migration.moduleScope) {
     return [...lines, ...assignments];
   }
-  return [...lines, "(() => {", ...assignments, migration.moduleScope, "})();"];
+  return [...lines, "(() => {", moduleScopeBody(migration.moduleScope), ...assignments, "})();"];
 }
 
 /**

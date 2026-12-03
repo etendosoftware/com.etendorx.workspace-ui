@@ -39,9 +39,29 @@ describe("checkEquivalence", () => {
 
     expect(checkEquivalence([migration()], [source(MODULE, code)])).toEqual([
       `Acme Report: onLoad ${LOAD_NAME} differs from its column code`,
-      `Acme Report: onParameterChange ${CHANGE_NAME} is not defined by any module file`,
+      `Acme Report: onParameterChange ${CHANGE_NAME} has no function once the module files are loaded`,
       "Acme Report: its module scope is not in any module file",
     ]);
+  });
+
+  it("reports a hook lost because a later write replaced its namespace", () => {
+    const code = `${renderModuleFile([migration()])}\nOB.ACME.Report = {};`;
+
+    expect(checkEquivalence([migration()], [source(MODULE, code)])).toEqual([
+      `Acme Report: onLoad ${LOAD_NAME} has no function once the module files are loaded`,
+      `Acme Report: onParameterChange ${CHANGE_NAME} has no function once the module files are loaded`,
+    ]);
+  });
+
+  it("keeps the hooks of a module scope that replaces their namespace, since the scope runs first", () => {
+    const scope = "const helper = (view) => view.id;\nOB.ACME.Report = { own: helper };\nreturn { helper };";
+    const replacing = collectProcessMigration(
+      reportProcess(),
+      reportValues({ [valueKey("EM_ETMETA_PAYSCRIPT_LOGIC", PROCESS_ID)]: scope }),
+      NO_RULES
+    );
+
+    expect(checkEquivalence([replacing], [source(MODULE, renderModuleFile([replacing]))])).toEqual([]);
   });
 
   it("only requires a function for processes that share names implemented elsewhere", () => {
