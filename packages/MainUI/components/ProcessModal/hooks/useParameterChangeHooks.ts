@@ -20,6 +20,7 @@ import type { UseFormReturn } from "react-hook-form";
 import type { ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { logger } from "@/utils/logger";
 import { compileParameterHook, type CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
+import { namedHookScope, selectParameterHookBody } from "@/utils/processes/definition/classicFunctionNames";
 import {
   createFormHandle,
   createItemProxy,
@@ -67,7 +68,8 @@ export interface UseParameterChangeHooksParams {
 }
 
 /**
- * Compiles each parameter's `etmetaOnParameterChange` body once and fires it when
+ * Compiles each parameter's `etmetaOnParameterChange` body (or, when empty, the function a module script
+ * registered under its Classic `onChangeFunction` name, see `classicFunctionNames.ts`) once and fires it when
  * the parameter's committed value changes, with the classic signature
  * `(item, view, form, grid)` (grid is `null` for non-grid parameters).
  *
@@ -98,8 +100,9 @@ export function useParameterChangeHooks({
 
   const compiledHooks = useMemo(() => {
     const map = new Map<string, CompiledParameterHook>();
+    const ob = namedHookScope(context);
     for (const parameter of Object.values(parameters ?? {})) {
-      const compiled = compileParameterHook(parameter.etmetaOnParameterChange, context);
+      const compiled = compileParameterHook(selectParameterHookBody(parameter, "onParameterChange", ob), context);
       if (compiled) {
         map.set(parameter.name, compiled);
       }

@@ -123,6 +123,15 @@ import { useParameterChangeHooks } from "./hooks/useParameterChangeHooks";
 import { useActionDispatchContext } from "./hooks/useActionDispatchContext";
 import { compileParameterHook, type CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
 import { classifyPayscriptBody, evaluateModuleScope } from "@/utils/processes/definition/moduleScope";
+import { applyUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
+import {
+  CLASSIC_HOOK_RUNNER,
+  createClassicHookRunner,
+  namedHookScope,
+  resolveProcessHookBodies,
+  selectParameterHookBody,
+} from "@/utils/processes/definition/classicFunctionNames";
+import { isManualProcess } from "@/utils/processes/definition/pickAndExecute";
 import {
   clearScriptScope,
   createFormHandle,
@@ -362,10 +371,13 @@ function ProcessDefinitionModalContent({
   const isRecoveryLoading = useWindowStore((s) => s.isRecoveryLoading);
 
   const [processDefinition, setProcessDefinition] = useState(button.processDefinition);
-  const { etmetaOnprocess, etmetaOnload, etmetaOnRefresh } = processDefinition;
+  const processId = processDefinition.id;
 
   // Build the reusable process script context (auth-aware HTTP helpers)
   // Memoized so the reference is stable: the useEffect that depends on it won't re-run on every render.
+  // `open` and `processId` give every opening of the dialog its own OB object, so the module extension scripts
+  // (and the state hooks keep on OB) never leak from one opening or process to the next.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open and processId only renew the context per opening
   const processScriptContext = useMemo(
     () =>
       buildProcessScriptContext({
@@ -376,7 +388,7 @@ function ProcessDefinitionModalContent({
         user,
         windowId: tab?.window,
       }),
-    [token, getCsrfToken, getLabel, language, user, tab?.window]
+    [token, getCsrfToken, getLabel, language, user, tab?.window, open, processId]
   );
 
   // Shared module scope: when em_etmeta_payscript_logic holds a JS module body
@@ -398,13 +410,40 @@ function ProcessDefinitionModalContent({
     };
   }, [open, processDefinition.etmetaPayscriptLogic, processScriptContext]);
 
+  // Module extension scripts (web/<javaPackage>/newui/ of each module) register their functions on this
+  // opening's OB, under the names the dictionary references. Manual and custom-component processes keep their
+  // current path. The files run after the module scope (they never re-evaluate it nor reset its state) and
+  // synchronously, so the hooks below bind to them in the same render the scripts arrive.
+  const bindsModuleScripts = !isManualProcess(processDefinition) && !usesCustomComponent(processDefinition);
+  const uiExtensions = useUiExtensions(open && bindsModuleScripts);
+  const classicHookRunner = useMemo(() => {
+    if (!uiExtensions.ready) {
+      return undefined;
+    }
+    applyUiExtensions(uiExtensions.modules, { Metadata, ...processScriptContext });
+    return createClassicHookRunner({ ob: processScriptContext.OB, messageBar: processScriptContext.messageBar });
+  }, [uiExtensions, processScriptContext]);
+
   // Single script context shared by every migrated hook (onLoad / onProcess /
   // onRefresh / onParameterChange / onGridLoad). Module-scope helpers are spread
   // last so they resolve by bare name; reserved context names (OB, callAction,
-  // messageBar, …) must not be redeclared as helpers.
+  // messageBar, …) must not be redeclared as helpers. The runner of the hooks bound
+  // to module scripts goes after them, so a helper can never shadow it.
   const scriptHookContext = useMemo(
-    () => ({ Metadata, ...processScriptContext, ...moduleScope }),
-    [processScriptContext, moduleScope]
+    () => ({
+      Metadata,
+      ...processScriptContext,
+      ...moduleScope,
+      ...(classicHookRunner ? { [CLASSIC_HOOK_RUNNER]: classicHookRunner } : {}),
+    }),
+    [processScriptContext, moduleScope, classicHookRunner]
+  );
+
+  // Process hook bodies: the EM_ETMETA_* field when it has code, otherwise the function a module script
+  // registered under the Classic name (or the process identifier). Every hook path below consumes these.
+  const { etmetaOnprocess, etmetaOnload, etmetaOnRefresh } = useMemo(
+    () => resolveProcessHookBodies(processDefinition, namedHookScope(scriptHookContext)),
+    [processDefinition, scriptHookContext]
   );
 
   // Compile etmetaOnRefresh once into a callable so we can attach it to the
@@ -414,7 +453,6 @@ function ProcessDefinitionModalContent({
     () => compileOnRefreshFunction(etmetaOnRefresh, scriptHookContext),
     [etmetaOnRefresh, scriptHookContext]
   );
-  const processId = processDefinition.id;
   const javaClassName = processDefinition.javaClassName;
 
   const [gridRefreshKey, setGridRefreshKey] = useState(0);
@@ -1012,8 +1050,9 @@ function ProcessDefinitionModalContent({
   const gridLoadHooks = useMemo(() => {
     const map = new Map<string, CompiledParameterHook | null>();
     for (const param of Object.values(parameters)) {
-      if (param.etmetaOnGridLoad) {
-        map.set(param.id || param.name, compileParameterHook(param.etmetaOnGridLoad, scriptHookContext));
+      const body = selectParameterHookBody(param, "onGridLoad", namedHookScope(scriptHookContext));
+      if (body) {
+        map.set(param.id || param.name, compileParameterHook(body, scriptHookContext));
       }
     }
     return map;
@@ -1516,6 +1555,9 @@ function ProcessDefinitionModalContent({
       // false (it is a dependency below). Warehouse-plugin processes return earlier
       // and never reach this gate.
       if (initializationLoading) return;
+      // Wait for the module extension scripts, as Classic has its global JavaScript loaded before any process
+      // opens: an onLoad bound to a module script must not run (or be skipped) before the scripts arrive.
+      if (bindsModuleScripts && !uiExtensions.ready) return;
 
       try {
         setLoading(true);
@@ -1563,6 +1605,8 @@ function ProcessDefinitionModalContent({
     gridResolver,
     callerFieldProp,
     initializationLoading,
+    bindsModuleScripts,
+    uiExtensions.ready,
   ]);
 
   // Direct-execute: onLoad asked to run onProcess without showing a dialog.

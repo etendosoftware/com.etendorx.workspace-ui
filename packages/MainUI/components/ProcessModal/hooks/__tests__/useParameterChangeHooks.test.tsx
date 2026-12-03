@@ -10,6 +10,7 @@ import type {
   ViewController,
 } from "@/utils/processes/definition/scriptProxies";
 import { useParameterChangeHooks } from "../useParameterChangeHooks";
+import { CLASSIC_HOOK_RUNNER, createClassicHookRunner } from "@/utils/processes/definition/classicFunctionNames";
 
 jest.mock("@/utils/logger", () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
@@ -147,6 +148,32 @@ describe("useParameterChangeHooks", () => {
     flush();
 
     expect(updateTotal).toHaveBeenCalledWith("hello");
+  });
+
+  it("fires the function a module script registered under the Classic onChangeFunction name", () => {
+    const organizationOnChange = jest.fn();
+    const OB = { ETRVS: { organizationOnChange } };
+    const named = { name: "p1", onChangeFunction: "OB.ETRVS.organizationOnChange" } as unknown as ProcessParameter;
+    const { change, flush } = setup(
+      { p1: named },
+      { OB, [CLASSIC_HOOK_RUNNER]: createClassicHookRunner({ ob: OB, messageBar }) }
+    );
+
+    change("p1", "org");
+    flush();
+
+    expect(organizationOnChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not bind Classic names when the context carries no runner", () => {
+    const organizationOnChange = jest.fn();
+    const named = { name: "p1", onChangeFunction: "OB.ETRVS.organizationOnChange" } as unknown as ProcessParameter;
+    const { change, flush } = setup({ p1: named }, { OB: { ETRVS: { organizationOnChange } } });
+
+    change("p1", "org");
+    flush();
+
+    expect(organizationOnChange).not.toHaveBeenCalled();
   });
 
   it("delegates an item mutation to the field controller", () => {
