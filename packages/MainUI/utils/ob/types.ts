@@ -232,6 +232,15 @@ export interface OBDatasource {
  * tolerates module-namespace writes such as `OB.APRM = OB.APRM || {}` performed
  * by migrated scripts.
  */
+/**
+ * `OB.NewUI`: the New UI namespace of the module files. Module files add the hooks registered by identifier under it
+ * (`processes`, `parameters`).
+ */
+export interface OBNewUI extends Record<string, unknown> {
+  /** Marks a hook bound by its Classic name as written with the New UI signature; returns the same function. */
+  newUiSignature: <T>(fn: T) => T;
+}
+
 export interface OBShim {
   PropertyStore: OBPropertyStore;
   I18N: OBI18N;
@@ -247,5 +256,6 @@ export interface OBShim {
   Datasource: OBDatasource;
   /** Classic `OB.User.*` session identity (Section 8.6). */
   User: OBUser;
+  NewUI: OBNewUI;
   [namespace: string]: unknown;
 }

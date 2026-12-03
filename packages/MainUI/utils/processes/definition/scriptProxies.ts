@@ -27,7 +27,12 @@
  */
 
 import type { FieldValues, UseFormReturn, UseFormSetValue } from "react-hook-form";
-import type { EntityData, ListOption, ProcessParameter } from "@workspaceui/api-client/src/api/types";
+import type {
+  EntityData,
+  ListOption,
+  ProcessDefinition,
+  ProcessParameter,
+} from "@workspaceui/api-client/src/api/types";
 import { isNumericReference } from "@/utils/form/constants";
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import { openParameterDialog } from "./parameterDialogStore";
@@ -300,6 +305,11 @@ export interface ViewData {
    * `getContextInfo()` as Classic does for the process view's grids.
    */
   getGridValues?: () => Record<string, unknown>;
+  /**
+   * The process definition of the dialog, exposed as `view.processDefinition`: the New UI signature passes it as the
+   * first argument of onLoad and onProcess, the Classic one has no such argument.
+   */
+  processDefinition?: ProcessDefinition;
 }
 
 // ---------------------------------------------------------------------------
@@ -447,6 +457,8 @@ export interface ViewProxy extends Record<string, unknown> {
   parentWindow?: unknown;
   sourceView?: unknown;
   activeView?: { tabId?: string };
+  /** The process definition of the dialog (see `ViewData.processDefinition`). */
+  processDefinition?: ProcessDefinition;
   getContextInfo: () => Record<string, unknown>;
   getView: (tabId?: string) => unknown;
   /** Lifecycle actions (live only when a `ViewController` is injected). */
@@ -1159,6 +1171,7 @@ function assignViewData(
   view.callerField = data.callerField;
   view.sourceView = data.sourceView;
   view.activeView = { tabId: data.activeTabId };
+  view.processDefinition = data.processDefinition;
   // Context map = the launching tab id (so classic `contextInfo.inpTabId` resolves), overlaid with
   // the parent record fields and the current parameter values (real values win over the default).
   // The parameter values are also keyed by column name, as Classic does.

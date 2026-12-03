@@ -12,6 +12,8 @@ import {
   selectParameterHookBody,
 } from "@/utils/processes/definition/classicFunctionNames";
 import { compileStringFunction } from "@/utils/functions";
+import * as hookConventions from "@/utils/processes/definition/hookConventions";
+import { HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
 import { logger } from "@/utils/logger";
 import { clearUiExtensionFailures, recordUiExtensionFailure } from "@/utils/processes/definition/uiExtensionFailures";
 
@@ -187,6 +189,31 @@ describe("createClassicHookRunner", () => {
     const runner = createClassicHookRunner({ ob: obWith(fn), messageBar });
     const hook = compileStringFunction(buildDelegatingBody("onLoad", CLASSIC_NAME), { [CLASSIC_HOOK_RUNNER]: runner });
     await expect(hook("process", "view")).resolves.toEqual({ process: "process" });
+  });
+
+  it("passes the convention of the binding from the delegating body to the runner", () => {
+    const runner = jest.fn();
+    const body = buildDelegatingBody("onLoad", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC);
+    compileStringFunction(body, { [CLASSIC_HOOK_RUNNER]: runner })("process", "view");
+    expect(runner).toHaveBeenCalledWith("onLoad", CLASSIC_NAME, ["process", "view"], HOOK_CONVENTION.CLASSIC);
+  });
+
+  it("calls the function through the invoker of the hook kind and convention", () => {
+    const fn = jest.fn();
+    const invoke = jest.fn(() => "invoked");
+    const invokerFor = jest.spyOn(hookConventions, "invokerFor").mockReturnValue(invoke);
+    const run = createClassicHookRunner({ ob: obWith(fn), messageBar });
+    expect(run("onLoad", CLASSIC_NAME, ["process", "view"], HOOK_CONVENTION.CLASSIC)).toBe("invoked");
+    expect(invokerFor).toHaveBeenCalledWith("onLoad", HOOK_CONVENTION.CLASSIC, fn);
+    expect(invoke).toHaveBeenCalledWith(fn, ["process", "view"]);
+    invokerFor.mockRestore();
+  });
+
+  it("uses the New UI convention when the body names none", () => {
+    const invokerFor = jest.spyOn(hookConventions, "invokerFor");
+    createClassicHookRunner({ ob: obWith(jest.fn()), messageBar })("onLoad", CLASSIC_NAME, []);
+    expect(invokerFor).toHaveBeenCalledWith("onLoad", HOOK_CONVENTION.NEW_UI, expect.any(Function));
+    invokerFor.mockRestore();
   });
 
   it("shows a thrown error in the message bar and throws it again", () => {

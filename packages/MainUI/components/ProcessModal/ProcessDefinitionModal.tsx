@@ -940,6 +940,7 @@ function ProcessDefinitionModalContent({
       sourceView: buildSourceView(tab, record as Record<string, unknown> | null),
       parentRecord: recordValues ?? (record as Record<string, unknown>) ?? undefined,
       activeTabId: tab?.id,
+      processDefinition: button.processDefinition,
     }),
     [windowId, button, record, recordValues, tab, callerFieldProp]
   );

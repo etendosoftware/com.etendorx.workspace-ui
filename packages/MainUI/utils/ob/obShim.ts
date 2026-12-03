@@ -17,6 +17,11 @@
 
 import { IDENTIFIER_KEY } from "@/utils/columnsConstants";
 import { MESSAGE_BAR_TYPES } from "@/utils/processes/definition/messageBarStore";
+import {
+  markNewUiSignature,
+  NEW_UI_REGISTRY,
+  NEW_UI_SIGNATURE_MARKER,
+} from "@/utils/processes/definition/registryNames";
 import { buildPreferenceKey, getStoredPreference, setStoredPreference } from "@/utils/propertyStore";
 import { persistPreference } from "@/utils/preferences/persistPreference";
 import { createAction } from "./action";
@@ -103,5 +108,6 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
     RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall }),
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),
     User: createUser(deps.user),
+    [NEW_UI_REGISTRY]: { [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature },
   };
 }

@@ -23,6 +23,7 @@
  */
 
 import { moduleScopeBody, normalizeCode, type ProcessMigration, targetPath } from "./moduleFiles";
+import { markNewUiSignature, NEW_UI_REGISTRY, NEW_UI_SIGNATURE_MARKER } from "../registryNames";
 
 export { normalizeCode };
 
@@ -86,10 +87,11 @@ function createRecordingOb(record: (path: string, value: unknown) => void, stub:
     const proxy = new Proxy(target, {
       set: (object, property, value) => {
         const childPath = `${path}.${String(property)}`;
-        const stored = isPlainObject(value) && !wrapped.has(value) ? wrap(value, childPath) : value;
-        object[property as string] = stored;
+        // An object already under OB (`OB.X = OB.X || {}`) is not new: its members were recorded when written.
+        const isNewObject = isPlainObject(value) && !wrapped.has(value);
+        object[property as string] = isNewObject ? wrap(value, childPath) : value;
         record(childPath, value);
-        if (isPlainObject(value)) {
+        if (isNewObject) {
           for (const [key, nested] of Object.entries(value)) {
             record(`${childPath}.${key}`, nested);
           }
@@ -100,7 +102,9 @@ function createRecordingOb(record: (path: string, value: unknown) => void, stub:
     wrapped.add(proxy);
     return proxy;
   };
-  const platform = Object.fromEntries(PLATFORM_NAMESPACES.map((name) => [name, stub]));
+  const platform: Record<string, unknown> = Object.fromEntries(PLATFORM_NAMESPACES.map((name) => [name, stub]));
+  // The real marker, not the stub: a file that wraps its code with it must still register that code.
+  platform[NEW_UI_REGISTRY] = wrap({ [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature }, `OB.${NEW_UI_REGISTRY}`);
   return wrap(platform, "OB");
 }
 

@@ -18,6 +18,7 @@
 import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
 import { createOBShim } from "../obShim";
 import { persistPreference } from "@/utils/preferences/persistPreference";
+import { hasNewUiSignature } from "@/utils/processes/definition/registryNames";
 
 jest.mock("@/utils/preferences/persistPreference", () => ({
   persistPreference: jest.fn((key: string, value: string, windowId?: string) => {
@@ -165,6 +166,13 @@ describe("createOBShim", () => {
     ob.APRM = {};
     (ob.APRM as Record<string, unknown>).MatchStatement = { ready: true };
     expect((ob.APRM as Record<string, { ready: boolean }>).MatchStatement.ready).toBe(true);
+  });
+
+  it("exposes OB.NewUI.newUiSignature, which returns the same function marked", () => {
+    const fn = () => "done";
+    const ob = createOBShim();
+    expect(ob.NewUI.newUiSignature(fn)).toBe(fn);
+    expect(hasNewUiSignature(fn)).toBe(true);
   });
 
   it("treats TestRegistry.register as a no-op", () => {

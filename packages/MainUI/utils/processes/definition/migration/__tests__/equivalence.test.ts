@@ -128,6 +128,21 @@ describe("loadModuleSources", () => {
     expect(typeof definitions.get(LOAD_NAME)?.[0].value).toBe("function");
     expect(findDuplicateNames(definitions)).toEqual([]);
   });
+
+  it("registers the code wrapped with the New UI signature marker, in every module that uses it", () => {
+    const marked = (name: string, code: string) =>
+      `OB.NewUI = OB.NewUI || {};\nOB.ACME = OB.ACME || {};\nOB.ACME.${name} = OB.NewUI.newUiSignature(${code});`;
+
+    const { definitions, failures, ob } = loadModuleSources([
+      source(MODULE, marked("first", "() => 'first'")),
+      source(OTHER_MODULE, marked("second", "() => 'second'")),
+    ]);
+
+    expect(failures).toEqual([]);
+    expect(String((ob.ACME as Record<string, unknown>).first)).toBe("() => 'first'");
+    expect(String((ob.ACME as Record<string, unknown>).second)).toBe("() => 'second'");
+    expect(findDuplicateNames(definitions)).toEqual([]);
+  });
 });
 
 describe("normalizeCode", () => {

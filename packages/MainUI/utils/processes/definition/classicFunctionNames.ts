@@ -38,6 +38,7 @@ import {
   getUiExtensionFailures,
 } from "@/utils/processes/definition/uiExtensionFailures";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
+import { HOOK_CONVENTION, type HookConvention, invokerFor } from "@/utils/processes/definition/hookConventions";
 import {
   CLASSIC_NAME_PATTERN,
   type HookKind,
@@ -131,9 +132,17 @@ function registryPath(source: HookSource): string | undefined {
   return `OB.${NEW_UI_REGISTRY}.${source.registry.name}.${id}.${source.kind}`;
 }
 
-/** A body that calls the runner with the hook kind, the function path and the arguments it receives. */
-export function buildDelegatingBody(kind: HookKind, path: string): string {
-  return `(...args) => ${CLASSIC_HOOK_RUNNER}(${JSON.stringify(kind)}, ${JSON.stringify(path)}, args)`;
+/**
+ * A body that calls the runner with the hook kind, the function path, the arguments it receives and the calling
+ * convention of the binding (see `hookConventions.ts`).
+ */
+export function buildDelegatingBody(
+  kind: HookKind,
+  path: string,
+  convention: HookConvention = HOOK_CONVENTION.NEW_UI
+): string {
+  const quoted = (value: string) => JSON.stringify(value);
+  return `(...args) => ${CLASSIC_HOOK_RUNNER}(${quoted(kind)}, ${quoted(path)}, args, ${quoted(convention)})`;
 }
 
 function warnMissingOnce(name: string): void {
@@ -231,7 +240,7 @@ function label(ob: unknown, key: string, params: string[]): string {
   return getLabel ? getLabel(key, params) : `${key}: ${params.join(" ")}`;
 }
 
-export type ClassicHookRunner = (kind: HookKind, path: string, args: unknown[]) => unknown;
+export type ClassicHookRunner = (kind: HookKind, path: string, args: unknown[], convention?: HookConvention) => unknown;
 
 /**
  * Builds the runner that calls the function registered under a path. The path is resolved on every call.
@@ -252,7 +261,7 @@ export function createClassicHookRunner({ ob, messageBar }: { ob: unknown; messa
     throw error;
   };
 
-  const runner: ClassicHookRunner = (kind, path, args) => {
+  const runner: ClassicHookRunner = (kind, path, args, convention = HOOK_CONVENTION.NEW_UI) => {
     const fn = resolveClassicFunction(path, ob);
     if (!fn) {
       const text = label(ob, HOOK_UNAVAILABLE_MESSAGE, [path, describeUiExtensionFailures(getUiExtensionFailures())]);
@@ -261,7 +270,7 @@ export function createClassicHookRunner({ ob, messageBar }: { ob: unknown; messa
     }
     let result: unknown;
     try {
-      result = fn(...args);
+      result = invokerFor(kind, convention, fn)(fn, args);
     } catch (error) {
       return fail(kind, path, error);
     }

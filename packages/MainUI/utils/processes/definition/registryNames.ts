@@ -31,3 +31,29 @@ export type RegistryName = typeof PROCESS_REGISTRY | typeof PARAMETER_REGISTRY;
 
 /** A Classic function name: `OB` followed by identifiers. Only such names are turned into code. */
 export const CLASSIC_NAME_PATTERN = /^OB(?:\.[A-Za-z_$][\w$]*)+$/;
+
+/** Name, under `OB.NewUI`, of the function that marks a hook written with the New UI signature. */
+export const NEW_UI_SIGNATURE_MARKER = "newUiSignature";
+
+/**
+ * Flag of a function written with the New UI signature (`(process, view)` for onLoad and onProcess) and bound by its
+ * Classic name: the runner calls it with the New UI arguments instead of the Classic ones.
+ */
+export const NEW_UI_SIGNATURE = Symbol.for("etendo.newUiSignature");
+
+/**
+ * Marks a function as written with the New UI signature, as `OB.NewUI.newUiSignature(fn)` in a module file.
+ *
+ * @returns the same function, so the call wraps the code without changing its text
+ */
+export function markNewUiSignature<T>(fn: T): T {
+  if (typeof fn === "function") {
+    Object.defineProperty(fn, NEW_UI_SIGNATURE, { value: true, configurable: true });
+  }
+  return fn;
+}
+
+/** Whether a function was marked with {@link markNewUiSignature}. */
+export function hasNewUiSignature(fn: unknown): boolean {
+  return typeof fn === "function" && (fn as unknown as Record<symbol, unknown>)[NEW_UI_SIGNATURE] === true;
+}

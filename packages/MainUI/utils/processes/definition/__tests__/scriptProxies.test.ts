@@ -393,6 +393,13 @@ describe("scriptProxies", () => {
   describe("createViewProxy", () => {
     const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
 
+    it("exposes the process definition of the dialog", () => {
+      const processDefinition = { id: "4C1D2BE7F6E44CC1B6BD9C8A2D4F7E01", name: "Process" };
+      const { handle } = makeFormHandle();
+      const view = createViewProxy(handle, PARAMETERS, { messageBar, data: { processDefinition } });
+      expect(view.processDefinition).toBe(processDefinition);
+    });
+
     describe("shared script scope (Classic single view object)", () => {
       const UNMATCH_BUTTON = { _buttonValue: "UN" };
 
