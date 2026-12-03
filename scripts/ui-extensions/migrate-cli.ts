@@ -21,12 +21,15 @@
  *   node scripts/ui-extensions/migrate.cjs generate --erp <erp root> --dictionary <dictionary.json> [--module <javaPackage>] [--write]
  *   node scripts/ui-extensions/migrate.cjs check --erp <erp root> --dictionary <dictionary.json>
  *   node scripts/ui-extensions/migrate.cjs lint --erp <erp root> [--module <javaPackage>] [--print-eslint]
+ *   node scripts/ui-extensions/migrate.cjs inventory --erp <erp root> [--web <deployed web folder>] [--json]
  *
  * `generate` prints (or, with --write, writes) the files of every module, or of one module. `check` loads every
  * `newui` file of the installation and verifies that each hook with code in its column resolves to that same code.
  * The dictionary comes from `dictionary.sql`; the rules (hooks by identifier, removed, never published or patched
  * hooks, shared names, placements) from `migration.config.json`. `lint` reports the SmartClient-only code of the `newui`
- * files (or, with --print-eslint, prints the same rules as ESLint selectors). See
+ * files (or, with --print-eslint, prints the same rules as ESLint selectors). `inventory` lists the Classic script
+ * API the modules' JavaScript uses that the New UI does not offer yet, the most used first (with --web, the modules of
+ * a deployed context, JAR modules included). See
  * docs/process/definition/module-scripts-migration.md.
  */
 
@@ -45,6 +48,10 @@ import {
   parseConfigScript,
   parseSourceData,
 } from "../../packages/MainUI/utils/processes/definition/migration/configScript";
+import {
+  inventoryMissingApis,
+  renderInventory,
+} from "../../packages/MainUI/utils/processes/definition/migration/apiInventory";
 import {
   eslintRestrictedSyntax,
   lintModuleSource,
@@ -349,10 +356,47 @@ function lint(erp: string): void {
   process.exitCode = issues.length > 0 ? 1 : 0;
 }
 
+/** Modules of the Classic framework itself (SmartClient based): their code is the platform, not a use of it. */
+const FRAMEWORK_PACKAGE = /^org\.openbravo\.(client|userinterface|service)\./;
+/** Third-party or generated JavaScript in a deployed web folder. */
+const NOT_MODULE_CODE = /(^|\/)(lib|libs|vendor|isomorphic|node_modules)\/|\.min\.js$|(^|\/)dist[^/]*\.js$/;
+/** Core's folder in a deployed web folder: only its first level is core's own code, deeper are libraries. */
+const DEPLOYED_CORE_FOLDER = "js";
+
+/** Whether a Classic file is module code that uses the script API (not the framework nor a library). */
+function isModuleCode(file: ClassicFile): boolean {
+  if (FRAMEWORK_PACKAGE.test(file.module) || NOT_MODULE_CODE.test(file.path)) {
+    return false;
+  }
+  return file.module !== DEPLOYED_CORE_FOLDER || !file.path.includes("/");
+}
+
+/** The Classic JavaScript of the modules of a deployed web folder (`<context>/web`), one folder per module. */
+function deployedClassicFiles(web: string): ClassicFile[] {
+  return readdirSync(web)
+    .filter((javaPackage) => statSync(join(web, javaPackage)).isDirectory())
+    .flatMap((javaPackage) =>
+      listFiles(join(web, javaPackage), (path) => path.endsWith(JS), 6).map((path) => ({
+        module: javaPackage,
+        path: relative(join(web, javaPackage), path),
+        content: readFileSync(path, "utf8"),
+      }))
+    );
+}
+
+function inventory(erp: string): void {
+  const web = argument("web");
+  const files = (web ? deployedClassicFiles(resolve(web)) : classicFiles(erp)).filter(isModuleCode);
+  const missing = inventoryMissingApis(files);
+  console.log(process.argv.includes("--json") ? JSON.stringify(missing, null, 2) : renderInventory(missing));
+  console.error(`${files.length} Classic files scanned, ${missing.length} APIs not offered by the New UI`);
+}
+
 const COMMANDS: Record<string, (erp: string) => void> = {
   generate: (erp) => generate(erp, loadConfig()),
   check: (erp) => check(erp, loadConfig()),
   lint,
+  inventory,
 };
 
 function main(): void {

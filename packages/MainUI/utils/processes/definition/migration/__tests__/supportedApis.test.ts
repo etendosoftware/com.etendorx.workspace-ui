@@ -1,0 +1,62 @@
+import { createOBShim } from "@/utils/ob/obShim";
+import { isc } from "@/utils/processes/definition/dialogs";
+import { SUPPORTED_APIS } from "@/utils/processes/definition/migration/supportedApis";
+import { createGridProxy, createViewProxy, isDeferredApi } from "@/utils/processes/definition/scriptProxies";
+
+const noop = () => undefined;
+/** A controller whose every method exists, so every member the proxies can make live is live. */
+const anyController = new Proxy({}, { get: () => jest.fn(() => []) });
+
+/** The live (not deferred) members of an object, sorted. */
+const liveMembers = (target: object) =>
+  Object.keys(target)
+    .filter((key) => !isDeferredApi((target as Record<string, unknown>)[key]))
+    .sort();
+
+/** The paths of the OB shim, up to three levels. */
+function obPaths(target: Record<string, unknown>, prefix = "OB", depth = 1): string[] {
+  return Object.entries(target).flatMap(([key, value]) => {
+    const path = `${prefix}.${key}`;
+    const nested =
+      depth < 3 && value && typeof value === "object" && !Array.isArray(value)
+        ? obPaths(value as Record<string, unknown>, path, depth + 1)
+        : [];
+    return [path, ...nested];
+  });
+}
+
+describe("SUPPORTED_APIS", () => {
+  const view = createViewProxy(
+    { getValues: () => ({}), setValue: noop },
+    { a: { id: "A1", name: "a", dBColumnName: "a" } as never },
+    {
+      messageBar: { setMessage: noop, hide: noop },
+      controller: anyController as never,
+      viewController: anyController as never,
+      gridResolver: () => anyController as never,
+      executeProcess: async () => ({}),
+      data: {},
+    }
+  );
+
+  it.each([
+    ["view", () => view],
+    ["form", () => view.theForm],
+    ["item", () => view.theForm.getItem("a")],
+    [
+      "grid",
+      () =>
+        createGridProxy({ rows: [], selectedRecords: [] }, anyController as never, { show: noop, hide: noop } as never),
+    ],
+  ] as const)("lists exactly the live members of the %s proxy", (receiver, build) => {
+    expect([...SUPPORTED_APIS[receiver]].sort()).toEqual(liveMembers(build()));
+  });
+
+  it("lists exactly the isc members", () => {
+    expect([...SUPPORTED_APIS.isc].sort()).toEqual(Object.keys(isc).sort());
+  });
+
+  it("lists exactly the paths of the OB shim", () => {
+    expect([...SUPPORTED_APIS.OB].sort()).toEqual(obPaths(createOBShim() as unknown as Record<string, unknown>).sort());
+  });
+});

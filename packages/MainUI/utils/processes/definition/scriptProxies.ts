@@ -679,9 +679,19 @@ export function notImplemented(api: string): never {
 }
 
 /** Assigns throwing stubs for the given deferred method names onto `target`. */
+/** Flag of the stub of a Classic method the New UI does not implement yet (it throws when called). */
+export const DEFERRED_API = Symbol.for("etendo.deferredApi");
+
+/** Whether a value is the stub of a method not implemented yet. */
+export function isDeferredApi(value: unknown): boolean {
+  return typeof value === "function" && (value as unknown as Record<symbol, unknown>)[DEFERRED_API] === true;
+}
+
 function assignDeferred(target: Record<string, unknown>, prefix: string, methods: readonly string[]): void {
   for (const method of methods) {
-    target[method] = () => notImplemented(`${prefix}.${method}`);
+    const stub = () => notImplemented(`${prefix}.${method}`);
+    Object.defineProperty(stub, DEFERRED_API, { value: true });
+    target[method] = stub;
   }
 }
 
