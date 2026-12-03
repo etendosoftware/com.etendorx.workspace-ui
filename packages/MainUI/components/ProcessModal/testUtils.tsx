@@ -124,7 +124,8 @@ export const MockButton = ({
 export const mockFormData = {
   getValues: () => ({}),
   setValue: jest.fn(),
-  watch: () => ({}),
+  // As react-hook-form: with a callback it subscribes, without one it returns the values.
+  watch: (callback?: unknown) => (typeof callback === "function" ? { unsubscribe: jest.fn() } : {}),
   control: {},
   reset: jest.fn(),
   clearErrors: jest.fn(),

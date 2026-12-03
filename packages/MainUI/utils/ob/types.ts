@@ -15,6 +15,8 @@
  *************************************************************************
  */
 
+import type { OBOnChangeRegistry } from "./onChangeRegistry";
+
 /**
  * Shared type definitions for the `OB.*` shim exposed to migrated
  * "Defined Process" scripts in the new UI. See `obShim.ts` for the composition.
@@ -256,6 +258,8 @@ export interface OBShim {
   Datasource: OBDatasource;
   /** Classic `OB.User.*` session identity (Section 8.6). */
   User: OBUser;
+  /** Classic `OB.OnChangeRegistry`: change functions per field, besides the dictionary one. */
+  OnChangeRegistry: OBOnChangeRegistry;
   NewUI: OBNewUI;
   [namespace: string]: unknown;
 }

@@ -175,6 +175,13 @@ describe("createOBShim", () => {
     expect(hasNewUiSignature(fn)).toBe(true);
   });
 
+  it("gives each OB its own OB.OnChangeRegistry", () => {
+    const first = createOBShim();
+    first.OnChangeRegistry.register("P", "field", jest.fn());
+    expect(first.OnChangeRegistry.hasOnChange("P", "field")).toBe(true);
+    expect(createOBShim().OnChangeRegistry.hasOnChange("P", "field")).toBe(false);
+  });
+
   it("treats TestRegistry.register as a no-op", () => {
     expect(() => createOBShim().TestRegistry.register("x", {})).not.toThrow();
   });

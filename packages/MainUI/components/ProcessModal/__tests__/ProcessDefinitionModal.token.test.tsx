@@ -177,7 +177,7 @@ jest.mock("react-hook-form", () => ({
   useForm: () => ({
     getValues: () => ({}),
     setValue: jest.fn(),
-    watch: () => ({}),
+    watch: (callback?: unknown) => (typeof callback === "function" ? { unsubscribe: jest.fn() } : {}),
     control: {},
     reset: jest.fn(),
   }),

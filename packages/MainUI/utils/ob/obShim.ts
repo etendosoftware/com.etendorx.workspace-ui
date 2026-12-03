@@ -28,6 +28,7 @@ import { createAction } from "./action";
 import { createDatasourceManager } from "./datasource";
 import { createFormat } from "./format";
 import { createI18N } from "./i18n";
+import { createOnChangeRegistry, FIELD_SEPARATOR } from "./onChangeRegistry";
 import { JSToOBMasked } from "./number";
 import { createRemoteCallManager } from "./remoteCallManager";
 import { createStyles } from "./styles";
@@ -35,7 +36,6 @@ import type { OBPropertyStore, OBShim, OBShimDeps, OBUser } from "./types";
 import { generateRandomString } from "./utilities";
 
 /** SmartClient compound-field separator backing `OB.Constants.FIELDSEPARATOR`. */
-const FIELD_SEPARATOR = "$";
 
 /**
  * Builds the `OB.PropertyStore` namespace. `get` reads a preference the way classic
@@ -108,6 +108,7 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
     RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall }),
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),
     User: createUser(deps.user),
+    OnChangeRegistry: createOnChangeRegistry(),
     [NEW_UI_REGISTRY]: { [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature },
   };
 }

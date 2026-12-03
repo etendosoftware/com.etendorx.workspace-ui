@@ -10,6 +10,7 @@ import type {
   ViewController,
 } from "@/utils/processes/definition/scriptProxies";
 import { useParameterChangeHooks } from "../useParameterChangeHooks";
+import { createOBShim } from "@/utils/ob/obShim";
 import { CLASSIC_HOOK_RUNNER, createClassicHookRunner } from "@/utils/processes/definition/classicFunctionNames";
 
 jest.mock("@/utils/logger", () => ({
@@ -371,5 +372,87 @@ describe("useParameterChangeHooks", () => {
     act(() => jest.advanceTimersByTime(300));
 
     expect(seen).toEqual([undefined, 1]);
+  });
+
+  describe("OB.OnChangeRegistry", () => {
+    const PROCESS_ID = "9BED7889E1034FE68BD85D5D16857320";
+    const columnParam = (name: string, dBColumnName: string, body: string | null) =>
+      ({ name, dBColumnName, etmetaOnParameterChange: body }) as unknown as ProcessParameter;
+
+    /** Mounts the hook with a real OB registry, for the process PROCESS_ID. */
+    const mount = (parameters: Record<string, ProcessParameter>, calls: string[]) => {
+      const formHook = renderHook(() => useForm({ defaultValues: { p1: "", p2: "" } }));
+      const form = formHook.result.current;
+      const OB = createOBShim();
+      renderHook(() =>
+        useParameterChangeHooks({
+          form,
+          parameters,
+          context: { OB, calls },
+          messageBar,
+          viewData: { processDefinition: { id: PROCESS_ID } as never },
+          enabled: true,
+        })
+      );
+      const changeAndFlush = (name: string, value: unknown) => {
+        act(() => form.setValue(name, value, { shouldDirty: true }));
+        act(() => jest.advanceTimersByTime(300));
+      };
+      return { OB, changeAndFlush };
+    };
+
+    const recorder = (calls: string[], name: string, result?: unknown) => () => {
+      calls.push(name);
+      return result;
+    };
+
+    it("fires a function a module registered for a parameter with no dictionary function, by its column", () => {
+      const calls: string[] = [];
+      const { OB, changeAndFlush } = mount({ p1: columnParam("p1", "c_currency_id", null) }, calls);
+      OB.OnChangeRegistry.register(PROCESS_ID, "c_currency_id", recorder(calls, "module"));
+
+      changeAndFlush("p1", "EUR");
+
+      expect(calls).toEqual(["module"]);
+    });
+
+    it("runs the dictionary function in sort order with the registered ones, and stops on false", () => {
+      const calls: string[] = [];
+      const { OB, changeAndFlush } = mount(
+        { p1: columnParam("p1", "c_currency_id", "() => { calls.push('dictionary'); }") },
+        calls
+      );
+      OB.OnChangeRegistry.register(PROCESS_ID, "c_currency_id", Object.assign(recorder(calls, "before"), { sort: 10 }));
+      OB.OnChangeRegistry.register(
+        PROCESS_ID,
+        "c_currency_id",
+        Object.assign(recorder(calls, "stop", false), { sort: 60 })
+      );
+      OB.OnChangeRegistry.register(PROCESS_ID, "c_currency_id", recorder(calls, "never"));
+
+      changeAndFlush("p1", "EUR");
+
+      expect(calls).toEqual(["before", "dictionary", "stop"]);
+    });
+
+    it("lets a module function registered as 'default' replace the dictionary one", () => {
+      const calls: string[] = [];
+      const { OB, changeAndFlush } = mount(
+        { p1: columnParam("p1", "c_currency_id", "() => { calls.push('dictionary'); }") },
+        calls
+      );
+      OB.OnChangeRegistry.register(PROCESS_ID, "c_currency_id", recorder(calls, "replacement"), "default");
+
+      changeAndFlush("p1", "EUR");
+
+      expect(calls).toEqual(["replacement"]);
+    });
+
+    it("does not fire a parameter with no functions", () => {
+      const calls: string[] = [];
+      const { changeAndFlush } = mount({ p1: columnParam("p1", "c_currency_id", null) }, calls);
+      changeAndFlush("p1", "EUR");
+      expect(calls).toEqual([]);
+    });
   });
 });
