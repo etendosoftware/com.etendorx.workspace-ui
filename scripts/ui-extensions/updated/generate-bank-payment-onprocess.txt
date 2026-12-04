@@ -1,0 +1,39 @@
+async (_processDefinition, { recordIds, ...formValues }) => {
+  const label = (key, fallback) => {
+    const text = OB.I18N.getLabel(key);
+    return text && text !== key ? text : fallback;
+  };
+  const finPaymentId = formValues.fin_payment_id || recordIds?.[0];
+  if (!finPaymentId) throw new Error(label('PSD2_NoPaymentSelected', 'No payment selected'));
+
+  const data = await callAction(
+    "com.etendoerp.psd2.bank.integration.actionhandler.GenerateBankPayment",
+    { ...formValues, finPaymentId }
+  );
+
+  if (data.message?.severity === "error") throw new Error(data.message.text);
+  if (!data.payment_url) throw new Error("Unexpected response — no payment_url");
+
+  OB.Utilities.Action.executeJSON([
+    {
+      showMsgInView: {
+        msgType: 'success',
+        msgTitle: label('PSD2_Success', 'Success'),
+        msgText: label('PSD2_PaymentCreatedSuccess', 'Payment created successfully. Please authorize in the popup window.'),
+      },
+    },
+  ]);
+  // The bank authorization window, centered and 70 % of the screen, as Classic opens it.
+  const width = Math.round(window.screen.width * 0.7);
+  const height = Math.round(window.screen.height * 0.7);
+  const left = Math.round((window.screen.width - width) / 2);
+  const top = Math.round((window.screen.height - height) / 2);
+  return {
+    type: "openUrl",
+    url: data.payment_url,
+    closeModal: true,
+    // The payment and its parent record change once the user authorizes it in the bank: refresh them on close.
+    refreshOnClose: true,
+    windowFeatures: `width=${width},height=${height},left=${left},top=${top}`,
+  };
+}

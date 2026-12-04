@@ -1,0 +1,19 @@
+async (process, view) => {
+  const form = view.theForm;
+  if (!form.getItem('fin_payment_id').getValue()) {
+    return;
+  }
+  const label = (key, fallback) => {
+    const text = OB.I18N.getLabel(key);
+    return text && text !== key ? text : fallback;
+  };
+  const value = (name) => form.getItem(name).getValue() ?? '';
+  const count = Number.parseInt(value('eligible_payment_count'), 10);
+  const countSuffix =
+    count > 1 ? ` (1 ${label('PSD2_Of', 'of')} ${count} ${label('PSD2_Pending', 'pending')})` : '';
+  view.messageBar.setMessage(
+    'info',
+    label('PSD2_PaymentToBePaid', 'Payment to be processed'),
+    `${value('end_to_end_id')} · ${value('amount')} · ${value('creditor_name')}${countSuffix}`
+  );
+}

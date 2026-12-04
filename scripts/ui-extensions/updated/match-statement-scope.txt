@@ -1,0 +1,10 @@
+// Selection function of the Match Statement grid (AD_Tab.EM_OBUIAPP_Selection), bound by its Classic name: it
+// recomputes the visibility of Unmatch Selected with the function the grid's onGridLoad leaves on the grid.
+OB.APRM = OB.APRM || {};
+OB.APRM.MatchStatement = OB.APRM.MatchStatement || {};
+OB.APRM.MatchStatement.selectionChanged = (grid, record, state) => {
+  if (grid.refreshUnmatchVisibility) {
+    grid.refreshUnmatchVisibility();
+  }
+};
+return {};

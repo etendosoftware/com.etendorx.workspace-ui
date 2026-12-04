@@ -242,7 +242,8 @@ function planFiles(erp: string, config: MigrationConfig, migrations: ProcessMigr
   const classic = classicFiles(erp);
   const planned = new Map<string, PlannedFile>();
   for (const migration of migrations) {
-    if (migration.hooks.length === 0) {
+    // A process with only a module scope still has a file: the scope may register functions by their names.
+    if (migration.hooks.length === 0 && !migration.moduleScope) {
       continue;
     }
     const configured = config.locations[migration.process.id];

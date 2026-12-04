@@ -11,22 +11,26 @@
       "kind": "onGridLoad"
     },
     {
-      "recordId": "0AC32C93E78E47FBA10B62CB1AE72303",
-      "kind": "onGridLoad"
-    },
-    {
-      "recordId": "D18581DE288A4E3891A8F047355D1CE5",
-      "kind": "onGridLoad"
+      "recordId": "0661406A983B4D8EA611F8596F114D52",
+      "kind": "onProcess"
     },
     {
       "recordId": "0661406A983B4D8EA611F8596F114D52",
-      "kind": "onProcess"
+      "kind": "onLoad"
     }
   ],
   "removedHooks": [
     {
       "recordId": "8DF818E471394C01A6546A4AB7F5E529",
       "kind": "onProcess"
+    },
+    {
+      "recordId": "0AC32C93E78E47FBA10B62CB1AE72303",
+      "kind": "onGridLoad"
+    },
+    {
+      "recordId": "D18581DE288A4E3891A8F047355D1CE5",
+      "kind": "onGridLoad"
     }
   ],
   "addedHooks": [
@@ -38,7 +42,32 @@
     {
       "recordId": "0661406A983B4D8EA611F8596F114D52",
       "kind": "onProcess",
-      "file": "unpublished/generate-bank-payment-onprocess.txt"
+      "file": "updated/generate-bank-payment-onprocess.txt",
+      "reason": "Brought up to Classic GenerateBankPayment.js (ETP-3547, ETP-4240): success message in the window, bank window centered at 70 %, refresh of the launching tab when it closes. The code was lost from the PSD2 module data by an export (8a4bbba) and recovered from 8a4bbba^."
+    },
+    {
+      "recordId": "0661406A983B4D8EA611F8596F114D52",
+      "kind": "onLoad",
+      "file": "updated/generate-bank-payment-onload.txt",
+      "reason": "Classic GenerateBankPayment.js shows the payment to be processed (document, amount, creditor and how many are pending) when the dialog opens. Its Classic onLoad replaces the Done button, so the New UI part is registered by identifier."
+    },
+    {
+      "recordId": "7B2AE9099ECB4CE9B80C665D7662FA03",
+      "kind": "onParameterChange",
+      "file": "updated/add-transaction-amt-onchange.txt",
+      "reason": "One function for both amounts, as Classic amtOnChangeFunction: item.name is the column name (depositamt / withdrawalamt)."
+    },
+    {
+      "recordId": "AC203DDD5CF1459AA36DC7769ED15567",
+      "kind": "onParameterChange",
+      "file": "updated/add-transaction-amt-onchange.txt",
+      "reason": "One function for both amounts, as Classic amtOnChangeFunction: item.name is the column name (depositamt / withdrawalamt)."
+    },
+    {
+      "recordId": "86F0B1EBE2BC48E3ACF458768D14CC99",
+      "kind": "moduleScope",
+      "file": "updated/match-statement-scope.txt",
+      "reason": "The selection function of the Match Statement grid is bound by its dictionary name (AD_Tab.EM_OBUIAPP_Selection), as Classic, instead of registering a toggle subscriber from onGridLoad."
     }
   ],
   "sharedProcesses": ["A5A9B914DEAF4C16B028C9D8A4F39A6F", "B4A21A617AD64137BF8C9A6770F65AD2"],
@@ -61,6 +90,83 @@
       "replace": "_action: `${process.javaClassName}Defaults`,",
       "with": "_action: 'com.smf.jobs.defaults.ProcessOrdersDefaults',",
       "reason": "OB.Jobs.ProcessOrders.onLoad is shared with Create Inverse document for Order (intercompany), whose Java class has no Defaults handler. Classic always calls ProcessOrdersDefaults; for Process Orders the handler is the same."
+    },
+    {
+      "recordId": "ECBF663096194274B4FBBAAC1C146D45",
+      "kind": "onParameterChange",
+      "replace": "const RECEIVED_IN = \"Received In\";",
+      "with": "const RECEIVED_IN = \"received_in\";",
+      "reason": "item.name is the column name, as Classic (received_in / paid_out): the display names also changed with the language."
+    },
+    {
+      "recordId": "ECBF663096194274B4FBBAAC1C146D45",
+      "kind": "onParameterChange",
+      "replace": "const PAID_OUT = \"Paid Out\";",
+      "with": "const PAID_OUT = \"paid_out\";",
+      "reason": "item.name is the column name, as Classic (received_in / paid_out): the display names also changed with the language."
+    },
+    {
+      "recordId": "FDB7781154A242D38AEB59DCF265F3A3",
+      "kind": "onParameterChange",
+      "replace": "const RECEIVED_IN = \"Received In\";",
+      "with": "const RECEIVED_IN = \"received_in\";",
+      "reason": "item.name is the column name, as Classic (received_in / paid_out): the display names also changed with the language."
+    },
+    {
+      "recordId": "FDB7781154A242D38AEB59DCF265F3A3",
+      "kind": "onParameterChange",
+      "replace": "const PAID_OUT = \"Paid Out\";",
+      "with": "const PAID_OUT = \"paid_out\";",
+      "reason": "item.name is the column name, as Classic (received_in / paid_out): the display names also changed with the language."
+    },
+    {
+      "recordId": "A2C19D0EF6594D14A64BC62E99A89CC3",
+      "kind": "moduleScope",
+      "replace": "\nreturn {\n  returnedUomValidate,",
+      "with": "\n// Validators and selection function of the grids, bound by their Classic names from the dictionary.\nOB.RM = OB.RM || {};\nOB.RM.RMOrderQtyValidate = orderQtyValidate;\nOB.RM.RMReturnedUOMValidate = returnedUomValidate;\nOB.RM.RMOrderSelectionChange = (grid, record, state) => orderSelectionChange(grid, grid.view, record, state);\nreturn {\n  returnedUomValidate,",
+      "reason": "The validators (AD_Field.EM_OBUIAPP_Validator) and the selection function (AD_Tab.EM_OBUIAPP_Selection) of both grids are bound by their Classic names, as Classic, instead of being registered by identifier from onGridLoad."
+    },
+    {
+      "recordId": "4EDC18E376BB4EEB937AE1F1EF4EB8B1",
+      "kind": "onGridLoad",
+      "replace": "  grid.onSelectionToggle(function(record, state) {\n    refreshUnmatchVisibility();\n  });",
+      "with": "  // The selection function of the tab (OB.APRM.MatchStatement.selectionChanged) reads it from the grid.\n  grid.refreshUnmatchVisibility = refreshUnmatchVisibility;",
+      "reason": "The selection is handled by the selection function bound by its Classic name (see the module scope of Match Statement)."
+    },
+    {
+      "recordId": "9BED7889E1034FE68BD85D5D16857320",
+      "kind": "moduleScope",
+      "replace": "  form._mcActualTouched = false;\n",
+      "with": "",
+      "reason": "Classic #1131 (fa378a02): the expected payment is inherited only when no amount was entered at all, so the touched flag is gone."
+    },
+    {
+      "recordId": "9BED7889E1034FE68BD85D5D16857320",
+      "kind": "moduleScope",
+      "replace": "if (expNow > 0 && (actNow === 0 || !form._mcActualTouched)) {",
+      "with": "// only inherit the expected payment when no amount was entered at all: an amount already set in the\n    // document header must not be overwritten (Classic #1131)\n    if (expNow > 0 && actNow === 0) {",
+      "reason": "Classic #1131 (fa378a02): keep the header amount when Add Payment auto-selects a document."
+    },
+    {
+      "recordId": "A95732C0B3794D79B2E945D50872D931",
+      "kind": "onParameterChange",
+      "replace": "  form._mcActualTouched = true;\n",
+      "with": "",
+      "reason": "Classic #1131 (fa378a02): the touched flag is gone."
+    },
+    {
+      "recordId": "9BED7889E1034FE68BD85D5D16857320",
+      "kind": "moduleScope",
+      "replace": "    AP.updateActualExpected(form, view);\n  }\n  AP.updateInvOrderTotal(form, orderInvoice);\n};\n\nAP.doSelectionChanged",
+      "with": "    AP.updateActualExpected(form, view);\n  }\n  // Classic #866: with an amount left over a grid that is not fully loaded, ask for its next page; its arrival\n  // (orderInvoiceOnLoadGrid) distributes the rest of the amount.\n  const loaded = orderInvoice.data || {};\n  orderInvoice._aprmAutoDistributeInProgress = loaded.cachedRows < loaded.totalRows && amount.signum() !== 0;\n  if (orderInvoice._aprmAutoDistributeInProgress && loaded.getRange) {\n    loaded.getRange(loaded.cachedRows, loaded.cachedRows + 1);\n  }\n  AP.updateInvOrderTotal(form, orderInvoice);\n};\n\nAP.doSelectionChanged",
+      "reason": "Classic #866 (e4348c58): distribute the amount over paginated grids, loading the next page while an amount is left."
+    },
+    {
+      "recordId": "12F5A54CF6FA4702B147CC08BC664051",
+      "kind": "onGridLoad",
+      "replace": "  AP.afterGridSettle(grid, 'order_invoice', () => {\n    const selected",
+      "with": "  AP.afterGridSettle(grid, 'order_invoice', () => {\n    if (grid._aprmAutoDistributeInProgress) {\n      // Classic #866 (ordInvDataArrived): the page asked for while distributing arrived: distribute the rest.\n      AP.distributeAmount(view, form, false);\n      return;\n    }\n    const selected",
+      "reason": "Classic #866 (e4348c58): continue the distribution when the next page of the grid arrives."
     }
   ]
 }
