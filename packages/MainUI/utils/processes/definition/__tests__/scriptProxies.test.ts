@@ -1080,6 +1080,15 @@ describe("scriptProxies", () => {
       call(form.focusInItem)("amount");
       expect(controller.focusField).toHaveBeenCalledWith("amount");
     });
+
+    it("finds a field by name too, as Classic getField", () => {
+      const { handle } = makeFormHandle({ amount: 1, currency: "USD" });
+      const form = createFormProxy(handle, PARAMETERS, makeController());
+
+      expect((call(form.getField)("c_currency_id") as { getValue: () => unknown }).getValue()).toBe("USD");
+      expect((call(form.getField)("amount") as { name: string }).name).toBe("amount_col");
+      expect(call(form.getField)(5)).toBeUndefined();
+    });
   });
 
   describe("grid.data as a Classic ResultSet", () => {

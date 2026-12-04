@@ -989,7 +989,9 @@ function assignLiveFormMethods(
       createItemProxy(form, parameter.name, { scriptScope }, controller, gridResolver, parameter)
     );
   formProxy.getFields = getFields;
-  formProxy.getField = (index: number) => getFields()[index];
+  // Classic `form.getField(nameOrIndex)`: a name finds the item as `getItem` does, a number the item at that position.
+  formProxy.getField = (target: number | string) =>
+    typeof target === "string" ? formProxy.getItem(target) : getFields()[target];
   formProxy.hideItem = (name: string) => controller.setDisplayed(resolveFormKey(name, parameters), false);
   formProxy.addField = (field: DynamicParameter) => controller.addField(field);
   formProxy.removeField = (target: number | string) => controller.removeField(target);
