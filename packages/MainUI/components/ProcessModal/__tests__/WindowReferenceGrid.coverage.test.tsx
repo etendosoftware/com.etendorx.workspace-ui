@@ -40,6 +40,8 @@ import {
   runColumnValidator,
   selectionSubscriber,
   addSubscriber,
+  normalizeScriptCriteria,
+  gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
   publishDeliveredRows,
@@ -922,6 +924,28 @@ describe("isFieldVisibleForContext", () => {
       // Pre-write row → rejected (the bug); candidate with the written value → accepted.
       expect(validate(ROW_DATA)).toBe(false);
       expect(validate(buildValidatorCandidate(ROW_DATA, { amount: 2.07 }) as { amount: number })).toBe(true);
+    });
+  });
+
+  describe("normalizeScriptCriteria", () => {
+    const criterion = { fieldName: "expectedDate", operator: "lessOrEqual", value: "2026-12-31" };
+
+    it("takes the criteria of a Classic advanced criteria, a list or a single criterion", () => {
+      expect(normalizeScriptCriteria({ operator: "and", criteria: [criterion] })).toEqual([criterion]);
+      expect(normalizeScriptCriteria([criterion])).toEqual([criterion]);
+      expect(normalizeScriptCriteria(criterion)).toEqual([criterion]);
+    });
+
+    it("has no criteria for an empty value", () => {
+      expect(normalizeScriptCriteria(null)).toEqual([]);
+    });
+  });
+
+  describe("gridWrapperStateClass", () => {
+    it("dims a loading or disabled grid and makes only the disabled one unusable", () => {
+      expect(gridWrapperStateClass(false, false)).toBe("opacity-100");
+      expect(gridWrapperStateClass(true, false)).toBe("opacity-40 cursor-wait cursor-to-children");
+      expect(gridWrapperStateClass(false, true)).toBe("opacity-40 cursor-wait cursor-to-children pointer-events-none");
     });
   });
 

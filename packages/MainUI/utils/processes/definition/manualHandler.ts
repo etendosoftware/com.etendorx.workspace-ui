@@ -38,6 +38,8 @@ export const MANUAL_HANDLER_DONE = Object.freeze({ type: CLOSE_MODAL_RESULT_TYPE
 
 /** Response action that shows a message in the window (Classic `view.messageBar` of the launching window). */
 const SHOW_MESSAGE_IN_VIEW = "showMsgInView";
+/** Response action that fetches the records of the launching window's grid again. */
+const REFRESH_GRID = "refreshGrid";
 
 /** The parts of the onProcess `view` the handler's arguments are built from. */
 interface ManualProcessView {
@@ -69,13 +71,16 @@ export function bindsManualHandler(processDefinition: ProcessDefinition): boolea
   );
 }
 
+/** Runs response actions through the dialog's `OB`, as the window would. */
+function runWindowActions(ob: unknown, actions: unknown[]): unknown {
+  return (ob as ActionSource | undefined)?.Utilities?.Action?.executeJSON?.(actions);
+}
+
 /** A Classic message bar that shows its messages as a window notification. */
 function windowMessageBar(ob: unknown) {
   return {
     setMessage: (msgType: string, msgTitle: string | null, msgText: string) =>
-      (ob as ActionSource | undefined)?.Utilities?.Action?.executeJSON?.([
-        { [SHOW_MESSAGE_IN_VIEW]: { msgType, msgTitle, msgText } },
-      ]),
+      runWindowActions(ob, [{ [SHOW_MESSAGE_IN_VIEW]: { msgType, msgTitle, msgText } }]),
     hide: () => undefined,
   };
 }
@@ -91,7 +96,10 @@ export function buildManualHandlerCall(view: ManualProcessView, handler: unknown
   const processDefinition = view.processDefinition;
   const contextView = {
     ...(view.sourceView as Record<string, unknown> | undefined),
-    viewGrid: { getSelectedRecords: () => view.hookData?.selectedRecords ?? [] },
+    viewGrid: {
+      getSelectedRecords: () => view.hookData?.selectedRecords ?? [],
+      refreshGrid: () => runWindowActions(ob, [{ [REFRESH_GRID]: {} }]),
+    },
     messageBar: windowMessageBar(ob),
   };
   const params = {
@@ -104,7 +112,14 @@ export function buildManualHandlerCall(view: ManualProcessView, handler: unknown
     button: { contextView, realTitle: processDefinition?.name },
     processOwnerView: contextView,
   };
-  return { params, standardWindow: { openProcess: view.openProcess, view: contextView, activeView: contextView } };
+  const standardWindow = {
+    openProcess: view.openProcess,
+    view: contextView,
+    activeView: contextView,
+    // Classic `standardWindow.getProcessOwnerView(processId)`: the view whose button launched the process.
+    getProcessOwnerView: () => contextView,
+  };
+  return { params, standardWindow };
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {

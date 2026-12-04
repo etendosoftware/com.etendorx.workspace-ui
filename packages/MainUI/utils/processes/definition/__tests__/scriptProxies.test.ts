@@ -10,6 +10,7 @@ import {
   createItemProxy,
   createViewProxy,
   findParameter,
+  gridScopeOf,
   normalizeValueMapEntries,
   notImplemented,
   resolveFormKey,
@@ -906,13 +907,12 @@ describe("scriptProxies", () => {
       });
     });
 
-    it("keeps grid-owned methods deferred even with a controller", () => {
+    it("keeps the grid-owned fetchData deferred even with a controller", () => {
       const controller = makeController();
       const { handle } = makeFormHandle();
       const item = createItemProxy(handle, "amount", {}, controller);
 
       expect(() => call(item.fetchData)()).toThrow("item.fetchData is not implemented yet");
-      expect(() => call(item.getElementValue)()).toThrow("item.getElementValue is not implemented yet");
     });
   });
 
@@ -1124,6 +1124,105 @@ describe("scriptProxies", () => {
       const data = createGridProxy({ rows, selectedRecords: [] }).data;
       expect(data.getLength()).toBe(3);
       expect(data.getRange(0, 2)).toEqual([rows[0], rows[1]]);
+    });
+  });
+
+  describe("Classic grid reads, actions and script properties", () => {
+    const selected = [row("2"), row("5")];
+
+    it("reads the selected ids and the first selected record", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: selected });
+      expect(grid.selectedIds).toEqual(["2", "5"]);
+      expect(call(grid.getSelectedRecord)()).toBe(selected[0]);
+      expect(call(createGridProxy({ rows: [], selectedRecords: [] }).getSelectedRecord)()).toBeNull();
+    });
+
+    it("does nothing to fit the column widths, as the New UI grid fits them itself", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
+      expect(() => call(grid.setAutoFitFieldWidths)(true)).not.toThrow();
+      expect(() => call(grid.autoFitFieldWidths)()).not.toThrow();
+    });
+
+    it("refreshes, sets the criteria and disables or enables the grid through the controller", () => {
+      const setCriteria = jest.fn();
+      const setDisabled = jest.fn();
+      const controller = makeGridController({ setCriteria, setDisabled });
+      const grid = createGridProxy({ rows: [], selectedRecords: [] }, controller);
+      const criteria = { operator: "and", criteria: [] };
+
+      call(grid.refreshGrid)();
+      call(grid.setCriteria)(criteria);
+      call(grid.disable)();
+      call(grid.enable)();
+
+      expect(controller.invalidateCache).toHaveBeenCalled();
+      expect(setCriteria).toHaveBeenCalledWith(criteria);
+      expect(setDisabled.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it("refreshes as a no-op and defers the other actions before the grid is live", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
+      expect(() => call(grid.refreshGrid)()).not.toThrow();
+      expect(() => call(grid.setCriteria)({})).toThrow("grid.setCriteria is not implemented yet");
+    });
+
+    it("keeps a property a script set on the grid for every handle of the same grid in the modal", () => {
+      const scope = {};
+      const controller = makeGridController();
+      const first = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        controller,
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      first.changedTrxType = true;
+
+      const again = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        controller,
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      const fromCanvas = createItemProxy(
+        makeFormHandle().handle,
+        "grid",
+        { scriptScope: scope },
+        makeController(),
+        () => makeGridController()
+      ).canvas?.viewGrid;
+
+      expect(again.changedTrxType).toBe(true);
+      expect(fromCanvas?.changedTrxType).toBe(true);
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "other"))
+          .changedTrxType
+      ).toBeUndefined();
+
+      clearScriptScope(scope);
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "grid"))
+          .changedTrxType
+      ).toBeUndefined();
+    });
+
+    it("has no grid scope without a modal scope", () => {
+      expect(gridScopeOf(undefined, "grid")).toBeUndefined();
+    });
+  });
+
+  describe("Classic form.getValue and item.getElementValue", () => {
+    it("reads one value with form.getValue, by form key or column name", () => {
+      const form = createFormProxy(makeFormHandle({ amount: "12" }).handle, {
+        amount: { ...param("amount", "amount_col"), reference: "12" },
+      });
+      expect(call(form.getValue)("amount")).toBe(call(form.getItem("amount_col").getValue)());
+    });
+
+    it("returns the text a field shows: the label of a selector, else its value", () => {
+      const { handle } = makeFormHandle({ currency: "102", currency$_identifier: "EUR", amount: 5, empty: null });
+      expect(call(createItemProxy(handle, "currency").getElementValue)()).toBe("EUR");
+      expect(call(createItemProxy(handle, "amount").getElementValue)()).toBe("5");
+      expect(call(createItemProxy(handle, "empty").getElementValue)()).toBe("");
     });
   });
 

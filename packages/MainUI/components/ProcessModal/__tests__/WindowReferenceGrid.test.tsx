@@ -1012,6 +1012,20 @@ describe("WindowReferenceGrid Utilities", () => {
       columnValidator: new Map(),
     });
 
+    it("sets the script criteria and disables the grid through the api", () => {
+      const setScriptCriteria = jest.fn();
+      const setScriptDisabled = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ setScriptCriteria, setScriptDisabled }),
+        () => [],
+        emptySubs()
+      );
+      controller.setCriteria?.({ criteria: [] });
+      controller.setDisabled?.(true);
+      expect(setScriptCriteria).toHaveBeenCalledWith({ criteria: [] });
+      expect(setScriptDisabled).toHaveBeenCalledWith(true);
+    });
+
     it("loads the next page through the api, when the grid can", () => {
       const fetchMore = jest.fn();
       const controller = createEmbeddedGridController(

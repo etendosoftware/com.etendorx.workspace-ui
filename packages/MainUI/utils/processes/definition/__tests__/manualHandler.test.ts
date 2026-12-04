@@ -70,6 +70,18 @@ describe("buildManualHandlerCall", () => {
     expect(standardWindow).toMatchObject({ openProcess: current.openProcess, view: contextView });
   });
 
+  it("gives the window the Classic owner view and a grid refresh", () => {
+    const executeJSON = jest.fn();
+    const { params, standardWindow } = buildManualHandlerCall(view(), jest.fn(), {
+      Utilities: { Action: { executeJSON } },
+    });
+    const contextView = (params.button as { contextView: { viewGrid: { refreshGrid: Function } } }).contextView;
+
+    expect((standardWindow.getProcessOwnerView as Function)(PROCESS.id)).toBe(contextView);
+    contextView.viewGrid.refreshGrid();
+    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
+  });
+
   it("shows the handler's window messages as a window notification", () => {
     const executeJSON = jest.fn();
     const { params } = buildManualHandlerCall(view(), jest.fn(), { Utilities: { Action: { executeJSON } } });

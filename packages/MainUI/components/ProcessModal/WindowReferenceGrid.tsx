@@ -110,6 +110,7 @@ import {
   createGridProxy,
   createItemProxy,
   createViewProxy,
+  gridScopeOf,
   ICON_PRESET,
 } from "@/utils/processes/definition/scriptProxies";
 import type {
@@ -1281,6 +1282,27 @@ export const buildValidatorCandidate = (
 // also stays off during a column-onChange re-entry and when no validator is
 // registered (the prior conditions).
 /**
+ * The criteria a script passes to `grid.setCriteria`, as the list the datasource request takes: a Classic advanced
+ * criteria (`{ operator, criteria: [...] }`, as `grid.getCriteria()` returns it in Classic), a list, or one criterion.
+ */
+export const normalizeScriptCriteria = (criteria: unknown): Criteria[] => {
+  if (Array.isArray(criteria)) {
+    return criteria as Criteria[];
+  }
+  if (criteria && typeof criteria === "object") {
+    const nested = (criteria as { criteria?: unknown }).criteria;
+    return Array.isArray(nested) ? (nested as Criteria[]) : [criteria as Criteria];
+  }
+  return [];
+};
+
+/** Classes of the grid wrapper: dimmed while it loads or a script disabled it, and not usable while disabled. */
+export const gridWrapperStateClass = (loading: boolean, disabled: boolean): string => {
+  const dimmed = loading || disabled ? "opacity-40 cursor-wait cursor-to-children" : "opacity-100";
+  return disabled ? `${dimmed} pointer-events-none` : dimmed;
+};
+
+/**
  * Gives a script grid its Classic identity in `OB.OnChangeRegistry`: `grid.ID` and `grid.parameterName`, so a script
  * registers a column change function as `OB.OnChangeRegistry.register(grid.ID, grid.parameterName + '$' + col, fn)`.
  */
@@ -1833,6 +1855,10 @@ export interface EmbeddedGridApi {
   hasMoreRecords?: boolean;
   /** Loads the next page of records, as scrolling to the bottom does. */
   fetchMore?: () => void;
+  /** Replaces the grid's criteria with the ones a script set (Classic `grid.setCriteria`). */
+  setScriptCriteria?: (criteria: unknown) => void;
+  /** Disables or enables the grid for a script (Classic `grid.disable()` / `grid.enable()`). */
+  setScriptDisabled?: (disabled: boolean) => void;
   refetch?: () => void;
   criteria: unknown;
   fields?: Field[];
@@ -1941,6 +1967,8 @@ export function createEmbeddedGridController(
     getTotalRows: () => rows().length,
     hasMoreRecords: () => Boolean(getApi().hasMoreRecords),
     loadMore: () => getApi().fetchMore?.(),
+    setCriteria: (criteria) => getApi().setScriptCriteria?.(criteria),
+    setDisabled: (disabled) => getApi().setScriptDisabled?.(disabled),
     setEditValue: (rowIndex, colName, value) => {
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
@@ -2111,6 +2139,9 @@ const WindowReferenceGrid = ({
   );
 
   const [isImplicitFilterApplied, setIsImplicitFilterApplied] = useState<boolean | undefined>(undefined);
+  // Criteria a script set with grid.setCriteria (they replace the grid's own), and a grid a script disabled.
+  const [scriptCriteria, setScriptCriteria] = useState<Criteria[] | null>(null);
+  const [scriptDisabled, setScriptDisabled] = useState(false);
 
   useEffect(() => {
     if (isImplicitFilterApplied === undefined) {
@@ -2386,7 +2417,9 @@ const WindowReferenceGrid = ({
     // When the user deactivates the filter, fall back to baseCriteria only (show all related records).
     const applyImplicitFilter = isImplicitFilterApplied !== false;
     const finalCriteria = applyImplicitFilter && filterCriteria.length > 0 ? filterCriteria : baseCriteria;
-    if (finalCriteria.length > 0) {
+    if (scriptCriteria) {
+      options.criteria = scriptCriteria;
+    } else if (finalCriteria.length > 0) {
       options.criteria = finalCriteria as unknown as Criteria[];
     }
 
@@ -2426,6 +2459,7 @@ const WindowReferenceGrid = ({
     originTab,
     booleanColumnFilterFields,
     externalParams,
+    scriptCriteria,
   ]);
 
   // `datasourceOptions` legitimately changes content on cell edits because
@@ -2888,7 +2922,8 @@ const WindowReferenceGrid = ({
         createGridProxy(
           { rows: prepared, selectedRecords },
           gridControllerRef.current ?? undefined,
-          fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+          fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined,
+          gridScopeOf(viewData?.scriptScope, parameter.name)
         ),
         dictionaryHooksRef.current
       );
@@ -3342,7 +3377,8 @@ const WindowReferenceGrid = ({
       createGridProxy(
         { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
         gridControllerRef.current ?? undefined,
-        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined,
+        gridScopeOf(viewData?.scriptScope, parameter.name)
       ),
       dictionaryHooksRef.current
     );
@@ -3567,6 +3603,8 @@ const WindowReferenceGrid = ({
     rows: localRecords,
     hasMoreRecords,
     fetchMore,
+    setScriptCriteria: (criteria) => setScriptCriteria(normalizeScriptCriteria(criteria)),
+    setScriptDisabled,
     refetch,
     criteria: datasourceOptions?.criteria,
     fields,
@@ -3658,12 +3696,14 @@ const WindowReferenceGrid = ({
       identifyGrid(
         createGridProxy(
           { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
-          gridControllerRef.current ?? undefined
+          gridControllerRef.current ?? undefined,
+          undefined,
+          gridScopeOf(viewData?.scriptScope, parameter.name)
         ),
         dictionaryHooks
       );
     return addSubscriber(selectionToggleSubsRef.current, selectionSubscriber(selection, scriptGrid));
-  }, [dictionaryHooks, buildCellHookProxies]);
+  }, [dictionaryHooks, buildCellHookProxies, viewData?.scriptScope, parameter.name]);
 
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).
@@ -4157,9 +4197,11 @@ const WindowReferenceGrid = ({
   return (
     <WindowReferenceGridProvider value={gridContextValue} data-testid="WindowReferenceGridProvider__ce8544">
       <div
-        className={`flex flex-col w-full overflow-hidden transition duration-100 ${
-          datasourceLoading ? "opacity-40 cursor-wait cursor-to-children" : "opacity-100"
-        }`}
+        className={`flex flex-col w-full overflow-hidden transition duration-100 ${gridWrapperStateClass(
+          Boolean(datasourceLoading),
+          scriptDisabled
+        )}`}
+        aria-disabled={scriptDisabled || undefined}
         style={getFullScreenWrapperStyle(isGridFullScreen, TABLE_PAPER_HEIGHT)}
         ref={contentRef}>
         <MaterialReactTable table={table} data-testid="MaterialReactTable__ce8544" />

@@ -235,6 +235,10 @@ export interface GridController {
   hasMoreRecords?: () => boolean;
   /** Asks the grid for its next page of records (they arrive later, through `dataArrived`). */
   loadMore?: () => void;
+  /** Replaces the grid's criteria and fetches its records again (Classic `grid.setCriteria`). */
+  setCriteria?: (criteria: unknown) => void;
+  /** Disables or enables the grid while a script works on it (Classic `grid.disable()` / `grid.enable()`). */
+  setDisabled?: (disabled: boolean) => void;
   // Edit values (overlay merged into the loaded rows)
   setEditValue: (rowIndex: number, colName: string, value: unknown) => void;
   getEditValues: (rowIndex: number) => Record<string, unknown>;
@@ -552,7 +556,6 @@ const DEFERRED_ITEM_METHODS = [
   "fetchData",
   "setValueMap",
   "getValueMap",
-  "getElementValue",
   "redraw",
 ] as const;
 
@@ -562,7 +565,7 @@ const DEFERRED_FORM_METHODS = ["getField", "getFields", "addField", "removeField
  * Classic methods that become live once a `FieldController` is injected. The
  * remaining names stay deferred even with a controller because later migration
  * steps own them (`item.fetchData` and `item.canvas` belong to the embedded
- * grid; `getElementValue` is outside this surface).
+ * grid).
  */
 const LIVE_ITEM_METHODS: readonly string[] = [
   "setRequired",
@@ -628,6 +631,10 @@ const DEFERRED_GRID_METHODS = [
   "setColumnOnChange",
   "setColumnValidator",
   "fireOnPause",
+  "refreshGrid",
+  "setCriteria",
+  "disable",
+  "enable",
 ] as const;
 
 /**
@@ -659,6 +666,10 @@ const LIVE_GRID_METHODS: readonly string[] = [
   "setColumnOnChange",
   "setColumnValidator",
   "fireOnPause",
+  "refreshGrid",
+  "setCriteria",
+  "disable",
+  "enable",
 ];
 
 /** Deferred set that remains when a controller IS present (single source of truth). */
@@ -703,7 +714,7 @@ function assignDeferred(target: Record<string, unknown>, prefix: string, methods
  * functional re-fetch (after a user change) runs later when the controller IS live.
  * Keeping these as no-ops prevents a spurious "not implemented yet" from aborting onLoad.
  */
-const DEFERRED_GRID_NOOP_METHODS = ["fetchData", "invalidateCache"] as const;
+const DEFERRED_GRID_NOOP_METHODS = ["fetchData", "invalidateCache", "refreshGrid"] as const;
 
 /** Assigns no-op stubs for the given method names onto `target` (overrides any throwing stub). */
 function assignDeferredNoop(target: Record<string, unknown>, methods: readonly string[]): void {
@@ -795,6 +806,19 @@ function syncSelectorIdentifier(form: FormHandle, name: string, value: unknown, 
   const match = entries.find((entry) => entry.id === value || entry.value === value);
   if (!match) return;
   form.setValue(`${name}${IDENTIFIER_KEY_SUFFIX}`, match.label, { shouldDirty: true, shouldValidate: true });
+}
+
+/**
+ * Classic `item.getElementValue()`: the text the field shows. A selector shows the label of its value; any other field
+ * its value as text.
+ */
+function displayedText(form: FormHandle, name: string): string {
+  const label = form.getValues(`${name}${IDENTIFIER_KEY_SUFFIX}`);
+  if (typeof label === "string" && label !== "") {
+    return label;
+  }
+  const value = form.getValues(name);
+  return value === null || value === undefined ? "" : String(value);
 }
 
 /** Sets a form value and keeps the selector's displayed label in sync. */
@@ -1026,7 +1050,8 @@ function assignItemCanvas(
   item: ItemProxy,
   paramName: string,
   gridResolver?: GridResolver,
-  controller?: FieldController
+  controller?: FieldController,
+  scriptScope?: Record<string, unknown>
 ): void {
   if (!gridResolver) {
     Object.defineProperty(item, "canvas", {
@@ -1038,7 +1063,12 @@ function assignItemCanvas(
   }
   const visibility = controller ? buildGridVisibility(controller, paramName) : undefined;
   item.canvas = {
-    viewGrid: createGridProxy(EMPTY_GRID_STATE, gridResolver(paramName), visibility),
+    viewGrid: createGridProxy(
+      EMPTY_GRID_STATE,
+      gridResolver(paramName),
+      visibility,
+      gridScopeOf(scriptScope, paramName)
+    ),
     markForRedraw: () => {
       // No-op: the grid re-renders reactively from the modal's state.
     },
@@ -1071,6 +1101,7 @@ export function createItemProxy(
     name: paramName,
     getValue: () => coerceParamValue(form.getValues(paramName), parameter),
     setValue: (value: unknown) => applyValue(form, paramName, value),
+    getElementValue: () => displayedText(form, paramName),
   };
   if (parameter?.id) item.paramId = parameter.id;
   if (extras.rowNum !== undefined) item.rowNum = extras.rowNum;
@@ -1084,7 +1115,7 @@ export function createItemProxy(
     assignDeferred(item, "item", DEFERRED_ITEM_METHODS);
   }
   assignTitleProperty(item, paramName, scope ?? {}, parameter, controller);
-  assignItemCanvas(item, paramName, gridResolver, controller);
+  assignItemCanvas(item, paramName, gridResolver, controller, extras.scriptScope);
   return withScriptScope(item, scope);
 }
 
@@ -1112,6 +1143,8 @@ export function createFormProxy(
       // No-op: react-hook-form re-renders reactively on value changes.
     },
   };
+  // Classic `form.getValue(name)`: the value of one field, read like `form.getItem(name).getValue()`.
+  formProxy.getValue = (name: string) => formProxy.getItem(name).getValue();
   if (controller) {
     assignLiveFormMethods(formProxy, form, parameters, controller, gridResolver, scriptScope);
     assignDeferred(formProxy, "form", DEFERRED_FORM_METHODS_WITH_CONTROLLER);
@@ -1127,6 +1160,10 @@ export function createFormProxy(
  * current grid state. One statement per method keeps the complexity flat.
  */
 function assignLiveGridMethods(grid: GridProxy, controller: GridController): void {
+  grid.refreshGrid = () => controller.invalidateCache();
+  grid.setCriteria = (criteria: unknown) => controller.setCriteria?.(criteria);
+  grid.disable = () => controller.setDisabled?.(true);
+  grid.enable = () => controller.setDisabled?.(false);
   grid.getData = () => ({ getLength: () => controller.getRows().length });
   grid.getSelectedRecords = () => controller.getSelectedRecords();
   grid.getRecord = (index) => controller.getRecord(index);
@@ -1245,7 +1282,32 @@ function assignGridVisibility(grid: GridProxy, visibility?: GridVisibility): voi
  * from the modal's current grid state, and the lifecycle callbacks are wired.
  * `visibility`, when supplied, makes `show()`/`hide()` toggle the grid parameter.
  */
-export function createGridProxy(state: GridState, controller?: GridController, visibility?: GridVisibility): GridProxy {
+/**
+ * Classic reads of the grid that need nothing but its selection: `grid.selectedIds`, `grid.getSelectedRecord()`, and
+ * the column width fitting, which the New UI grid does by itself (so it does nothing).
+ */
+function assignClassicGridReads(grid: GridProxy): void {
+  grid.getSelectedRecord = () => grid.getSelectedRecords()[0] ?? null;
+  Object.defineProperty(grid, "selectedIds", {
+    get: () => grid.getSelectedRecords().map((record) => record.id),
+    enumerable: true,
+    configurable: true,
+  });
+  grid.setAutoFitFieldWidths = () => undefined;
+  grid.autoFitFieldWidths = () => undefined;
+}
+
+/**
+ * Builds the grid handle of the scripts. With the modal's `scriptScope` (see {@link gridScopeOf}), the properties a
+ * script assigns on the grid are kept for every later handle of the same grid parameter, as Classic hands out the
+ * same grid object.
+ */
+export function createGridProxy(
+  state: GridState,
+  controller?: GridController,
+  visibility?: GridVisibility,
+  scriptScope?: Record<string, unknown>
+): GridProxy {
   const gridProxy: GridProxy = {
     getData: () => ({ getLength: () => state.rows.length }),
     getSelectedRecords: () => state.selectedRecords,
@@ -1265,7 +1327,8 @@ export function createGridProxy(state: GridState, controller?: GridController, v
     assignDeferredNoop(gridProxy, DEFERRED_GRID_NOOP_METHODS);
   }
   assignGridVisibility(gridProxy, visibility);
-  return gridProxy;
+  assignClassicGridReads(gridProxy);
+  return withScriptScope(gridProxy, scriptScope);
 }
 
 /**
@@ -1464,19 +1527,39 @@ function formScopeOf(scope?: Record<string, unknown>): Record<string, unknown> |
  */
 const itemScopes = new WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>();
 
-function itemScopeOf(scope: Record<string, unknown> | undefined, name: string): Record<string, unknown> | undefined {
+/** The scope under `name` of a modal scope, in one of the nested scope maps (items, grids). */
+function nestedScopeOf(
+  scopes: WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>,
+  scope: Record<string, unknown> | undefined,
+  name: string
+): Record<string, unknown> | undefined {
   if (!scope) return undefined;
-  let scopes = itemScopes.get(scope);
-  if (!scopes) {
-    scopes = new Map();
-    itemScopes.set(scope, scopes);
+  let named = scopes.get(scope);
+  if (!named) {
+    named = new Map();
+    scopes.set(scope, named);
   }
-  let itemScope = scopes.get(name);
-  if (!itemScope) {
-    itemScope = {};
-    scopes.set(name, itemScope);
+  let nested = named.get(name);
+  if (!nested) {
+    nested = {};
+    named.set(name, nested);
   }
-  return itemScope;
+  return nested;
+}
+
+function itemScopeOf(scope: Record<string, unknown> | undefined, name: string): Record<string, unknown> | undefined {
+  return nestedScopeOf(itemScopes, scope, name);
+}
+
+/** The scopes of the grids of each modal, keyed by the modal's view scope and then by the grid parameter. */
+const gridScopes = new WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>();
+
+/** The script scope of a grid parameter in a modal, or undefined without a modal scope. */
+export function gridScopeOf(
+  scope: Record<string, unknown> | undefined,
+  name: string
+): Record<string, unknown> | undefined {
+  return nestedScopeOf(gridScopes, scope, name);
 }
 
 function emptyScope(scope: Record<string, unknown>): void {
@@ -1485,12 +1568,13 @@ function emptyScope(scope: Record<string, unknown>): void {
   }
 }
 
-/** Empties a modal's shared script scope, its form's and its items', in place (their identity stays stable). */
+/** Empties a modal's shared script scope, its form's, items' and grids', in place (their identity stays stable). */
 export function clearScriptScope(scope: Record<string, unknown>): void {
   emptyScope(scope);
   const formScope = formScopes.get(scope);
   if (formScope) emptyScope(formScope);
   itemScopes.get(scope)?.clear();
+  gridScopes.get(scope)?.clear();
 }
 
 export function createViewProxy(

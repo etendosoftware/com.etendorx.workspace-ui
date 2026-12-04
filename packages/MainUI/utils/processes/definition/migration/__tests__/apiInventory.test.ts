@@ -6,12 +6,12 @@ describe("inventoryMissingApis", () => {
   it("lists the OB paths and members the New UI does not offer, the most used first", () => {
     const missing = inventoryMissingApis([
       file("com.acme", "OB.Utilities.openProcessPopup(); view.isShowingForm; view.isShowingForm;"),
-      file("com.other", "view.isShowingForm; grid.selectedIds;"),
+      file("com.other", "view.isShowingForm; grid.dataSource;"),
     ]);
 
     expect(missing).toEqual([
       { api: "view.isShowingForm", uses: 3, files: ["com.acme/js/process.js", "com.other/js/process.js"] },
-      { api: "grid.selectedIds", uses: 1, files: ["com.other/js/process.js"] },
+      { api: "grid.dataSource", uses: 1, files: ["com.other/js/process.js"] },
       { api: "OB.Utilities.openProcessPopup", uses: 1, files: ["com.acme/js/process.js"] },
     ]);
   });
