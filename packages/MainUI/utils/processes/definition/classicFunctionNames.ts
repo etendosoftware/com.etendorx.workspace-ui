@@ -173,7 +173,7 @@ function selectByClassicName(
   kind: HookKind,
   name: string,
   ob: unknown,
-  convention?: HookConvention
+  convention: HookConvention = HOOK_CONVENTION.CLASSIC
 ): string | undefined {
   return bindsClassicName(name, ob) ? buildDelegatingBody(kind, name, convention) : undefined;
 }

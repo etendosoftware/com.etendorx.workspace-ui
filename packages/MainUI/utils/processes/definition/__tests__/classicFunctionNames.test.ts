@@ -76,14 +76,14 @@ describe("selectHookBody", () => {
 
   it("delegates to the function registered under the Classic name", () => {
     expect(selectHookBody({ kind: "onLoad", body: "  ", classicName: ` ${CLASSIC_NAME} ` }, obWith(fn))).toBe(
-      buildDelegatingBody("onLoad", CLASSIC_NAME)
+      buildDelegatingBody("onLoad", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC)
     );
   });
 
   it("delegates a missing name when a module script failed, so the failure is reported", () => {
     recordUiExtensionFailure(FAILED_FILE);
     expect(selectHookBody({ kind: "onProcess", classicName: CLASSIC_NAME }, {})).toBe(
-      buildDelegatingBody("onProcess", CLASSIC_NAME)
+      buildDelegatingBody("onProcess", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC)
     );
   });
 
@@ -133,7 +133,7 @@ describe("selectParameterHookBody", () => {
   it("selects the change hook from the Classic name and the grid hook from its field", () => {
     const ob = obWith(jest.fn());
     expect(selectParameterHookBody(parameter, "onParameterChange", ob)).toBe(
-      buildDelegatingBody("onParameterChange", CLASSIC_NAME)
+      buildDelegatingBody("onParameterChange", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC)
     );
     expect(selectParameterHookBody(parameter, "onGridLoad", ob)).toBe(FIELD_BODY);
   });
@@ -161,7 +161,7 @@ describe("resolveProcessHookBodies", () => {
     } as unknown as ProcessDefinition;
 
     expect(resolveProcessHookBodies(definition, ob)).toEqual({
-      etmetaOnload: buildDelegatingBody("onLoad", "OB.APRM.onLoad"),
+      etmetaOnload: buildDelegatingBody("onLoad", "OB.APRM.onLoad", HOOK_CONVENTION.CLASSIC),
       etmetaOnprocess: FIELD_BODY,
       etmetaOnRefresh: null,
     });

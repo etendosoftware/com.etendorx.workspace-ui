@@ -20,6 +20,7 @@
  * parsing helpers, success/close handling, and tab navigation.
  */
 
+import { CLASSIC_VALIDATION_FAILED } from "@/utils/processes/definition/hookConventions";
 import React, { useCallback } from "react";
 import { toast } from "sonner";
 import type { UseFormReturn } from "react-hook-form";
@@ -1036,6 +1037,12 @@ export function useProcessExecution({
             button.processDefinition,
             processView
           );
+
+          // A Classic onProcess that called clientSideValidationFail(): nothing runs and the dialog stays open, with
+          // the message the script showed, if any.
+          if (stringFnResult === CLASSIC_VALIDATION_FAILED) {
+            return;
+          }
 
           const result = stringFnResult?.data ?? stringFnResult;
 

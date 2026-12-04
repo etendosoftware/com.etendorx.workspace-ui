@@ -45,11 +45,71 @@ export type HookConvention = (typeof HOOK_CONVENTION)[keyof typeof HOOK_CONVENTI
  */
 export type HookInvoker = (fn: CallableFunction, args: unknown[], ob?: unknown) => unknown;
 
+/** Calls a bound function with a given `this`, as Classic calls its hooks as methods. */
+function callWithThis(fn: CallableFunction, receiver: unknown, ...args: unknown[]): unknown {
+  return (fn as (this: unknown, ...callArgs: unknown[]) => unknown).call(receiver, ...args);
+}
+
 /** The New UI call: the arguments as the hook path passed them. */
 export const callWithNewUiArguments: HookInvoker = (fn, args) => fn(...args);
 
-/** Classic calls by hook kind. A kind without an entry keeps the New UI call. */
-const CLASSIC_INVOKERS: Partial<Record<InvokedHookKind, HookInvoker>> = {};
+/**
+ * What a Classic onProcess resolves to when it calls `clientSideValidationFail()`: the process does not run and no
+ * message is shown (the script already showed its own, if any), as in Classic.
+ */
+export const CLASSIC_VALIDATION_FAILED = Object.freeze({ severity: "error" });
+
+/** The parts of the onProcess view a Classic onProcess is called with. */
+interface ClassicProcessView {
+  buttonValue?: string;
+  _buttonValue?: string;
+  executeProcess?: (actionValue?: string) => Promise<unknown>;
+}
+
+/**
+ * Calls a Classic onProcess (`clientSideValidation`): `fn(view, actionHandlerCall, clientSideValidationFail,
+ * additionalInfo)` with `this = view`. Classic does not use its return value: the script decides, now or later (after
+ * a `confirm`), by calling one of the two functions. The result settles with the first call:
+ * - `actionHandlerCall()` runs the process as the standard execution (`view.executeProcess`), and resolves with its
+ *   response, which the dialog handles as any execution;
+ * - `clientSideValidationFail()` resolves with {@link CLASSIC_VALIDATION_FAILED}.
+ * A script that calls neither leaves the execution pending, as Classic leaves the buttons disabled.
+ */
+export function callClassicOnProcess(fn: CallableFunction, view: ClassicProcessView): Promise<unknown> {
+  const buttonValue = view.buttonValue ?? view._buttonValue;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const settle = (result: () => unknown) => {
+      if (!settled) {
+        settled = true;
+        resolve(result());
+      }
+    };
+    const actionHandlerCall = () => settle(() => view.executeProcess?.(buttonValue));
+    const clientSideValidationFail = () => settle(() => CLASSIC_VALIDATION_FAILED);
+    try {
+      callWithThis(fn, view, view, actionHandlerCall, clientSideValidationFail, { buttonValue });
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+/**
+ * Classic calls by hook kind, from the New UI arguments of each hook path. A kind without an entry keeps the New UI
+ * call: Classic calls a parameter change function `(item, view, form, grid)` too, and the grid dictionary functions
+ * are already called with their Classic arguments (see `gridDictionaryHooks.ts`).
+ */
+const CLASSIC_INVOKERS: Partial<Record<InvokedHookKind, HookInvoker>> = {
+  // New UI `(process, view)`; Classic `onLoadFunction(view)` with `this = view`.
+  onLoad: (fn, [, view]) => callWithThis(fn, view, view),
+  // New UI `(process, view)`; Classic `clientSideValidation(view, actionHandlerCall, fail, additionalInfo)`.
+  onProcess: (fn, [, view]) => callClassicOnProcess(fn, view as ClassicProcessView),
+  // Same `(view)`; Classic calls it as a method of the view.
+  onRefresh: (fn, [view]) => callWithThis(fn, view, view),
+  // New UI `(grid, view, parameters)`; Classic `onGridLoadFunction(grid)` with `this = grid`.
+  onGridLoad: (fn, [grid]) => callWithThis(fn, grid, grid),
+};
 
 /**
  * The invoker of a bound function.

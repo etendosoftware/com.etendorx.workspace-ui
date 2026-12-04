@@ -5,7 +5,7 @@ import type React from "react";
 import { mockExecuteStringFunctionResponse, mockFetchResponseOk, clickExecuteButton, mockFormData } from "../testUtils";
 import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
 import { buildDelegatingBody } from "@/utils/processes/definition/classicFunctionNames";
-import { HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
+import { CLASSIC_VALIDATION_FAILED, HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
 import { DIRECT_EXECUTE_BODY } from "@/utils/processes/definition/manualHandler";
 import { resetUiExtensions } from "@/utils/processes/definition/uiExtensions";
 
@@ -441,6 +441,20 @@ describe("ProcessDefinitionModal Execution Flows", () => {
 
       expect(await container.findByText("process.processError")).toBeInTheDocument();
     });
+
+    test("shows no result when a Classic onProcess failed its own validation", async () => {
+      mockExecuteStringFunction.mockResolvedValueOnce(CLASSIC_VALIDATION_FAILED);
+
+      const container = renderModal(errorButton);
+      await clickExecuteButton(container);
+
+      await waitFor(() => expect(mockExecuteStringFunction).toHaveBeenCalled());
+      expect(container.queryByText("process.processError")).not.toBeInTheDocument();
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
+        expect.anything()
+      );
+    });
   });
 
   // Classic's OBProcessFileUpload rejects a file above OBUIAPP_ProcessFileUploadMaxSize (10 MB when the
@@ -576,7 +590,9 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME }));
       await clickExecuteButton(container);
 
-      await waitFor(() => expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME))).toBe(true));
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
     });
 
     test("runs it as the Pick & Execute pre-submit validation too", async () => {
@@ -585,7 +601,9 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       );
       await clickExecuteButton(container);
 
-      await waitFor(() => expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME))).toBe(true));
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
     });
 
     test("keeps the EM_ETMETA_* field first", async () => {
@@ -594,7 +612,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       await clickExecuteButton(container);
 
       await waitFor(() => expect(calledWithCode(fieldBody)).toBe(true));
-      expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME))).toBe(false);
+      expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(false);
     });
 
     test("keeps the Java handler when no module implements the name", async () => {
@@ -628,7 +646,9 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       await act(async () => {
         deliver(acmeModules);
       });
-      await waitFor(() => expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME))).toBe(true));
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
     });
 
     test("executes a Manual process directly with the handler a module defines under its Classic name", async () => {
@@ -648,7 +668,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       await clickExecuteButton(container);
 
       await Promise.resolve();
-      expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME))).toBe(false);
+      expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC))).toBe(false);
     });
   });
 });
