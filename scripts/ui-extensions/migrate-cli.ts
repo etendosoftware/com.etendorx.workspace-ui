@@ -75,8 +75,16 @@ interface MigrationConfig extends Omit<MigrationRules, "addedHooks"> {
   templateRef: string;
   /** Source data files of modules that also carry New UI code, relative to the ERP root (applied before the template). */
   moduleData: string[];
-  /** Never published hooks, with the file holding their code (relative to this folder). */
-  addedHooks: Array<{ recordId: string; kind: MigrationRules["addedHooks"][number]["kind"]; file: string }>;
+  /**
+   * Hooks whose code comes from a file (relative to this folder) instead of the column: `unpublished/` holds code never
+   * published, `updated/` code updated for the New UI, each with its reason.
+   */
+  addedHooks: Array<{
+    recordId: string;
+    kind: MigrationRules["addedHooks"][number]["kind"];
+    file: string;
+    reason?: string;
+  }>;
   /** Processes that bind names implemented by another module: no code of their own is generated. */
   sharedProcesses: string[];
   /** Placement of processes whose Classic names no Classic file defines. */

@@ -2,6 +2,7 @@ import { valueKey } from "@/utils/processes/definition/migration/configScript";
 import {
   collectProcessMigration,
   dedupeSharedNames,
+  MODULE_SCOPE_KIND,
   moduleScopeBody,
   renderManifest,
   renderModuleFile,
@@ -75,6 +76,40 @@ describe("collectProcessMigration", () => {
         patchedHooks: [{ ...patch, replace: "missing", with: "x" }],
       })
     ).toThrow(`patch of onLoad ${PROCESS_ID} does not match its code: missing`);
+  });
+
+  it("applies several patches of the same hook in order", () => {
+    const patch = (replace: string, withText: string) => ({
+      recordId: PROCESS_ID,
+      kind: "onLoad" as const,
+      replace,
+      with: withText,
+      reason: "parity",
+    });
+
+    const migration = collectProcessMigration(reportProcess(), reportValues(), {
+      ...NO_RULES,
+      patchedHooks: [patch("helper(view)", "helper(view, 1)"), patch("helper(view, 1)", "helper(view, 2)")],
+    });
+
+    expect(migration.hooks[0].code).toBe(LOAD_CODE.replace("helper(view)", "helper(view, 2)"));
+  });
+
+  it("patches the module scope of a process", () => {
+    const migration = collectProcessMigration(reportProcess(), reportValues(), {
+      ...NO_RULES,
+      patchedHooks: [
+        {
+          recordId: PROCESS_ID,
+          kind: MODULE_SCOPE_KIND,
+          replace: "return {",
+          with: "OB.ACME.helper = helper;\nreturn {",
+          reason: "binds by name",
+        },
+      ],
+    });
+
+    expect(migration.moduleScope).toContain("OB.ACME.helper = helper;\nreturn {");
   });
 
   it("does not take a PayScript DSL as module scope", () => {
@@ -156,8 +191,8 @@ describe("renderModuleFile", () => {
         `// Acme Report (${PROCESS_ID})`,
         "(() => {",
         moduleScopeBody(MODULE_SCOPE),
-        `${LOAD_NAME} = ${LOAD_CODE};`,
-        `${CHANGE_NAME} = ${CHANGE_CODE};`,
+        `${LOAD_NAME} = OB.NewUI.newUiSignature(${LOAD_CODE});`,
+        `${CHANGE_NAME} = OB.NewUI.newUiSignature(${CHANGE_CODE});`,
         `OB.NewUI.parameters["${GRID_PARAMETER_ID}"].onGridLoad = ${GRID_CODE};`,
         "})();",
       ].join("\n")
@@ -174,10 +209,40 @@ describe("renderModuleFile", () => {
 
     const file = renderModuleFile([withoutScope, empty]);
 
-    expect(file).toContain(`// Acme Report (${PROCESS_ID})\n${LOAD_NAME} = ${LOAD_CODE};`);
+    expect(file).toContain(`// Acme Report (${PROCESS_ID})\n${LOAD_NAME} = OB.NewUI.newUiSignature(${LOAD_CODE});`);
     expect(file).not.toContain("(() => {");
     expect(file).not.toContain("// Empty");
     expect(file).not.toContain("Classic counterpart");
+  });
+});
+
+describe("renderModuleFile, other cases", () => {
+  it("keeps a process with only its module scope, which may register functions by name", () => {
+    const scopeOnly = collectProcessMigration(
+      { ...reportProcess(), loadFunction: null, parameters: [] },
+      reportValues(),
+      NO_RULES
+    );
+
+    expect(scopeOnly.hooks).toEqual([]);
+    expect(renderModuleFile([scopeOnly])).toContain(["(() => {", moduleScopeBody(MODULE_SCOPE), "})();"].join("\n"));
+  });
+
+  it("wraps a dispatcher under its Classic name with the New UI signature marker", () => {
+    const [migration] = dedupeSharedNames([
+      {
+        process: reportProcess(),
+        problems: [],
+        hooks: [
+          { recordId: "P1", kind: "onParameterChange", target: { classicName: CHANGE_NAME }, code: "() => 1" },
+          { recordId: "P2", kind: "onParameterChange", target: { classicName: CHANGE_NAME }, code: "() => 2" },
+        ],
+      },
+    ]);
+
+    expect(renderModuleFile([migration])).toContain(
+      `${CHANGE_NAME} = OB.NewUI.newUiSignature((item, view, form, grid) => {`
+    );
   });
 });
 

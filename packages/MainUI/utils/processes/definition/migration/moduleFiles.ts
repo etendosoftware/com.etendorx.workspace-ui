@@ -26,6 +26,7 @@ import {
   CLASSIC_NAME_PATTERN,
   type HookKind,
   NEW_UI_REGISTRY,
+  NEW_UI_SIGNATURE_MARKER,
   PARAMETER_REGISTRY,
   PROCESS_REGISTRY,
   type RegistryName,
@@ -57,19 +58,39 @@ export interface HookRef {
   kind: HookKind;
 }
 
+/** The module scope (PayScript module) of a process, as the target of a patch. */
+export const MODULE_SCOPE_KIND = "moduleScope";
+
+/** What a patch applies to: a hook, or the module scope of a process (its `recordId` is the process). */
+export interface PatchRef {
+  recordId: string;
+  kind: HookKind | typeof MODULE_SCOPE_KIND;
+}
+
+/** A change to the migrated code: `replace`, which must appear in the code, becomes `with`. */
+export interface CodePatch extends PatchRef {
+  replace: string;
+  with: string;
+  reason: string;
+}
+
 /** Decisions taken for hooks that cannot simply move under their Classic name. */
 export interface MigrationRules {
   /** Hooks without a Classic name, registered by identifier (`OB.NewUI.<registry>["<id>"].<hook>`). */
   registryHooks: readonly HookRef[];
   /** Hooks that are dropped instead of migrated. */
   removedHooks: readonly HookRef[];
-  /** Hooks never published in the columns, whose code comes from elsewhere. */
-  addedHooks: ReadonlyArray<HookRef & { code: string }>;
   /**
-   * Hooks whose code must change to keep Classic parity once it is shared by name (the only exception to moving the
-   * code verbatim): each `replace` text, which must appear in the code, becomes `with`.
+   * Hooks whose code comes from elsewhere instead of the column: code never published, or code updated for the New UI
+   * (it replaces the column's), with the reason.
    */
-  patchedHooks?: ReadonlyArray<HookRef & { replace: string; with: string; reason: string }>;
+  addedHooks: ReadonlyArray<HookRef & { code: string; reason?: string }>;
+  /**
+   * Changes to the migrated code of a hook or a module scope, the only exceptions to moving the code verbatim: to keep
+   * Classic parity once it is shared by name, or to bring it up to date with Classic. Several patches of the same
+   * target apply in order; one that no longer matches the code stops the generation.
+   */
+  patchedHooks?: readonly CodePatch[];
 }
 
 /** Where a migrated hook is registered. */
@@ -104,8 +125,20 @@ const COLUMN_OF_HOOK = Object.fromEntries(
   Object.entries(HOOK_COLUMNS).map(([column, kind]) => [kind, column])
 ) as Record<HookKind, string>;
 
-function sameHook(a: HookRef, b: HookRef): boolean {
+function sameHook(a: PatchRef, b: PatchRef): boolean {
   return a.recordId === b.recordId && a.kind === b.kind;
+}
+
+/** The code with the patches of a target applied in order, or an error when one no longer matches the code. */
+function applyPatches(code: string, target: PatchRef, rules: MigrationRules): string {
+  let patched = code;
+  for (const patch of rules.patchedHooks?.filter((candidate) => sameHook(candidate, target)) ?? []) {
+    if (!patched.includes(patch.replace)) {
+      throw new Error(`patch of ${target.kind} ${target.recordId} does not match its code: ${patch.replace}`);
+    }
+    patched = patched.replace(patch.replace, patch.with);
+  }
+  return patched;
 }
 
 /** Every hook a process can have, with the Classic name stored for it. */
@@ -143,17 +176,10 @@ function sourceCode(slot: HookSlot, values: ReadonlyMap<string, string>, rules: 
   return (values.get(valueKey(COLUMN_OF_HOOK[slot.kind], slot.recordId)) ?? "").trim();
 }
 
-/** The code of a hook with its patch applied, or an error when the patch no longer matches the code. */
+/** The code of a hook with its patches applied. */
 function hookCode(slot: HookSlot, values: ReadonlyMap<string, string>, rules: MigrationRules): string {
   const code = sourceCode(slot, values, rules);
-  const patch = rules.patchedHooks?.find((hook) => sameHook(hook, slot));
-  if (!patch || !code) {
-    return code;
-  }
-  if (!code.includes(patch.replace)) {
-    throw new Error(`patch of ${slot.kind} ${slot.recordId} does not match its code: ${patch.replace}`);
-  }
-  return code.replace(patch.replace, patch.with);
+  return code ? applyPatches(code, slot, rules) : code;
 }
 
 function hookTarget(slot: HookSlot, rules: MigrationRules): HookTarget | undefined {
@@ -198,7 +224,7 @@ export function collectProcessMigration(
   }
   const scope = (values.get(valueKey(PAYSCRIPT_COLUMN, process.id)) ?? "").trim();
   if (scope && classifyPayscriptBody(scope) === "module") {
-    migration.moduleScope = scope;
+    migration.moduleScope = applyPatches(scope, { recordId: process.id, kind: MODULE_SCOPE_KIND }, rules);
   } else if (scope) {
     migration.problems.push(`${PAYSCRIPT_COLUMN} of ${process.id} is a PayScript DSL, not a module scope`);
   }
@@ -335,9 +361,18 @@ function dispatcher(variants: NonNullable<MigratedHook["variants"]>): string {
   ].join("\n");
 }
 
+/** The marker of the code written with the New UI signature, under `OB.NewUI` (see `registryNames.ts`). */
+const NEW_UI_SIGNATURE_CALL = `OB.${NEW_UI_REGISTRY}.${NEW_UI_SIGNATURE_MARKER}`;
+
+/**
+ * The assignment of a hook. Under a Classic name the code is wrapped with the New UI signature marker: the hook path
+ * calls a function bound by its Classic name with the Classic arguments, and the migrated code has the New UI ones.
+ * The marker returns the same function, so the code keeps its text.
+ */
 function assignment(hook: MigratedHook): string {
   const code = hook.variants ? dispatcher(hook.variants) : withoutSemicolon(hook.code);
-  return `${expression(targetSegments(hook))} = ${code};`;
+  const value = "classicName" in hook.target ? `${NEW_UI_SIGNATURE_CALL}(${code})` : code;
+  return `${expression(targetSegments(hook))} = ${value};`;
 }
 
 /** A top-level `return` of a module scope: at the start of a line, as the scopes are written. */
@@ -388,12 +423,13 @@ export function renderModuleFile(migrations: ProcessMigration[], classicCounterp
     " * Loaded by the New UI (not by Classic) from this module's newui/manifest.json. The file runs once per",
     " * process dialog with the process script context in scope (OB, callAction, BigDecimal, ...). Functions",
     " * are registered under the names the Application Dictionary already references for Classic, or by",
-    " * process/parameter identifier under OB.NewUI when the hook has no Classic name.",
+    " * process/parameter identifier under OB.NewUI when the hook has no Classic name. A function under a Classic",
+    " * name is wrapped with OB.NewUI.newUiSignature: it was written with the New UI arguments, not the Classic ones.",
     ...(classicCounterpart ? [" *", ` * Classic counterpart: ${classicCounterpart}`] : []),
     " */",
   ];
   const body = migrations
-    .filter((migration) => migration.hooks.length > 0)
+    .filter((migration) => migration.hooks.length > 0 || migration.moduleScope)
     .map((migration) => processBlock(migration).join("\n"))
     .join("\n\n");
   return `${[...header, ...namespaceLines(migrations)].join("\n")}\n\n${body}\n`;
