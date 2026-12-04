@@ -28,14 +28,15 @@ and bound.
 - `apiVersion` is the extension API version the module was written for (default `1`). The New UI skips, and
   logs, a module that needs a newer version than it supports.
 - A file runs once per opening of a process dialog, with the same script context the hooks receive (`OB`,
-  `callAction`, `BigDecimal`, dialogs, message bar…). It registers functions under the Classic names:
+  `callAction`, `BigDecimal`, dialogs, message bar…). It defines functions under the Classic names, with the Classic
+  arguments ([Calling conventions](#calling-conventions)):
 
 ```js
 OB.ETRVS = OB.ETRVS || {};
 OB.ETRVS.OnChange = OB.ETRVS.OnChange || {};
 
-OB.ETRVS.OnChange.organizationOnChange = (item, view, form, grid) => {
-  // the code that was in EM_ETMETA_ON_PARAMETER_CHANGE, unchanged
+OB.ETRVS.OnChange.organizationOnChange = function (item, view, form, grid) {
+  // the same function as in the Classic file
 };
 ```
 
@@ -77,11 +78,142 @@ implementation keeps its current path (for example, an `onProcess` name without 
 handler). The exception is a Classic name while some module script failed to load: it is bound so that running
 it reports the failing file.
 
-Manual (`M`) and custom-component processes never bind module scripts: they keep their current path.
+Besides the five hooks, the same rule binds:
 
-Decision: a bound hook becomes a small delegating body (`(...args) => __runClassicHook(kind, path, args)`), not a
-callable. Every existing hook path (standard execution, the Pick & Execute pre-submit validation, nested
-processes, onRefresh after a nested process) already consumes string bodies, so they needed no change.
+- **The handler of a manual process** (`uipattern = 'M'`): in Classic the *Handler* of the process is the name of a
+  JavaScript function (`OB.AEATSII.send`) that the button calls instead of opening a dialog. When the process has no
+  code in `EM_ETMETA_ONLOAD` / `EM_ETMETA_ONPROCESS` and a module file defines that function, the New UI runs it the
+  Classic way ([Manual processes](#manual-processes)). With field code, the field code runs, as before.
+- **The dictionary functions of a grid parameter:** the selection function of its tab (`AD_Tab.EM_OBUIAPP_Selection`)
+  and the validator (`AD_Field.EM_OBUIAPP_Validator`) and change function (`AD_Field.OnChangeFunction`) of its
+  columns, called with their Classic arguments
+  ([new-javascript-code.md › 8.5](./new-javascript-code.md#85-embedded-interactive-grid)). A validator or change
+  function a script registers for a column from `onGridLoad` replaces the dictionary one.
+
+Custom-component processes never bind module scripts: they keep their current path.
+
+Decision: a bound hook becomes a small delegating body (`(...args) => __runClassicHook(kind, path, args,
+convention)`), not a callable. Every existing hook path (standard execution, the Pick & Execute pre-submit
+validation, nested processes, onRefresh after a nested process) already consumes string bodies, so they needed no
+change.
+
+## Calling conventions
+
+Every hook path of the dialog calls its hook with the New UI arguments. The runner turns them into the arguments
+the bound function expects, chosen by **how the function was bound** — never by inspecting the function (its
+number of parameters is not reliable):
+
+| Bound by | Convention | How the function is called |
+|---|---|---|
+| Classic name (fields of the table in [Binding: precedence](#binding-precedence)) | **Classic** | the arguments and `this` Classic passes (table below) |
+| Identifier (`OB.NewUI.processes` / `OB.NewUI.parameters`) | **New UI** | the New UI arguments of [new-javascript-code.md](./new-javascript-code.md) |
+| Handler of a manual process | **Manual** | `handler(params, standardWindow)`, `this = params` |
+| Any, when marked with `OB.NewUI.newUiSignature(fn)` | **New UI** | the New UI arguments |
+
+The Classic convention, hook by hook:
+
+| Hook | Classic call | Notes |
+|---|---|---|
+| onLoad (`loadFunction`) | `fn(view)`, `this = view` | The process metadata is `view.processDefinition`. A returned value map is still applied, as in the New UI convention |
+| onProcess (`clientSideValidation`) | `fn(view, actionHandlerCall, clientSideValidationFail, additionalInfo)`, `this = view` | See below |
+| onRefresh (`refreshFunction`) | `fn(view)`, `this = view` | |
+| onChange (`onChangeFunction`) | `fn(item, view, form, grid)` | Same in both conventions. Runs in the `OB.OnChangeRegistry` chain ([new-javascript-code.md › 8.6](./new-javascript-code.md#86-the-ob-namespace-shim)) |
+| onGridLoad (`onGridLoadFunction`) | `fn(grid)`, `this = grid` | The view is `grid.view` |
+
+**onProcess.** Classic ignores what `clientSideValidation` returns: the function decides, at once or later (after a
+`confirm`, or in a server callback), by calling one of its two functions:
+
+- `actionHandlerCall()` runs the process exactly as the standard execution (`view.executeProcess` with the pressed
+  button's value, `additionalInfo.buttonValue`), and the dialog handles the response as any execution;
+- `clientSideValidationFail()` stops: nothing runs, no message is added (the function shows its own, if any) and the
+  dialog stays open. In a Pick & Execute it is the same: the grid is not posted.
+
+A function that calls neither leaves the execution pending, as Classic leaves the buttons disabled.
+
+```js
+OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidationFail) {
+  if (!view.theForm.getItem('amount').getValue()) {
+    view.messageBar.setMessage(isc.OBMessageBar.TYPE_ERROR, null, OB.I18N.getLabel('ACME_AmountRequired'));
+    clientSideValidationFail();
+    return;
+  }
+  isc.confirm(OB.I18N.getLabel('ACME_Confirm'), function (ok) {
+    if (ok) {
+      actionHandlerCall();
+    } else {
+      clientSideValidationFail();
+    }
+  });
+};
+```
+
+**`OB.NewUI.newUiSignature(fn)`.** Marks a function written with the New UI arguments (`(process, view)` returning
+`{ severity, text }`, `view.executeProcess()`…), so it gets them even when bound by a Classic name. The generator
+wraps every hook it moves from the `EM_ETMETA_*` fields with it, because that code was written for the New UI
+convention. New code written from a Classic file does not need it.
+
+**New UI-only results.** A function in either convention may still return the New UI results a hook path accepts:
+an onLoad value map (`_filterExpressions`, `_gridSelection`…) or an onProcess `openUrl` / `directExecute` result.
+They are extensions: Classic code never returns them.
+
+### Manual processes
+
+The handler of a manual process is called as Classic calls it, `handler(params, standardWindow)` with
+`this = params`, with no parameter dialog (the dialog executes at once and closes when the handler finished; an
+`async` handler is awaited):
+
+| Argument | Contents |
+|---|---|
+| `params` | `paramWindow: true`, `processId`, `windowId`, `windowTitle`, `uiPattern: 'M'`, `actionHandler` (the handler), `button: { contextView, realTitle }`, `processOwnerView` |
+| `params.button.contextView` / `processOwnerView` | the launching tab (its metadata and `getContextInfo()`), with `viewGrid.getSelectedRecords()` (the selected records), `viewGrid.refreshGrid()` (fetches the tab's records again) and `messageBar.setMessage(type, title, text)` (shown as a window notification) |
+| `standardWindow` | `openProcess(...)`, `view` / `activeView` (the launching tab, as above) and `getProcessOwnerView(processId)` |
+
+An error the handler throws is shown in the dialog. Classic `params` members not listed here are not offered.
+
+## Writing a module file
+
+A Classic file usually moves with few changes. The New UI file must not depend on SmartClient, which the New UI does
+not run:
+
+1. **Copy the functions the Application Dictionary names** (and the helpers they use) into
+   `web/<javaPackage>/newui/<file>.js` and list it in `manifest.json`. Keep the Classic names and signatures.
+2. **Leave SmartClient out.** Classes, popups and forms (`isc.ClassFactory.defineClass`, `isc.OBPopup`,
+   `isc.DynamicForm`, `isc.OBGrid`…) cannot run, and a file that defines them at the top level fails to load,
+   leaving every process of the file without its functions. Keep them in the Classic file only. The `isc` members
+   the New UI offers are listed in
+   [new-javascript-code.md › 8.13](./new-javascript-code.md#813-isc-utilities-and-the-processing-prompt); for a
+   form, use `openDynamicForm` (8.12); for buttons in a grid row, `grid.setRowActions` (8.4).
+3. **Replace the SmartClient methods of arrays and strings with the native ones.** SmartClient adds methods to every
+   array and string, and Classic code uses them without noticing. In the New UI they throw — or, worse, `find` and
+   `findIndex` exist natively with another meaning and return `undefined` without an error:
+
+   | SmartClient | Native |
+   |---|---|
+   | `array.add(item)` | `array.push(item)` |
+   | `array.addList(items)` | `array.push(...items)` |
+   | `array.addAt(item, index)` / `array.removeAt(index)` | `array.splice(index, 0, item)` / `array.splice(index, 1)` |
+   | `array.duplicate()` | `[...array]` |
+   | `array.intersect(other)` | `array.filter((item) => other.includes(item))` |
+   | `array.sortByProperty('p', true)` | `array.sort((a, b) => (a.p > b.p ? 1 : -1))` |
+   | `array.getProperty('p')` | `array.map((item) => item.p)` |
+   | `array.find('p', value)` / `array.findIndex('p', value)` | `array.find((item) => item.p === value)` / `array.findIndex(...)` |
+   | `array.first()` / `array.last()` | `array[0]` / `array.at(-1)` |
+   | `array.contains(item)` / `text.contains(part)` | `array.includes(item)` / `text.includes(part)` |
+
+4. **Do not rely on state between openings.** The file runs again on every opening of a dialog, on a new `OB`
+   ([Differences with Classic](#differences-with-classic)): a cache or counter kept in `OB.<Module>` starts empty
+   each time. Code at the top level of the file should only define functions and constants.
+5. **Messages are plain text with links as actions.** The message bar sanitizes HTML (only formatting tags are kept)
+   and drops inline `onclick`: links go in the `actions` of the message
+   ([new-javascript-code.md › 8.2](./new-javascript-code.md#82-in-dialog-message-bar--severity-constants)).
+6. **Check the file** with the migration tooling ([module-scripts-migration.md](./module-scripts-migration.md)):
+   - `migrate.cjs lint` reports every SmartClient method and `isc` member the file still uses, with the native
+     replacement. It does not report `.add(`, which `BigDecimal` also has: review those by hand.
+     `lint --print-eslint` prints the same rules as ESLint `no-restricted-syntax` entries for the
+     `**/web/*/newui/*.js` override of the module's `.eslintrc.json` (`etendo_core` already has it);
+   - `migrate.cjs inventory` lists the Classic script API a module's JavaScript uses that the New UI does not offer
+     yet, the most used first, so a missing API shows up before the manual tests. An API that is missing throws
+     `"<api> is not implemented yet"` when used.
 
 ## Loading and cache
 
@@ -118,18 +250,26 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
 
 ## Differences with Classic
 
-- Classic loads the files of `web/<package>/js/` once in the page; the New UI runs the `newui/` files once per
-  dialog opening, on that dialog's `OB`, to keep openings isolated.
-- Hooks registered by identifier have no Classic counterpart: Classic attaches that behaviour elsewhere (grid
-  window tab and field functions).
+| Area | Classic | New UI |
+|---|---|---|
+| Loading | the files of `web/<package>/js/` load once in the page, on one global `OB` | the `newui/` files run once per dialog opening, on that dialog's `OB`: no state survives between openings, and one dialog cannot affect another |
+| SmartClient | classes, popups, forms and cell components (`clientclass`) | not available: `openDynamicForm`, `grid.setRowActions` and the declarative capabilities of [new-javascript-code.md](./new-javascript-code.md) cover the common cases |
+| Arrays and strings | SmartClient methods on every array and string | native methods only ([Writing a module file](#writing-a-module-file)) |
+| Messages | HTML, inline `onclick` | sanitized HTML; links as message actions |
+| Text parameter change | fires when the field loses the focus | fires while typing, after a 250 ms pause: a change function that shows a message shows it sooner |
+| Window customizations | window field changes, toolbar buttons, form `clientclass` displays, standard view extensions | not loaded by this mechanism, which covers the JavaScript of the Defined Processes only |
+| Hooks by identifier | — | `OB.NewUI.processes[id]` / `OB.NewUI.parameters[id]` have no Classic counterpart: they are for New UI code with no Classic name |
 
 ## Main files
 
 - Backend (`com.etendoerp.metadata`): `service/UiExtensionsService.java`; `builders/ProcessDefinitionBuilder.java`
   and `builders/ParameterBuilder.java` (Classic names in the process JSON); `AD_MESSAGE.xml`.
 - Client: `utils/processes/definition/uiExtensions.ts` (loader), `uiExtensionFailures.ts`,
-  `classicFunctionNames.ts` (precedence, delegating bodies, runner); `components/UiExtensionsPreloader.tsx`;
-  `components/ProcessModal/ProcessDefinitionModal.tsx` and `hooks/useParameterChangeHooks.ts` (binding);
+  `classicFunctionNames.ts` (precedence, delegating bodies, runner), `hookConventions.ts` (calling conventions),
+  `manualHandler.ts` (manual processes), `gridDictionaryHooks.ts` (grid dictionary functions),
+  `registryNames.ts` (`OB.NewUI` names and the `newUiSignature` marker); `components/UiExtensionsPreloader.tsx`;
+  `components/ProcessModal/ProcessDefinitionModal.tsx`, `hooks/useParameterChangeHooks.ts` and
+  `WindowReferenceGrid.tsx` (binding);
   `app/api/erp/[...slug]/route.ts` (revalidation); `packages/api-client/src/api/uiExtensions.ts`.
 - Example module: `com.etendoerp.reportvaluationstock` (`web/com.etendoerp.reportvaluationstock/newui/`).
 - Migration of the stored code to module files (generator and equivalence check):
