@@ -606,6 +606,25 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       );
     });
 
+    test("keeps the script's own message when a Classic Pick & Execute onProcess fails its validation", async () => {
+      const scriptMessage = "Select at least one line";
+      mockExecuteStringFunction.mockImplementationOnce(async () => {
+        messageBar.setMessage("error", null, scriptMessage);
+        return CLASSIC_VALIDATION_FAILED;
+      });
+      const container = renderModal(
+        namedButton({ clientSideValidation: ON_PROCESS_NAME, uIPattern: "OBUIAPP_PickAndExecute" })
+      );
+      await clickExecuteButton(container);
+
+      await waitFor(() => expect(mockExecuteStringFunction).toHaveBeenCalled());
+      expect(getMessageBarState()?.html).toBe(scriptMessage);
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
+        expect.anything()
+      );
+    });
+
     test("keeps the EM_ETMETA_* field first", async () => {
       const fieldBody = "async () => ({ severity: 'success', text: 'field' })";
       const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME, etmetaOnprocess: fieldBody }));
