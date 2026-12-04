@@ -1066,8 +1066,8 @@ describe("scriptProxies", () => {
       const form = createFormProxy(handle, PARAMETERS, controller);
 
       const fields = call(form.getFields)() as Array<{ name: string }>;
-      expect(fields.map((f) => f.name)).toEqual(["amount", "currency"]);
-      expect((call(form.getField)(0) as { name: string }).name).toBe("amount");
+      expect(fields.map((f) => f.name)).toEqual(["amount_col", "c_currency_id"]);
+      expect((call(form.getField)(0) as { name: string }).name).toBe("amount_col");
       expect(form.values).toEqual({ amount: 1, currency: "USD", amount_col: 1, c_currency_id: "USD" });
 
       const field = { name: "extra", reference: "10" };
@@ -1207,6 +1207,27 @@ describe("scriptProxies", () => {
 
     it("has no grid scope without a modal scope", () => {
       expect(gridScopeOf(undefined, "grid")).toBeUndefined();
+    });
+  });
+
+  describe("Classic item.name", () => {
+    const translated = { ...param("Importe", "amount_col"), id: "P1" } as ProcessParameter;
+
+    it("is the column name, whatever the language of the parameter name", () => {
+      const { handle } = makeFormHandle({ Importe: 5 });
+      const item = createItemProxy(handle, "Importe", {}, undefined, undefined, translated);
+      expect(item.name).toBe("amount_col");
+      expect(item.getValue()).toBe(5);
+    });
+
+    it("finds the same item again by its name", () => {
+      const form = createFormProxy(makeFormHandle({ Importe: 5 }).handle, { amount_col: translated });
+      const item = form.getItem("Importe");
+      expect(form.getItem(item.name).getValue()).toBe(5);
+    });
+
+    it("keeps the form key for an item without a parameter (a grid column)", () => {
+      expect(createItemProxy(makeFormHandle().handle, "amount").name).toBe("amount");
     });
   });
 

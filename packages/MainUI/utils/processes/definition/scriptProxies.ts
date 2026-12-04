@@ -1098,7 +1098,9 @@ export function createItemProxy(
   parameter?: ProcessParameter
 ): ItemProxy {
   const item: ItemProxy = {
-    name: paramName,
+    // Classic `item.name` is the column name (`dBColumnName`), as Classic names the form items: scripts compare it
+    // with column names and it does not change with the language. `paramName` stays the form key behind the item.
+    name: parameter?.dBColumnName || paramName,
     getValue: () => coerceParamValue(form.getValues(paramName), parameter),
     setValue: (value: unknown) => applyValue(form, paramName, value),
     getElementValue: () => displayedText(form, paramName),
