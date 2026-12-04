@@ -13,10 +13,6 @@
     {
       "recordId": "0661406A983B4D8EA611F8596F114D52",
       "kind": "onProcess"
-    },
-    {
-      "recordId": "0661406A983B4D8EA611F8596F114D52",
-      "kind": "onLoad"
     }
   ],
   "removedHooks": [
