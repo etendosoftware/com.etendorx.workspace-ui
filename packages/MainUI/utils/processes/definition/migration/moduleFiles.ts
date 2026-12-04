@@ -82,9 +82,10 @@ export interface MigrationRules {
   removedHooks: readonly HookRef[];
   /**
    * Hooks whose code comes from elsewhere instead of the column: code never published, or code updated for the New UI
-   * (it replaces the column's), with the reason.
+   * (it replaces the column's), with the reason. A module scope can come from here too (`kind: "moduleScope"`): code a
+   * process needs at load time, such as a function bound by its dictionary name.
    */
-  addedHooks: ReadonlyArray<HookRef & { code: string; reason?: string }>;
+  addedHooks: ReadonlyArray<PatchRef & { code: string; reason?: string }>;
   /**
    * Changes to the migrated code of a hook or a module scope, the only exceptions to moving the code verbatim: to keep
    * Classic parity once it is shared by name, or to bring it up to date with Classic. Several patches of the same
@@ -222,9 +223,11 @@ export function collectProcessMigration(
       migration.problems.push(`${slot.kind} of ${slot.recordId} has code but no Classic name nor registry rule`);
     }
   }
-  const scope = (values.get(valueKey(PAYSCRIPT_COLUMN, process.id)) ?? "").trim();
+  const scopeRef: PatchRef = { recordId: process.id, kind: MODULE_SCOPE_KIND };
+  const addedScope = rules.addedHooks.find((hook) => sameHook(hook, scopeRef));
+  const scope = (addedScope?.code ?? values.get(valueKey(PAYSCRIPT_COLUMN, process.id)) ?? "").trim();
   if (scope && classifyPayscriptBody(scope) === "module") {
-    migration.moduleScope = applyPatches(scope, { recordId: process.id, kind: MODULE_SCOPE_KIND }, rules);
+    migration.moduleScope = applyPatches(scope, scopeRef, rules);
   } else if (scope) {
     migration.problems.push(`${PAYSCRIPT_COLUMN} of ${process.id} is a PayScript DSL, not a module scope`);
   }

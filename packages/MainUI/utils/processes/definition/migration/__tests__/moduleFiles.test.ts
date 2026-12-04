@@ -112,6 +112,17 @@ describe("collectProcessMigration", () => {
     expect(migration.moduleScope).toContain("OB.ACME.helper = helper;\nreturn {");
   });
 
+  it("takes the module scope of a process from a rule when it has none in its column", () => {
+    const scope = "OB.ACME.selectionChanged = (grid) => grid.refresh();\nreturn {};";
+    const migration = collectProcessMigration(
+      reportProcess(),
+      reportValues({ [valueKey("EM_ETMETA_PAYSCRIPT_LOGIC", PROCESS_ID)]: "" }),
+      { ...NO_RULES, addedHooks: [{ recordId: PROCESS_ID, kind: MODULE_SCOPE_KIND, code: scope }] }
+    );
+
+    expect(migration.moduleScope).toBe(scope);
+  });
+
   it("does not take a PayScript DSL as module scope", () => {
     const values = reportValues({ [valueKey("EM_ETMETA_PAYSCRIPT_LOGIC", PROCESS_ID)]: "{ rules: [] }" });
 
