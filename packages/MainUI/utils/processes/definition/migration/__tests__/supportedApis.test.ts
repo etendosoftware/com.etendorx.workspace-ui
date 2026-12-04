@@ -1,16 +1,24 @@
 import { createOBShim } from "@/utils/ob/obShim";
 import { isc } from "@/utils/processes/definition/dialogs";
-import { SUPPORTED_APIS } from "@/utils/processes/definition/migration/supportedApis";
+import {
+  type ApiReceiver,
+  HOOK_PROVIDED_APIS,
+  SUPPORTED_APIS,
+} from "@/utils/processes/definition/migration/supportedApis";
 import { createGridProxy, createViewProxy, isDeferredApi } from "@/utils/processes/definition/scriptProxies";
 
 const noop = () => undefined;
 /** A controller whose every method exists, so every member the proxies can make live is live. */
 const anyController = new Proxy({}, { get: () => jest.fn(() => []) });
 
-/** The live (not deferred) members of an object, sorted. */
-const liveMembers = (target: object) =>
+/**
+ * The live members of a proxy, sorted: not deferred, and not one the hooks fill in later (`HOOK_PROVIDED_APIS`, such
+ * as the view the platform links to a grid).
+ */
+const liveMembers = (target: object, receiver: ApiReceiver) =>
   Object.keys(target)
     .filter((key) => !isDeferredApi((target as Record<string, unknown>)[key]))
+    .filter((key) => !(HOOK_PROVIDED_APIS[receiver] ?? []).includes(key))
     .sort();
 
 /** The paths of the OB shim, up to three levels. */
@@ -49,7 +57,7 @@ describe("SUPPORTED_APIS", () => {
         createGridProxy({ rows: [], selectedRecords: [] }, anyController as never, { show: noop, hide: noop } as never),
     ],
   ] as const)("lists exactly the live members of the %s proxy", (receiver, build) => {
-    expect([...SUPPORTED_APIS[receiver]].sort()).toEqual(liveMembers(build()));
+    expect([...SUPPORTED_APIS[receiver]].sort()).toEqual(liveMembers(build(), receiver));
   });
 
   it("lists exactly the isc members", () => {

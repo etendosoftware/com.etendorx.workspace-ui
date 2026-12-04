@@ -716,6 +716,9 @@ function assignDeferred(target: Record<string, unknown>, prefix: string, methods
  */
 const DEFERRED_GRID_NOOP_METHODS = ["fetchData", "invalidateCache", "refreshGrid"] as const;
 
+/** Properties the platform sets on a grid handle after building it: its view and its `OB.OnChangeRegistry` identity. */
+const GRID_PLATFORM_PROPERTIES = ["view", "ID", "parameterName"] as const;
+
 /** Assigns no-op stubs for the given method names onto `target` (overrides any throwing stub). */
 function assignDeferredNoop(target: Record<string, unknown>, methods: readonly string[]): void {
   for (const method of methods) {
@@ -1330,6 +1333,11 @@ export function createGridProxy(
   }
   assignGridVisibility(gridProxy, visibility);
   assignClassicGridReads(gridProxy);
+  // Declared as own properties so the platform's later writes (`grid.view = view`, the registry identity) stay on
+  // this handle: in the script scope they would be shared by every handle and invisible to `grid.fireOnPause`.
+  for (const property of GRID_PLATFORM_PROPERTIES) {
+    gridProxy[property] = undefined;
+  }
   return withScriptScope(gridProxy, scriptScope);
 }
 

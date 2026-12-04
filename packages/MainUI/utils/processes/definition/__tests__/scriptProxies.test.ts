@@ -1205,6 +1205,28 @@ describe("scriptProxies", () => {
       ).toBeUndefined();
     });
 
+    it("keeps the view the platform links to a grid on that handle, so fireOnPause defers through it", () => {
+      const scope = {};
+      const fireOnPause = jest.fn();
+      const grid = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        makeGridController(),
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      grid.view = { fireOnPause };
+      const action = jest.fn();
+
+      call(grid.fireOnPause)("settle", action, 200);
+
+      expect(fireOnPause).toHaveBeenCalledWith("settle", action, 200);
+      expect(action).not.toHaveBeenCalled();
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, makeGridController(), undefined, gridScopeOf(scope, "grid"))
+          .view
+      ).toBeUndefined();
+    });
+
     it("has no grid scope without a modal scope", () => {
       expect(gridScopeOf(undefined, "grid")).toBeUndefined();
     });
