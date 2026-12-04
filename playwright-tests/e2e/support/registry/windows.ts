@@ -75,6 +75,14 @@ export const WINDOWS = {
   manageRequisitions: { search: "requi", menuId: "1004400000", breadcrumb: /Manage Requisitions/i, landing: "grid" },
   landedCost: { search: "lande", menuId: "D0EB635DAB004B16B636122FEA516898", breadcrumb: /Landed Cost/i },
 
+  // ── Application Dictionary / OpenAPI (System Administrator only) ─────────
+  openApiFlows: {
+    search: "OpenAPI",
+    menuId: "BCFBE850D42148D1BD1E7003206AC275",
+    breadcrumb: /OpenAPI Flows/i,
+    landing: "grid",
+  },
+
   // ── Pricing ──────────────────────────────────────────────────────────────
   discountsAndPromotions: { search: "discoun", menuId: "800117", breadcrumb: /Discounts and Promotions/i },
 
