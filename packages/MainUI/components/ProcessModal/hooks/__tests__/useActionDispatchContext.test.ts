@@ -141,3 +141,36 @@ describe("useActionDispatchContext — registration", () => {
     expect(launcherRefresh).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useActionDispatchContext — openUrl", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("refreshes the launching tab once the opened window closes, when the hand-off asks for it", () => {
+    const popup = { closed: false } as Window;
+    const open = jest.spyOn(window, "open").mockReturnValue(popup);
+    const params = baseParams();
+    renderHook(() => useActionDispatchContext(params));
+
+    getActionDispatchContext()?.openUrl({ url: "https://bank.example.com", refreshOnClose: true });
+    jest.advanceTimersByTime(3000);
+    expect(params.refreshParentGrid).not.toHaveBeenCalled();
+
+    (popup as { closed: boolean }).closed = true;
+    jest.advanceTimersByTime(1000);
+    expect(params.refreshParentGrid).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it("does not watch a window the browser blocked", () => {
+    const open = jest.spyOn(window, "open").mockReturnValue(null);
+    const params = baseParams();
+    renderHook(() => useActionDispatchContext(params));
+
+    getActionDispatchContext()?.openUrl({ url: "https://bank.example.com", refreshOnClose: true });
+    jest.advanceTimersByTime(5000);
+
+    expect(params.refreshParentGrid).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+});

@@ -38,7 +38,8 @@ import {
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import {
   buildOpenUrlFallbackAction,
-  openExternalWindow,
+  openExternalWindowHandle,
+  watchWindowClose,
   resolveErpHostedUrl,
 } from "@/utils/processes/definition/openUrl";
 import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
@@ -144,13 +145,14 @@ export function useActionDispatchContext({
         // The window is opened after an await, so the browser may treat it as a
         // non-gesture popup and block it. Offer a direct click instead of
         // silently losing the hand-off.
-        const opened = openExternalWindow(resolved);
+        const opened = openExternalWindowHandle(resolved);
         if (!opened) {
           messageBar.setMessage("warning", null, t("process.popupBlocked"), [
             buildOpenUrlFallbackAction(resolved, t("process.openLink")),
           ]);
         }
         if (payload.refreshRecord) refreshParentGrid();
+        if (payload.refreshOnClose && opened) watchWindowClose(opened, refreshParentGrid);
         // Keep the modal open when blocked: closing it would unmount the banner
         // that carries the only remaining way to reach the URL.
         if (payload.closeModal && opened) closeModal();
