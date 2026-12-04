@@ -24,6 +24,9 @@ const UPLOAD_ONLY_DEFINITION = {
   },
   etmetaOnload: null,
   etmetaOnprocess: null,
+  // The module files bind Add Payment's scripts by their Classic names too (ETC-86): no names, no scripts.
+  loadFunction: null,
+  clientSideValidation: null,
 };
 
 /**
