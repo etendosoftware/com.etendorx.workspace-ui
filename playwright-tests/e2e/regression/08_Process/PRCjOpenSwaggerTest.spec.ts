@@ -32,7 +32,10 @@ test.describe("OpenAPI Flows - Open Swagger @regression @process", () => {
   for (const { title, base } of FLOW_NAMES) {
     test(`opens the Swagger UI of the selected flow in a new tab (${title})`, async ({ app, data, page }) => {
       const flowName = data.uniqueValue(base);
-      await app.auth.switchProfile({ roleName: ROLE.SYSTEM_ADMINISTRATOR.name });
+      // A system role on an instance without purpose (a fresh database) is asked for it: the dialog is closed
+      await app.instancePurpose.runAndDismiss(() =>
+        app.auth.switchProfile({ roleName: ROLE.SYSTEM_ADMINISTRATOR.name })
+      );
       await app.sidebar.navigateTo("openApiFlows");
       await app.toolbar.newRecord();
       await app.field.fill("Name", flowName);
