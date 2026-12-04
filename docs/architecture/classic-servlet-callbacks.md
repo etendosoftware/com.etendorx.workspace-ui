@@ -48,12 +48,18 @@ Run against Etendo Classic with the Bank Integration module (`com.etendoerp.psd2
 The servlet extends `HttpBaseServlet`, so it does not demand a login, but its redirect builder reads the language from
 `OBContext`. The callback therefore only works in a browser that already holds a Classic session for the same context
 (the one used in Classic to start the bank connection). A browser that only used the New UI has a token, not a Classic
-session. By its code, `/meta/legacy/redirect?location=…&token=…` (what the New UI uses to open a legacy window) also
-starts a Classic session from the token; this was not run against the servlet, because the environment used here has no
-metadata module.
+session. `/meta/legacy/redirect?location=…&token=…` (what the New UI uses to open a legacy window) does start a Classic
+session from the token. Verified with `com.etendoerp.metadata` 1.4.1 installed:
+
+| Step | Result |
+|------|--------|
+| `GET /etendo/aisConnectionCallback`, no session | HTTP 500 |
+| `GET /etendo/meta/legacy/redirect?location=/aisConnectionCallback&token=<JWT>` | HTTP 200, sets `JSESSIONID` |
+| `GET /etendo/aisConnectionCallback` with that `JSESSIONID` | 302 to `BankAuthSuccessPage.html` (success title) |
+| Same, with an unknown `financialAccountId` | 302 to `BankAuthSuccessPage.html` with `title=Error` |
 
 Consequence for the integration: start the connection from a browser where the Classic session exists, or open a legacy
-window first. Making the servlet work with no session needs a change in the module (fall back to a default language
+window first (the New UI does this through `/meta/legacy/redirect`). Making the servlet work with no session needs a change in the module (fall back to a default language
 when `OBContext` is null); it is not a New UI change.
 
 ## Checklist for an integration
