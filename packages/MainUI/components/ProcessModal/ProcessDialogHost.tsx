@@ -18,6 +18,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { Backdrop, CircularProgress, Typography } from "@mui/material";
 import ActionModal from "@workspaceui/componentlibrary/src/components/ActionModal";
 import type { ActionButton } from "@workspaceui/componentlibrary/src/components/ActionModal/types";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -29,6 +30,38 @@ import {
   resolveDialog,
   subscribeDialogs,
 } from "@/utils/processes/definition/dialogs";
+import { clearPrompt, getPrompt, subscribePrompt } from "@/utils/processes/definition/promptStore";
+
+/**
+ * The processing indicator a script shows with `isc.showPrompt(message)` until `isc.clearPrompt()`: it covers the
+ * modal and announces the message to screen readers.
+ */
+function ProcessPrompt() {
+  const message = useSyncExternalStore(subscribePrompt, getPrompt, getPrompt);
+
+  // A prompt still shown when the modal closes must not stay for the next one.
+  useEffect(() => () => clearPrompt(), []);
+
+  if (message === null) return null;
+
+  return (
+    // The backdrop hides itself from assistive technology by default: this one carries the message to announce.
+    <Backdrop
+      open
+      aria-hidden={false}
+      sx={{
+        zIndex: (theme) => theme.zIndex.modal + 1,
+        flexDirection: "column",
+        gap: 2,
+        color: (theme) => theme.palette.common.white,
+      }}>
+      <CircularProgress color="inherit" aria-hidden />
+      <Typography component="output" aria-live="polite">
+        {message}
+      </Typography>
+    </Backdrop>
+  );
+}
 
 /**
  * Renders the active process dialog (`confirm` / `warn` / `say`) requested by a
@@ -38,13 +71,22 @@ import {
  * resolves to `false` (the safe default) instead of hanging.
  */
 export default function ProcessDialogHost() {
-  const { t } = useTranslation();
   const current = useSyncExternalStore(subscribeDialogs, peekDialog, peekDialog);
 
   // Resolve any dialog still pending when the host unmounts (modal closed).
   useEffect(() => () => clearDialogs(false), []);
 
-  if (!current) return null;
+  return (
+    <>
+      <ProcessPrompt />
+      {current && <ScriptDialog current={current} />}
+    </>
+  );
+}
+
+/** One dialog of the queue, with the buttons of its kind. */
+function ScriptDialog({ current }: { current: DialogRequest }) {
+  const { t } = useTranslation();
 
   const defaultTitle = (kind: DialogKind): string => {
     switch (kind) {

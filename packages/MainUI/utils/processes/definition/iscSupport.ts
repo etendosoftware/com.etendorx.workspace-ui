@@ -16,9 +16,22 @@
  */
 
 /**
- * The members of the Classic `isc` namespace the New UI offers to process scripts (`dialogs.ts`). Any other `isc`
- * member is SmartClient, which the New UI does not run. Kept free of imports so the migration tooling can load it.
+ * The members of the Classic `isc` namespace the New UI offers to process scripts (`dialogs.ts`): the dialogs, the
+ * message bar types, the utility functions (`iscUtilities.ts`) and the processing prompt (`promptStore.ts`). Any other
+ * `isc` member is SmartClient, which the New UI does not run. Kept free of imports so the migration tooling can load it.
  */
-export const SUPPORTED_ISC_MEMBERS = ["confirm", "ask", "warn", "say", "OBMessageBar"] as const;
+export const SUPPORTED_ISC_MEMBERS = [
+  "confirm",
+  "ask",
+  "warn",
+  "say",
+  "OBMessageBar",
+  "isA",
+  "addProperties",
+  "clone",
+  "shallowClone",
+  "showPrompt",
+  "clearPrompt",
+] as const;
 
 export type SupportedIscMember = (typeof SUPPORTED_ISC_MEMBERS)[number];

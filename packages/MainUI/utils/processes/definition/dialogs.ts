@@ -34,6 +34,8 @@
  */
 
 import type { SupportedIscMember } from "./iscSupport";
+import { addProperties, clone, isA, shallowClone } from "./iscUtilities";
+import { clearPrompt, showPrompt } from "./promptStore";
 import { logger } from "@/utils/logger";
 import { MESSAGE_BAR_TYPES } from "./messageBarStore";
 
@@ -184,10 +186,19 @@ export function say(
 }
 
 /** Classic `isc` namespace shim, mirroring the standalone helpers. */
-export const isc = { confirm, ask, warn, say, OBMessageBar: MESSAGE_BAR_TYPES } satisfies Record<
-  SupportedIscMember,
-  unknown
->;
+export const isc = {
+  confirm,
+  ask,
+  warn,
+  say,
+  OBMessageBar: MESSAGE_BAR_TYPES,
+  isA,
+  addProperties,
+  clone,
+  shallowClone,
+  showPrompt,
+  clearPrompt,
+} satisfies Record<SupportedIscMember, unknown>;
 
 /** Shape of the dialog helpers injected into the process script context. */
 export interface DialogScriptApi {

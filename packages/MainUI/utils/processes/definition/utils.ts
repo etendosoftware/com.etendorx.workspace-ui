@@ -49,6 +49,8 @@ export interface ProcessContextCredentials {
    * window-scoped preferences even when the script passes no window id.
    */
   windowId?: string;
+  /** Etendo Classic base URL, for `OB.Application.contextUrl` and `OB.Utilities.getLocationUrlWithoutFragment`. */
+  classicHost?: string | null;
 }
 
 /**
@@ -223,7 +225,7 @@ export const buildContextResponse = <T>(data: T): ProcessContextResponse<T> => {
  * await executeStringFunction(onLoad, { Metadata, ...ctx }, processDefinition, args);
  */
 export function buildProcessScriptContext(credentials: ProcessContextCredentials): ProcessScriptContext {
-  const { token, getCsrfToken, getLabel, language, user, windowId } = credentials;
+  const { token, getCsrfToken, getLabel, language, user, windowId, classicHost } = credentials;
 
   const authHeaders = (): Record<string, string> => ({
     "Content-Type": "application/json;charset=UTF-8",
@@ -308,7 +310,16 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     callAction(handler, params, { queryParams });
   const fetchDatasource = (entity: string, payload: Record<string, unknown>) =>
     datasource.get(entity, payload) as Promise<{ data: unknown }>;
-  const OB = createOBShim({ getLabel, language, dispatchBuiltinAction, remoteCall, fetchDatasource, user, windowId });
+  const OB = createOBShim({
+    getLabel,
+    language,
+    dispatchBuiltinAction,
+    remoteCall,
+    fetchDatasource,
+    user,
+    windowId,
+    classicHost,
+  });
 
   return {
     callAction,

@@ -175,6 +175,28 @@ describe("createOBShim", () => {
     expect(hasNewUiSignature(fn)).toBe(true);
   });
 
+  it("exposes every Classic OB.Constants value", () => {
+    const { Constants } = createOBShim();
+    expect(Constants).toMatchObject({ ID: "id", SUCCESS: "success", ERROR: "error", FIELDSEPARATOR: "$" });
+  });
+
+  it("builds Classic URLs from the configured Classic host", () => {
+    const ob = createOBShim({ classicHost: "https://erp.example.com/etendo" });
+    expect(ob.Application.contextUrl).toBe("https://erp.example.com/etendo/");
+    expect(ob.Utilities.getLocationUrlWithoutFragment()).toBe("https://erp.example.com/etendo/");
+  });
+
+  it("uses the page address without its fragment when no Classic host is configured", () => {
+    expect(createOBShim().Utilities.getLocationUrlWithoutFragment()).toBe(window.location.href.split("#")[0]);
+  });
+
+  it("escapes the XML special characters", () => {
+    expect(createOBShim().Utilities.encodeXMLEscape(`<a href="x">Tom & 'Jerry'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;Tom &amp; &apos;Jerry&apos;&lt;/a&gt;"
+    );
+    expect(createOBShim().Utilities.encodeXMLEscape(null)).toBe("");
+  });
+
   it("gives each OB its own OB.OnChangeRegistry", () => {
     const first = createOBShim();
     first.OnChangeRegistry.register("P", "field", jest.fn());

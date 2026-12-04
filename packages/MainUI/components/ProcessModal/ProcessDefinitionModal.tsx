@@ -28,6 +28,7 @@
  * - Response message display and success/error states
  *
  */
+import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { type FieldValues, FormProvider, useForm, useFormState, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
@@ -381,6 +382,7 @@ function ProcessDefinitionModalContent({
   const triggerRecovery = useWindowStore((s) => s.triggerRecovery);
   const isRecoveryLoading = useWindowStore((s) => s.isRecoveryLoading);
 
+  const { config: runtimeConfig } = useRuntimeConfig();
   const [processDefinition, setProcessDefinition] = useState(button.processDefinition);
   const processId = processDefinition.id;
 
@@ -398,8 +400,9 @@ function ProcessDefinitionModalContent({
         language,
         user,
         windowId: tab?.window,
+        classicHost: runtimeConfig?.etendoClassicHost,
       }),
-    [token, getCsrfToken, getLabel, language, user, tab?.window, open, processId]
+    [token, getCsrfToken, getLabel, language, user, tab?.window, runtimeConfig?.etendoClassicHost, open, processId]
   );
 
   // Shared module scope: when em_etmeta_payscript_logic holds a JS module body

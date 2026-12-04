@@ -5,14 +5,14 @@ const file = (module: string, content: string, path = "js/process.js") => ({ mod
 describe("inventoryMissingApis", () => {
   it("lists the OB paths and members the New UI does not offer, the most used first", () => {
     const missing = inventoryMissingApis([
-      file("com.acme", "OB.Utilities.getLocationUrlWithoutFragment(); view.isShowingForm; view.isShowingForm;"),
+      file("com.acme", "OB.Utilities.openProcessPopup(); view.isShowingForm; view.isShowingForm;"),
       file("com.other", "view.isShowingForm; grid.selectedIds;"),
     ]);
 
     expect(missing).toEqual([
       { api: "view.isShowingForm", uses: 3, files: ["com.acme/js/process.js", "com.other/js/process.js"] },
       { api: "grid.selectedIds", uses: 1, files: ["com.other/js/process.js"] },
-      { api: "OB.Utilities.getLocationUrlWithoutFragment", uses: 1, files: ["com.acme/js/process.js"] },
+      { api: "OB.Utilities.openProcessPopup", uses: 1, files: ["com.acme/js/process.js"] },
     ]);
   });
 

@@ -15,7 +15,6 @@
  *************************************************************************
  */
 
-import { IDENTIFIER_KEY } from "@/utils/columnsConstants";
 import { MESSAGE_BAR_TYPES } from "@/utils/processes/definition/messageBarStore";
 import {
   markNewUiSignature,
@@ -28,12 +27,13 @@ import { createAction } from "./action";
 import { createDatasourceManager } from "./datasource";
 import { createFormat } from "./format";
 import { createI18N } from "./i18n";
-import { createOnChangeRegistry, FIELD_SEPARATOR } from "./onChangeRegistry";
+import { OB_CONSTANTS } from "./constants";
+import { createOnChangeRegistry } from "./onChangeRegistry";
 import { JSToOBMasked } from "./number";
 import { createRemoteCallManager } from "./remoteCallManager";
 import { createStyles } from "./styles";
 import type { OBPropertyStore, OBShim, OBShimDeps, OBUser } from "./types";
-import { generateRandomString } from "./utilities";
+import { classicContextUrl, encodeXMLEscape, generateRandomString } from "./utilities";
 
 /** SmartClient compound-field separator backing `OB.Constants.FIELDSEPARATOR`. */
 
@@ -96,9 +96,12 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
       Number: { JSToOBMasked },
       Action: createAction({ dispatchBuiltinAction: deps.dispatchBuiltinAction }),
       generateRandomString,
+      encodeXMLEscape,
+      getLocationUrlWithoutFragment: () => classicContextUrl(deps.classicHost),
     },
+    Application: { contextUrl: classicContextUrl(deps.classicHost) },
     Styles: createStyles(),
-    Constants: { FIELDSEPARATOR: FIELD_SEPARATOR, IDENTIFIER: IDENTIFIER_KEY },
+    Constants: OB_CONSTANTS,
     MessageBar: MESSAGE_BAR_TYPES,
     TestRegistry: {
       register: () => {

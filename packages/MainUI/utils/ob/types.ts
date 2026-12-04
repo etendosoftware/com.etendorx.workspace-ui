@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import type { OB_CONSTANTS } from "./constants";
 import type { OBOnChangeRegistry } from "./onChangeRegistry";
 
 /**
@@ -69,6 +70,8 @@ export interface OBShimDeps {
    * still resolves the window-scoped entry, as classic does through the view.
    */
   windowId?: string;
+  /** Etendo Classic base URL, for `OB.Application.contextUrl` and `OB.Utilities.getLocationUrlWithoutFragment`. */
+  classicHost?: string | null;
 }
 
 /** Where classic `OB.I18N.getLabelFromServer` delivers a label: `object[property] = label`, or a call when a function. */
@@ -127,6 +130,9 @@ export interface OBUtilities {
     allowDigits?: boolean,
     allowSpecialChars?: boolean
   ) => string;
+  encodeXMLEscape: (text: unknown) => string;
+  /** URL of the Classic context, ending in `/` (see `classicContextUrl`). */
+  getLocationUrlWithoutFragment: () => string;
 }
 
 export interface OBPropertyStore {
@@ -149,11 +155,12 @@ export interface OBPropertyStore {
  * compound display-field keys, e.g. `'currency' + OB.Constants.FIELDSEPARATOR + OB.Constants.IDENTIFIER`
  * → `'currency$_identifier'`.
  */
-export interface OBConstants {
-  /** SmartClient compound-field separator (`"$"`); joins a field with a sub-property. */
-  FIELDSEPARATOR: string;
-  /** Suffix of the display column holding an FK's identifier (`"_identifier"`). */
-  IDENTIFIER: string;
+export type OBConstants = typeof OB_CONSTANTS;
+
+/** Classic `OB.Application`: the data of the Etendo Classic application the scripts read. */
+export interface OBApplication {
+  /** URL of the Classic context, ending in `/`. */
+  contextUrl: string;
 }
 
 /** Classic `OB.User` identity, mapped 1:1 from the session user (`OB.User.id` is `AD_User_ID`). */
@@ -250,6 +257,7 @@ export interface OBShim {
   Utilities: OBUtilities;
   /** Classic `OB.Constants.*` identifiers (e.g. `FIELDSEPARATOR`, `IDENTIFIER`). */
   Constants: OBConstants;
+  Application: OBApplication;
   Styles: Record<string, unknown>;
   /** Classic `OB.MessageBar.TYPE_*` severity constants. */
   MessageBar: Record<string, string>;
