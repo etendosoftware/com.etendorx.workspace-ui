@@ -679,7 +679,7 @@ This deferral is intentional: read-only data is always safe, and any unported ac
 ### 7.3 `form`, `item`, and `grid` proxies
 
 - **Form** (`view.theForm`): `getItem(name)`, `getValue(name)`, `getValues()`/`values`,
-  `getField(i)`/`getFields()`, `hideItem(name)`, `addField(field)`/`removeField(target)`, `focusInItem(name)`,
+  `getField(nameOrIndex)`/`getFields()`, `hideItem(name)`, `addField(field)`/`removeField(target)`, `focusInItem(name)`,
   `redraw()`/`markForRedraw()`. Mutations delegate to the modal's `FieldController` and reuse the
   existing reactive mechanisms (e.g. `setRequired` → the parameter's `mandatory`, `show`/`hide` → the
   script-logic field store, where the script wins).
