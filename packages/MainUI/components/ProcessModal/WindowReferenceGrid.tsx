@@ -3858,12 +3858,24 @@ const WindowReferenceGrid = ({
     setTransformData: (transform) => {
       rowsTransformRef.current = transform;
     },
-    setFetchHeld,
+    // The grid's script scope keeps the hold too, so a grid mounted again (a refresh) holds or requests as now.
+    setFetchHeld: (held) => {
+      setFetchHeld(held);
+      const scope = gridScopeOf(viewData?.scriptScope, parameter.name);
+      if (!scope) return;
+      if (held) scope[DATA_SOURCE_PROPERTY] = null;
+      else delete scope[DATA_SOURCE_PROPERTY];
+    },
     fetchHeld,
     removeRowAt,
     getColumnFilterValues: () => columnFiltersToValues(columnFilters, rawColumns),
     setColumnFilterValues: (values) => {
       const filters = valuesToColumnFilters(values, rawColumns);
+      // Classic `filterByEditor()` always requests the data: with the same filters, request it again.
+      if (JSON.stringify(filters) === JSON.stringify(appliedTableFilters)) {
+        refetch?.();
+        return;
+      }
       setColumnFilters(filters);
       setAppliedTableFilters(filters);
     },
