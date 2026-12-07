@@ -424,3 +424,21 @@ describe("Classic grid Super", () => {
     ]);
   });
 });
+
+describe("Classic multi selector value", () => {
+  const MULTI = { name: "Document Type", dBColumnName: "document_type", reference: "87E6CFF8F71548AFA33F181C317970B5" };
+
+  it("reads the selected ids as an array, as OBMultiSelectorItem.getValue()", () => {
+    const { handle } = makeFormHandle({ "Document Type": "361, 304" });
+    const item = createItemProxy(handle, "Document Type", {}, makeController(), undefined, MULTI as never);
+
+    expect(item.getValue()).toEqual(["361", "304"]);
+  });
+
+  it("reads an empty selection as an empty array", () => {
+    const { handle } = makeFormHandle({ "Document Type": "" });
+    const item = createItemProxy(handle, "Document Type", {}, makeController(), undefined, MULTI as never);
+
+    expect(item.getValue()).toEqual([]);
+  });
+});

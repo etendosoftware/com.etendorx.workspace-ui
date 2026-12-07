@@ -33,7 +33,7 @@ import type {
   ProcessDefinition,
   ProcessParameter,
 } from "@workspaceui/api-client/src/api/types";
-import { isNumericReference } from "@/utils/form/constants";
+import { FIELD_REFERENCE_CODES, isNumericReference } from "@/utils/form/constants";
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import { openParameterDialog } from "./parameterDialogStore";
 import { parameterLabel } from "./uniqueParameterNames";
@@ -1221,12 +1221,26 @@ function assignItemCanvas(
 }
 
 /**
+ * Classic `OBMultiSelectorItem.getValue()`: the selected ids as an array (`[]` when empty). The form keeps them as a
+ * comma-separated text.
+ */
+function multiSelectorIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (typeof raw !== "string") return [];
+  return raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+}
+
+/**
  * Coerces a numeric parameter's raw form value to a Number, mirroring classic
  * SmartClient (an Integer/Number item returns a number from `getValue()`).
  * Non-numeric parameters, empty strings, `null` and already-numeric values are
  * returned unchanged, so truthiness checks (`allSet`) keep their classic meaning.
  */
 function coerceParamValue(raw: unknown, parameter?: ProcessParameter): unknown {
+  if (parameter?.reference === FIELD_REFERENCE_CODES.MULTI_SELECTOR.id) return multiSelectorIds(raw);
   if (!parameter || !isNumericReference(parameter.reference)) return raw;
   if (typeof raw !== "string" || raw.trim() === "") return raw;
   const asNumber = Number(raw);
