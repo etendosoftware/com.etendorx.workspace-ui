@@ -14,10 +14,8 @@
  *************************************************************************
  */
 
-import type { Menu } from "@workspaceui/api-client/src/api/types";
 import { notifyReportPopupBlocked, tryOpenReportPopup } from "@/utils/reportPopup";
 import {
-  findLiveMenuEntry,
   getManualProcessConfig,
   getManualProcessUrl,
   isClassicProcessMenuItem,
@@ -33,7 +31,6 @@ const TOKEN = "TOKEN123";
 const FORM = "Form";
 const MODULE_FORM_URL = "/com.example.module.ad_forms/ModuleForm.html";
 const CLASSIC_URL = "https://classic/url";
-const FORM_MENU_ID = "MENU_FORM";
 const POPUP_TEXTS = { title: "Blocked", openLabel: "Open" };
 const FORM_TITLE = "Settle";
 
@@ -167,24 +164,6 @@ describe("legacyMenuEntry", () => {
 
       expect(openSpy).toHaveBeenCalledTimes(2);
       expect(openSpy.mock.calls[1][0]).toBe(CLASSIC_URL);
-    });
-  });
-
-  describe("findLiveMenuEntry", () => {
-    const liveForm = buildItem({ id: FORM_MENU_ID, type: FORM, formId: "F1", formUrl: MODULE_FORM_URL });
-    const menu: Menu[] = [buildItem({ id: "FOLDER", type: "Folder", children: [liveForm] })];
-
-    it("finds the live entry with the same id and type", () => {
-      expect(findLiveMenuEntry(menu, { id: FORM_MENU_ID, type: FORM })).toBe(liveForm);
-    });
-
-    it("ignores an entry with the same id but another type", () => {
-      expect(findLiveMenuEntry(menu, { id: FORM_MENU_ID, type: "Window" })).toBeNull();
-    });
-
-    it("returns null when the menu does not have the entry", () => {
-      expect(findLiveMenuEntry(menu, { id: "MISSING", type: FORM })).toBeNull();
-      expect(findLiveMenuEntry(undefined, { id: FORM_MENU_ID, type: FORM })).toBeNull();
     });
   });
 });

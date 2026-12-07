@@ -24,7 +24,10 @@ import Sidebar, { MENU_SEARCH_EMPTY_MESSAGE } from "../Sidebar";
 import { useWindowStore } from "@/stores/windowStore";
 import { notifyReportPopupBlocked, tryOpenReportPopup } from "@/utils/reportPopup";
 import { preloadWindowViewSettings } from "@/utils/savedViews/defaultViews";
+import { useMenuProcessModalStore } from "@/stores/menuProcessModalStore";
+import { toast } from "sonner";
 
+const FORM = "Form";
 const mockOpenExternalMenuEntry = jest.fn();
 let capturedOnClick: (item: Menu) => void = () => {};
 let capturedOnItemHover: (item: Menu) => void = () => {};
@@ -78,6 +81,7 @@ jest.mock("@/stores/metadataStore", () => ({
     selector({ loadWindowData: jest.fn().mockResolvedValue({}), prefetchWindowData: jest.fn() }),
 }));
 
+jest.mock("sonner", () => ({ toast: { warning: jest.fn() } }));
 jest.mock("@/utils/reportPopup", () => ({ tryOpenReportPopup: jest.fn(), notifyReportPopupBlocked: jest.fn() }));
 
 const buildReportItem = (isModalProcess: boolean): Menu => ({
@@ -119,7 +123,25 @@ describe("Sidebar empty search message", () => {
 describe("Sidebar menu click dispatch", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOpenExternalMenuEntry.mockReturnValue(true);
     useWindowStore.getState().cleanState();
+    useMenuProcessModalStore.getState().close();
+  });
+
+  it("opens process-like entries in the menu process modal shared with the Home widgets (ETC-85)", () => {
+    clickMenuItem({ id: "MENU_PD", name: "Valued Stock Report", type: "ProcessDefinition" });
+
+    expect(useMenuProcessModalStore.getState()).toMatchObject({
+      isOpen: true,
+      button: expect.objectContaining({ id: "MENU_PD" }),
+    });
+    expect(useWindowStore.getState().windows).toEqual({});
+  });
+
+  it("tells the user when an entry cannot be opened (ETC-85)", () => {
+    clickMenuItem({ id: "MENU_FORM", name: FORM, type: FORM, formId: "UNKNOWN" });
+
+    expect(toast.warning).toHaveBeenCalledWith("drawer.entryCannotBeOpened");
   });
 
   it("delegates External entries to the external link opener", () => {
@@ -187,8 +209,8 @@ describe("Sidebar menu click dispatch", () => {
     let openSpy: jest.SpyInstance;
     const formItem: Menu = {
       id: "MENU_FORM",
-      name: "Form",
-      type: "Form",
+      name: FORM,
+      type: FORM,
       formId: "F1",
       formUrl: "/ad_forms/Form.html",
     };

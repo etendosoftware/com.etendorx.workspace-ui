@@ -40,9 +40,9 @@ const buildExternalEntry = (overrides: Partial<Menu> = {}): Menu => ({
   ...overrides,
 });
 
-const openEntry = (item: Menu) => {
+const openEntry = (item: Menu): boolean => {
   const { result } = renderHook(() => useOpenExternalMenuEntry());
-  result.current(item);
+  return result.current(item);
 };
 
 const getWindows = () => Object.values(useWindowStore.getState().windows);
@@ -62,7 +62,7 @@ describe("useOpenExternalMenuEntry", () => {
 
   describe("open link in browser", () => {
     it("opens the normalized URL in a new browser tab without creating an in-app tab", () => {
-      openEntry(buildExternalEntry({ openLinkInBrowser: true }));
+      expect(openEntry(buildExternalEntry({ openLinkInBrowser: true }))).toBe(true);
 
       expect(openSpy).toHaveBeenCalledWith(NORMALIZED_URL, "_blank");
       expect(notifyReportPopupBlocked).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe("useOpenExternalMenuEntry", () => {
 
   describe("open link inside the application", () => {
     it("opens an active in-app tab embedding the normalized URL", () => {
-      openEntry(buildExternalEntry({ openLinkInBrowser: false }));
+      expect(openEntry(buildExternalEntry({ openLinkInBrowser: false }))).toBe(true);
 
       const windows = getWindows();
       expect(openSpy).not.toHaveBeenCalled();
@@ -121,8 +121,9 @@ describe("useOpenExternalMenuEntry", () => {
   ])("does nothing when the entry %s", (_label, overrides) => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
 
-    openEntry(buildExternalEntry({ openLinkInBrowser: true, ...overrides }));
+    const opened = openEntry(buildExternalEntry({ openLinkInBrowser: true, ...overrides }));
 
+    expect(opened).toBe(false);
     expect(openSpy).not.toHaveBeenCalled();
     expect(getWindows()).toHaveLength(0);
     expect(warnSpy).toHaveBeenCalled();

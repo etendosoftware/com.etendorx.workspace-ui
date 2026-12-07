@@ -18,16 +18,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
-import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { FavoritesWidgetData } from "@workspaceui/api-client/src/api/dashboard";
-import { getNewWindowIdentifier } from "@/utils/window/utils";
-import { showWindow } from "@/utils/window/showWindow";
 import { useFavoritesStore } from "@/stores/favoritesStore";
 import { usePrefetchWindowOnHover } from "@/hooks/usePrefetchWindowOnHover";
 import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useLiveMenu } from "@/hooks/useLiveMenu";
-import { useEntryUnavailableNotice } from "@/hooks/useEntryUnavailableNotice";
+import { useOpenStoredMenuEntry } from "@/hooks/useOpenStoredMenuEntry";
 import { isStoredMenuEntryAvailable, toFavoriteMenuEntry } from "@/utils/menu/menuAvailability";
 
 interface FavoritesRendererProps {
@@ -43,7 +40,7 @@ export default function FavoritesRenderer({ data }: FavoritesRendererProps) {
     seed(data.items);
   }, [seed, data.items]);
 
-  const notifyEntryUnavailable = useEntryUnavailableNotice();
+  const openStoredMenuEntry = useOpenStoredMenuEntry();
   const menu = useLiveMenu();
 
   // Favorites the role's menu no longer has are not offered; they are kept, in case access comes back (ETP-6431).
@@ -52,17 +49,10 @@ export default function FavoritesRenderer({ data }: FavoritesRendererProps) {
     [data.items, menu]
   );
 
+  /** Opens the favorite window as the menu does; a favorite the role can no longer open is kept. */
   const handleClick = useCallback(
-    (windowId: string, label: string) => {
-      // The menu may have changed since the list was drawn: never open a window the role can no longer open.
-      if (!isStoredMenuEntryAvailable(Metadata.getCachedMenu(), toFavoriteMenuEntry({ windowId }))) {
-        notifyEntryUnavailable();
-        return;
-      }
-      const windowIdentifier = getNewWindowIdentifier(windowId);
-      showWindow({ windowId, windowIdentifier, windowData: { title: label, initialized: true } });
-    },
-    [notifyEntryUnavailable]
+    (windowId: string, label: string) => openStoredMenuEntry({ ...toFavoriteMenuEntry({ windowId }), name: label }),
+    [openStoredMenuEntry]
   );
 
   if (items.length === 0) {
