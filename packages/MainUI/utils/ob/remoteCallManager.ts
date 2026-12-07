@@ -61,21 +61,69 @@ export function encodeRequestParams(requestParams: unknown): Record<string, stri
   return encoded;
 }
 
+/** Prefix of a circular reference, followed by the path of the value it points to (Classic `isc.JSON.encode`). */
+export const BACK_REFERENCE_MARKER = "$$BACKREF$$:";
+
+/** Path of the root value in a back reference. */
+const ROOT_PATH = "$";
+
+const isPlainData = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && Object.getPrototypeOf(value) === Object.prototype;
+
+/** The path of a member, as Classic writes it in a back reference. */
+const memberPath = (path: string, key: string | number): string => `${path}.${key}`;
+
 /**
- * The data with every `undefined` value of its plain objects and arrays sent as `null`, as Classic encodes it: JSON
- * drops an `undefined` key, and a handler reading it (`getString("strDescription")`) then fails.
+ * The value of each member a script can read: a member whose getter throws (a Classic API the New UI does not
+ * offer yet, reached through a view the payload carries) is left out, as it cannot be sent.
+ */
+function readableEntries(value: Record<string, unknown>): [string, unknown][] {
+  const entries: [string, unknown][] = [];
+  for (const key of Object.keys(value)) {
+    try {
+      entries.push([key, value[key]]);
+    } catch {
+      // Not readable: not sent.
+    }
+  }
+  return entries;
+}
+
+function encodeValue(value: unknown, path: string, ancestors: Map<object, string>): unknown {
+  if (value === undefined) return null;
+  const isArray = Array.isArray(value);
+  if (!isArray && !isPlainData(value)) return value;
+  const container = value as object;
+  const ancestorPath = ancestors.get(container);
+  if (ancestorPath !== undefined) {
+    return BACK_REFERENCE_MARKER + ancestorPath;
+  }
+  ancestors.set(container, path);
+  const encoded = isArray
+    ? (value as unknown[]).map((item, index) => encodeValue(item, memberPath(path, index), ancestors))
+    : Object.fromEntries(
+        readableEntries(value as Record<string, unknown>).map(([key, item]) => [
+          key,
+          encodeValue(item, memberPath(path, key), ancestors),
+        ])
+      );
+  ancestors.delete(container);
+  return encoded;
+}
+
+/**
+ * The data of a call encoded as Classic `isc.JSON.encode` does before sending it:
+ *
+ * - every `undefined` value of its plain objects and arrays is sent as `null` (JSON drops an `undefined` key, and a
+ *   handler reading it, `getString("strDescription")`, then fails);
+ * - a value that contains itself is sent once, and its inner occurrences as a back reference
+ *   (`"$$BACKREF$$:<path>"`). A response action receives the dialog's view (`paramObj._processView`) and a script
+ *   may send that payload as is, as Classic scripts do.
  *
  * @param value - The data of the call
  */
 export function withNullsForUndefined(value: unknown): unknown {
-  if (value === undefined) return null;
-  if (Array.isArray(value)) return value.map(withNullsForUndefined);
-  if (value && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, withNullsForUndefined(item)])
-    );
-  }
-  return value;
+  return encodeValue(value, ROOT_PATH, new Map());
 }
 
 /**

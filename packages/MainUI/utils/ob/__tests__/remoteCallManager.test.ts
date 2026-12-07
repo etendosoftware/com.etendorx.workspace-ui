@@ -119,4 +119,38 @@ describe("withNullsForUndefined", () => {
     createRemoteCallManager({ remoteCall }).call("com.acme.Handler", { strDescription: undefined });
     expect(remoteCall).toHaveBeenCalledWith("com.acme.Handler", { strDescription: null }, expect.anything());
   });
+
+  it("sends a value that contains itself once, its inner occurrences as a back reference", () => {
+    const view: Record<string, unknown> = { id: "V-1" };
+    view.theForm = { view };
+    const rows = [{ id: "R-1" }];
+
+    expect(withNullsForUndefined({ _params: { id: "E-1", _processView: view }, rows, again: rows })).toEqual({
+      _params: { id: "E-1", _processView: { id: "V-1", theForm: { view: "$$BACKREF$$:$._params._processView" } } },
+      rows: [{ id: "R-1" }],
+      again: [{ id: "R-1" }],
+    });
+  });
+
+  it("leaves out a member whose getter throws", () => {
+    const view = {
+      id: "V-1",
+      get notOffered(): unknown {
+        throw new Error("notOffered is not implemented yet");
+      },
+    };
+    expect(withNullsForUndefined({ view })).toEqual({ view: { id: "V-1" } });
+  });
+
+  it("sends the call when its data carries a view that refers to itself", () => {
+    const remoteCall = jest.fn().mockResolvedValue({ data: {} });
+    const view: Record<string, unknown> = { id: "V-1" };
+    view.parentElement = { view };
+    createRemoteCallManager({ remoteCall }).call("com.acme.Handler", { _params: { _processView: view } });
+    expect(remoteCall).toHaveBeenCalledWith(
+      "com.acme.Handler",
+      { _params: { _processView: { id: "V-1", parentElement: { view: "$$BACKREF$$:$._params._processView" } } } },
+      expect.anything()
+    );
+  });
 });
