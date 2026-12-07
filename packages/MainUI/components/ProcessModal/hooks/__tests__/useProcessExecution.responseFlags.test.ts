@@ -182,12 +182,17 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
     // Custom (showVATGrid/updateVATTotal) + built-in refreshes dispatched; the
     // message key is skipped (handled by the success flow → no double effect).
     expect(executeJSON).toHaveBeenCalledTimes(1);
-    expect(executeJSON).toHaveBeenCalledWith([
-      { refreshGridParameter: { gridName: "Accounts" } },
-      { refreshGrid: {} },
-      { showVATGrid: {} },
-      { updateVATTotal: { amount: "0.00" } },
-    ]);
+    expect(executeJSON).toHaveBeenCalledWith(
+      [
+        { refreshGridParameter: { gridName: "Accounts" } },
+        { refreshGrid: {} },
+        { showVATGrid: {} },
+        { updateVATTotal: { amount: "0.00" } },
+      ],
+      null,
+      undefined,
+      expect.any(Object)
+    );
   });
 
   it("does not call executeJSON when the response has no dispatchable actions", async () => {
@@ -373,7 +378,7 @@ describe("OBUIAPP_Report execution", () => {
 
     await runProcess({ reportId: REPORT_ID, scriptContext: { OB: { Utilities: { Action: { executeJSON } } } } });
 
-    expect(executeJSON).toHaveBeenCalledWith([DOWNLOAD_ACTION]);
+    expect(executeJSON).toHaveBeenCalledWith([DOWNLOAD_ACTION], null, undefined, expect.any(Object));
   });
 
   describe("execution deadline", () => {

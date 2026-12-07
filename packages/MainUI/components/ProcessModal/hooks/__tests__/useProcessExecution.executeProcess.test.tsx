@@ -135,7 +135,8 @@ describe("useProcessExecution — view.executeProcess (actionHandlerCall reprodu
 
     // refreshGrid dispatched; the message key is filtered out (handled by the flow).
     expect(executeJSON).toHaveBeenCalledTimes(1);
-    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
+    // As Classic, the actions also get the dialog's view (paramObj._processView).
+    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }], null, undefined, expect.any(Object));
   });
 
   it("does not submit when onProcess validation fails (clientSideValidationFail)", async () => {

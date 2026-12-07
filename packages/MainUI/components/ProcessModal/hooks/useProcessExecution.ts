@@ -21,7 +21,7 @@
  */
 
 import { CLASSIC_VALIDATION_FAILED } from "@/utils/processes/definition/hookConventions";
-import React, { useCallback } from "react";
+import React, { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import type { UseFormReturn } from "react-hook-form";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -94,7 +94,7 @@ interface ExtractedMessage {
 // ---------------------------------------------------------------------------
 
 /** Registry-first dispatcher of the OB shim (`OB.Utilities.Action.executeJSON`). */
-type ActionExecuteJSON = (jsonArray: unknown) => void;
+type ActionExecuteJSON = (jsonArray: unknown, threadId?: unknown, delay?: number, processView?: unknown) => void;
 
 /**
  * Reads `OB.Utilities.Action.executeJSON` from the shared script context. The
@@ -632,6 +632,7 @@ export function useProcessExecution({
    * execution: dispatches the `responseActions`, keeps the modal open on retry, or
    * reports the result (toast + close).
    */
+  const processViewRef = useRef<(() => unknown) | undefined>(undefined);
   const handleJavaProcessResponse = useCallback(
     async (resultData: unknown) => {
       const parsedResult = parseProcessResponse({ success: true, data: resultData });
@@ -643,7 +644,8 @@ export function useProcessExecution({
       // keys are skipped because the success flow below already handles them.
       const dispatchableActions = readDispatchableResponseActions(resultData);
       if (dispatchableActions.length > 0) {
-        getActionExecuteJSON(scriptContext)?.(dispatchableActions);
+        // As Classic, the actions get the dialog's view (`paramObj._processView`).
+        getActionExecuteJSON(scriptContext)?.(dispatchableActions, null, undefined, processViewRef.current?.());
       }
 
       // retryExecution keeps the popup open for the user to fix and re-run (errors/warnings).
@@ -828,7 +830,8 @@ export function useProcessExecution({
 
       const dispatchableActions = readDispatchableResponseActions(resultData);
       if (dispatchableActions.length > 0) {
-        getActionExecuteJSON(scriptContext)?.(dispatchableActions);
+        // As Classic, the actions get the dialog's view (`paramObj._processView`).
+        getActionExecuteJSON(scriptContext)?.(dispatchableActions, null, undefined, processViewRef.current?.());
       }
 
       return resultData;
@@ -870,6 +873,8 @@ export function useProcessExecution({
    * Shared by the standard onProcess path and the Pick&Execute pre-submit
    * validation hook so both expose an identical surface to the migrated script.
    */
+  // The dialog's view for the response actions of an execution (read through a ref by the response handler above).
+  processViewRef.current = () => buildOnProcessView();
   const buildOnProcessView = useCallback(
     (actionValue?: string, executeProcess: (actionValue?: string) => Promise<unknown> = runStandardExecution) => {
       const formValues = form.getValues();
