@@ -160,8 +160,9 @@ Anything not listed throws `"<api> is not implemented yet"` when used (or is `un
   `show()`, `setDisabled(b)`, assignable `action`; also as `popupButtons.members[0].members`),
   `okButton.isEnabled()` / `enable()`, `cancelButton`, `parentElement.parentElement.closeButton` /
   `closeClick()`, `executeProcess(buttonValue?)` (onProcess only). Launch data: `selectedRecords`, `recordIds`,
-  `tabId`, `tableId`, `parentRecord`, `buttonValue`, `entityName`, `viewGrid`. Properties a script sets on `view`
-  are shared by every hook of the dialog.
+  `tabId`, `tableId`, `parentRecord`, `buttonValue`, `entityName`, `viewGrid` (also as `hookData.*`), and
+  `onRefreshFunction(view)` (the caller's refresh, run after a process opened from a field).
+  Properties a script sets on `view` are shared by every hook of the dialog.
 - **form** (`view.theForm`): `getItem(name)` (by column name, display name or key; a field group id gives the
   section: `show()`, `hide()`, `expandSection()`, `collapseSection()`, `isVisible()`), `getValue(name)`,
   `getValues()` / `values` (keyed by column name too), `getField(nameOrIndex)`, `getFields()`, `hideItem(name)`,
@@ -189,15 +190,16 @@ Anything not listed throws `"<api> is not implemented yet"` when used (or is `un
   `fetchData()`, `getCriteria()`, `setCriteria(c)`, `addSelectedIDsToCriteria`, `disable()`, `enable()`,
   `setAutoFitFieldWidths` / `autoFitFieldWidths` (no-ops), `show()`, `hide()`, `fireOnPause`, `setRowActions`,
   `setRecordComponent`, `getFieldByColumnName`, and the subscriptions `dataArrived`, `selectionChanged` (the
-  whole selection), `onSelectionToggle` (per row: `(record, state, { bulk })`), `onRecordChange`,
-  `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load; `setColumnOnChange` /
+  whole selection), `onSelectionToggle` (per row: `(record, state, { bulk })`), `onRecordChange` (or
+  `recordChange = fn`), `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load; `setColumnOnChange` /
   `setColumnValidator` replace the dictionary function of that column). A script's `setEditValue` runs no column
   change function; a value a validator rejects is kept, marked, and keeps Done disabled. Properties set on a grid
   are kept for that grid in the dialog. The tab's new-row (`newFn(grid)`) and remove-row
   (`removeFn(grid, rowNum, record)`) functions are bound by their Classic names.
-- **OB**: `I18N.getLabel(key, params)`, `PropertyStore.get/set`, `Format.default*`,
-  `Utilities.Number.JSToOBMasked`, `Utilities.Action.set/execute/executeJSON` (a registered action gets
-  `paramObj._processView`, also for the response actions of an execution), `Utilities.generateRandomString`,
+- **OB**: `I18N.getLabel(key, params)`, `I18N.getLabelFromServer(key, params, object, property)`,
+  `PropertyStore.get/set`, `Format.default*`, `Utilities.Number.JSToOBMasked`,
+  `Utilities.Action.set/execute/executeJSON` (a registered action gets `paramObj._processView`,
+  also for the response actions of an execution), `Utilities.generateRandomString`,
   `Utilities.encodeXMLEscape`, `Utilities.getLocationUrlWithoutFragment`, `Application.contextUrl`, `Constants.*`
   (Classic values), `MessageBar.TYPE_*`, `RemoteCallManager.call(handler, data, requestParams, callback)` (Classic
   callback `(response, data, request)`), `Datasource.create(config).fetchData(criteria, callback)`, `User.id` /
