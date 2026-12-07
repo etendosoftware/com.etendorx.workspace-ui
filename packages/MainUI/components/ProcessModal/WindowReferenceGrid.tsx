@@ -105,6 +105,7 @@ import {
 import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
 import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
+import { DUMMY_CRITERION_NAME } from "@/utils/processes/definition/dialogs";
 import {
   buildGridVisibility,
   createGridProxy,
@@ -1287,14 +1288,18 @@ export const buildValidatorCandidate = (
  */
 export const normalizeScriptCriteria = (criteria: unknown): Criteria[] => {
   if (Array.isArray(criteria)) {
-    return criteria as Criteria[];
+    return withoutDummyCriterion(criteria as Criteria[]);
   }
   if (criteria && typeof criteria === "object") {
     const nested = (criteria as { criteria?: unknown }).criteria;
-    return Array.isArray(nested) ? (nested as Criteria[]) : [criteria as Criteria];
+    return withoutDummyCriterion(Array.isArray(nested) ? (nested as Criteria[]) : [criteria as Criteria]);
   }
   return [];
 };
+
+/** The criteria without Classic's dummy criterion (`isc.OBRestDataSource.getDummyCriterion()`), which only forced a request. */
+const withoutDummyCriterion = (criteria: Criteria[]): Criteria[] =>
+  criteria.filter((criterion) => (criterion as { fieldName?: unknown })?.fieldName !== DUMMY_CRITERION_NAME);
 
 /** Classes of the grid wrapper: dimmed while it loads or a script disabled it, and not usable while disabled. */
 export const gridWrapperStateClass = (loading: boolean, disabled: boolean): string => {

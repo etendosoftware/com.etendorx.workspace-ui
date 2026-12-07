@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import { createRemoteCallManager, encodeRequestParams } from "../remoteCallManager";
+import { createRemoteCallManager, encodeRequestParams, withNullsForUndefined } from "../remoteCallManager";
 
 const HANDLER = "org.openbravo.test.SomeActionHandler";
 
@@ -99,5 +99,24 @@ describe("encodeRequestParams", () => {
 
   it.each([undefined, null, "text", 3, ["a"]])("returns no parameters for a non-object (%p)", (value) => {
     expect(encodeRequestParams(value)).toEqual({});
+  });
+});
+
+describe("withNullsForUndefined", () => {
+  it("sends every undefined value of plain objects and arrays as null, leaving the rest", () => {
+    const date = new Date(0);
+    expect(withNullsForUndefined({ a: undefined, b: [1, undefined], c: { d: undefined }, e: date, f: 0 })).toEqual({
+      a: null,
+      b: [1, null],
+      c: { d: null },
+      e: date,
+      f: 0,
+    });
+  });
+
+  it("is applied to the data of a call", async () => {
+    const remoteCall = jest.fn().mockResolvedValue({ data: {} });
+    createRemoteCallManager({ remoteCall }).call("com.acme.Handler", { strDescription: undefined });
+    expect(remoteCall).toHaveBeenCalledWith("com.acme.Handler", { strDescription: null }, expect.anything());
   });
 });

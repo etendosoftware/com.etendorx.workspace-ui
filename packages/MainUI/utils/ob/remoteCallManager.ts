@@ -62,6 +62,23 @@ export function encodeRequestParams(requestParams: unknown): Record<string, stri
 }
 
 /**
+ * The data with every `undefined` value of its plain objects and arrays sent as `null`, as Classic encodes it: JSON
+ * drops an `undefined` key, and a handler reading it (`getString("strDescription")`) then fails.
+ *
+ * @param value - The data of the call
+ */
+export function withNullsForUndefined(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (Array.isArray(value)) return value.map(withNullsForUndefined);
+  if (value && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, withNullsForUndefined(item)])
+    );
+  }
+  return value;
+}
+
+/**
  * Builds the `OB.RemoteCallManager` namespace. `call` is a callback-style
  * adapter over the injected `remoteCall` (the kernel action call), so migrated
  * classic scripts keep their `(response, data, request)` callback contract:
@@ -92,7 +109,8 @@ export function createRemoteCallManager(deps: RemoteCallDeps): OBRemoteCallManag
       throw new Error(REMOTE_CALL_NO_TRANSPORT);
     }
     const request = { clientContext: callerContext };
-    remoteCall(actionName, data ?? {}, encodeRequestParams(requestParams))
+    const body = withNullsForUndefined(data ?? {}) as Record<string, unknown>;
+    remoteCall(actionName, body, encodeRequestParams(requestParams))
       .then((result) => {
         callback?.({ status: RPC_STATUS_SUCCESS }, result.data, request);
       })

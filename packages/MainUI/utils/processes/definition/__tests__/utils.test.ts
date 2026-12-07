@@ -269,6 +269,15 @@ describe("Process Definition Utils", () => {
       expect(result.result).toBe("ok");
     });
 
+    it("callAction sends an undefined value as null, as Classic encodes it", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
+
+      await buildProcessScriptContext(credentials).callAction("com.example.Handler", { strDescription: undefined });
+
+      const [, init] = (global.fetch as jest.Mock).mock.calls.at(-1);
+      expect(JSON.parse(init.body)).toEqual({ strDescription: null });
+    });
+
     it("callAction should append queryParams to URL", async () => {
       (global.fetch as jest.Mock).mockResolvedValue({
         ok: true,

@@ -92,6 +92,11 @@ export const SUPPORTED_APIS = {
     "show",
     "title",
     "valueMap",
+    "refreshDisplayValue",
+    "resetValue",
+    "setDateParameterValue",
+    "textBoxStyle",
+    "visible",
   ],
   grid: [
     "addSelectedIDsToCriteria",
@@ -134,6 +139,10 @@ export const SUPPORTED_APIS = {
     "setRowActions",
     "show",
     "userSelectAllRecords",
+    "getSelection",
+    "parentElement",
+    "pneSelectedRecords",
+    "selectAllRecords",
   ],
   isc: SUPPORTED_ISC_MEMBERS,
   OB: [
@@ -211,6 +220,7 @@ export const SUPPORTED_APIS = {
     "OB.Constants.WINTITLE",
     "OB.Utilities.encodeXMLEscape",
     "OB.Utilities.getLocationUrlWithoutFragment",
+    "OB.TestRegistry.registry",
   ],
 } as const;
 

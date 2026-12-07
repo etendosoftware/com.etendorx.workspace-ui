@@ -173,6 +173,8 @@ export interface OBUser {
 export interface OBTestRegistry {
   /** No-op: test infrastructure is not migrated. */
   register: (name: string, obj?: unknown) => void;
+  /** The registered test objects: always empty, so Classic code that skips confirmations in tests does not. */
+  registry: Record<string, unknown>;
 }
 
 /** Minimal classic RPC response sentinel; scripts check `status < 0` for errors. */

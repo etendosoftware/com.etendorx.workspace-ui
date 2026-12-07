@@ -31,6 +31,7 @@ import type {
   MessageBarHandle,
 } from "@/utils/processes/definition/scriptProxies";
 import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
+import { withNullsForUndefined } from "@/utils/ob/remoteCallManager";
 
 /**
  * Auth credentials required to build the process context.
@@ -258,7 +259,8 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     const response = await sessionAwareFetch(url, {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify(payload),
+      // An undefined value is sent as null, as Classic does: a handler reading a key JSON dropped would fail.
+      body: JSON.stringify(withNullsForUndefined(payload)),
       handlesOwnError: true,
     });
     return handleResponse<T>(response);

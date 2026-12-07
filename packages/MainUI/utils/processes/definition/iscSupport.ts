@@ -32,6 +32,8 @@ export const SUPPORTED_ISC_MEMBERS = [
   "shallowClone",
   "showPrompt",
   "clearPrompt",
+  "OBRestDataSource",
+  "OBTextItem",
 ] as const;
 
 export type SupportedIscMember = (typeof SUPPORTED_ISC_MEMBERS)[number];

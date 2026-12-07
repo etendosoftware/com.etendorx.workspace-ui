@@ -107,6 +107,8 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
       register: () => {
         /* no-op: test infrastructure is not migrated */
       },
+      // Classic scripts skip their confirmations when it has entries (test runs only): always empty here.
+      registry: {},
     },
     RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall }),
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),

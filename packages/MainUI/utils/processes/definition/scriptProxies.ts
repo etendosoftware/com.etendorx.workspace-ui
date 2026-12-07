@@ -48,6 +48,8 @@ import type { SetSelectorValuePayload } from "@/components/ProcessModal/utils/re
 export interface FormHandle {
   getValues: (name?: string) => unknown;
   setValue: (name: string, value: unknown, options?: { shouldDirty?: boolean; shouldValidate?: boolean }) => void;
+  /** The value a field had when the dialog seeded its defaults (backs Classic `item.resetValue()`). */
+  getDefaultValue?: (name: string) => unknown;
 }
 
 /**
@@ -59,6 +61,7 @@ export function createFormHandle(form: UseFormReturn): FormHandle {
   return {
     getValues: (name?: string) => (name === undefined ? form.getValues() : form.getValues(name as never)),
     setValue: (name, value, options) => form.setValue(name as never, value as never, options),
+    getDefaultValue: (name) => (form.formState.defaultValues as Record<string, unknown> | undefined)?.[name],
   };
 }
 
@@ -147,6 +150,8 @@ export interface ViewController {
   enableOkButton: () => void;
   /** Launches a nested process modal layered on top of the current one. */
   openProcess: (params: OpenProcessParams) => void;
+  /** Closes the dialog without running the process (Classic `view.parentElement.parentElement.closeClick()`). */
+  close?: () => void;
 }
 
 /** Execute/OK button handle reached through `view.okButton` (classic SmartClient surface). */
@@ -417,7 +422,7 @@ export interface GridProxyData {
  */
 export function buildGridData(rows: EntityData[], totalRows: number, loadMore?: () => void): GridProxyData {
   return {
-    localData: rows,
+    localData: withClassicFind(rows),
     allRows: rows,
     cachedRows: rows.length,
     totalRows,
@@ -430,6 +435,29 @@ export function buildGridData(rows: EntityData[], totalRows: number, loadMore?: 
       return rows.slice(start, end);
     },
   };
+}
+
+/**
+ * A copy of the rows whose `find` also takes the Classic `find(property, value)` form (the record whose `property`
+ * equals `value`), as SmartClient lists do. A function argument runs the native `find`. The overload is not
+ * enumerable, so the rows read, spread and serialize as a plain array.
+ *
+ * @param rows - The loaded rows
+ */
+function withClassicFind(rows: EntityData[]): EntityData[] {
+  const copy = [...rows];
+  Object.defineProperty(copy, "find", {
+    value: (predicate: unknown, value?: unknown) =>
+      Array.prototype.find.call(
+        copy,
+        typeof predicate === "function"
+          ? (predicate as (row: EntityData) => boolean)
+          : (row: EntityData) => (row as Record<string, unknown>)[String(predicate)] === value
+      ),
+    enumerable: false,
+    configurable: true,
+  });
+  return copy;
 }
 
 /**
@@ -454,8 +482,8 @@ export interface GridProxy extends Record<string, unknown> {
   /** Methods below are live only when a `GridController` backs the proxy. */
   getEditedRecord?: (index: number) => EntityData | undefined;
   getTotalRows?: () => number;
-  selectRecord?: (index: number) => void;
-  deselectRecord?: (index: number) => void;
+  selectRecord?: (target: number | EntityData) => void;
+  deselectRecord?: (target: number | EntityData) => void;
   selectSingleRecord?: (record: EntityData) => void;
   deselectAllRecords?: () => void;
   userSelectAllRecords?: () => void;
@@ -530,7 +558,9 @@ export interface ViewProxy extends Record<string, unknown> {
   /** Execute/OK button handle (live only with a controller). */
   okButton?: OkButtonHandle;
   cancelButton?: { hide: () => void; show: () => void };
-  parentElement?: { parentElement: { closeButton: { hide: () => void; show: () => void } } };
+  parentElement?: {
+    parentElement: { closeButton: { hide: () => void; show: () => void }; closeClick: () => void };
+  };
   /** Nested-process launch (live only with a controller); `standardWindow` is the classic alias. */
   openProcess?: (params: OpenProcessParams) => void;
   standardWindow?: { openProcess: (params: OpenProcessParams) => void };
@@ -578,6 +608,9 @@ const DEFERRED_ITEM_METHODS = [
   "setValueMap",
   "getValueMap",
   "redraw",
+  "refreshDisplayValue",
+  "resetValue",
+  "setDateParameterValue",
 ] as const;
 
 const DEFERRED_FORM_METHODS = ["getField", "getFields", "addField", "removeField", "focusInItem", "hideItem"] as const;
@@ -601,6 +634,9 @@ const LIVE_ITEM_METHODS: readonly string[] = [
   "setValueProgrammatically",
   "getFirstOptionValue",
   "redraw",
+  "refreshDisplayValue",
+  "resetValue",
+  "setDateParameterValue",
 ];
 const LIVE_FORM_METHODS: readonly string[] = [...DEFERRED_FORM_METHODS];
 
@@ -990,6 +1026,35 @@ function assignLiveItemMethods(
   item.redraw = () => {
     // No-op: react-hook-form re-renders reactively on value changes.
   };
+  // Classic `refreshDisplayValue()` redraws the label of the value: the New UI keeps it in sync on every write.
+  item.refreshDisplayValue = item.redraw;
+  // Classic `resetValue()`: back to the value the field had when the dialog opened.
+  item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null);
+  item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date));
+  assignVisibleProperty(item, paramName, controller);
+  // Classic `textBoxStyle` (a CSS class name scripts append to): kept as a plain value, the New UI styles its fields.
+  item.textBoxStyle = TEXT_BOX_STYLE;
+}
+
+/** The class name Classic gives a form text box, read by scripts that append a style to it. */
+const TEXT_BOX_STYLE = "OBFormFieldInput";
+
+/** A date as the form keeps it (`yyyy-MM-dd`, local), or the value unchanged when it is not a `Date`. */
+function toIsoDate(date: unknown): unknown {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return date;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Classic `item.visible`, read and written as a property: writing it shows or hides the field. */
+function assignVisibleProperty(item: ItemProxy, paramName: string, controller: FieldController): void {
+  Object.defineProperty(item, "visible", {
+    get: () => controller.isDisplayed(paramName),
+    set: (visible: unknown) => controller.setDisplayed(paramName, Boolean(visible)),
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 /**
@@ -1016,7 +1081,9 @@ function assignLiveFormMethods(
   formProxy.hideItem = (name: string) => controller.setDisplayed(resolveFormKey(name, parameters), false);
   formProxy.addField = (field: DynamicParameter) => controller.addField(field);
   formProxy.removeField = (target: number | string) => controller.removeField(target);
-  formProxy.focusInItem = (name: string) => controller.focusField(resolveFormKey(name, parameters));
+  // Classic `focusInItem` takes the item or its name.
+  formProxy.focusInItem = (target: string | ItemProxy) =>
+    controller.focusField(resolveFormKey(typeof target === "string" ? target : target.name, parameters));
   formProxy.markForRedraw = () => {
     // No-op: react-hook-form re-renders reactively on value changes.
   };
@@ -1198,8 +1265,11 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.getRecordIndex = (record) => controller.getRecordIndex(record);
   grid.getEditedRecord = (index) => controller.getEditedRecord(index);
   grid.getTotalRows = () => controller.getTotalRows();
-  grid.selectRecord = (index) => controller.selectRecord(index);
-  grid.deselectRecord = (index) => controller.deselectRecord(index);
+  // Classic takes a row index or the record itself.
+  grid.selectRecord = (target) => controller.selectRecord(rowIndexOf(controller, target));
+  grid.deselectRecord = (target) => controller.deselectRecord(rowIndexOf(controller, target));
+  grid.selectAllRecords = () => controller.userSelectAllRecords();
+  grid.getSelection = () => controller.getSelectedRecords();
   grid.selectSingleRecord = (record) => controller.selectSingleRecord(record);
   grid.deselectAllRecords = () => controller.deselectAllRecords();
   grid.userSelectAllRecords = () => controller.userSelectAllRecords();
@@ -1223,6 +1293,11 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
     enumerable: true,
     configurable: true,
   });
+}
+
+/** The row index of a Classic grid argument: an index as is, a record by its position. */
+function rowIndexOf(controller: GridController, target: number | EntityData): number {
+  return typeof target === "number" ? target : controller.getRecordIndex(target);
 }
 
 /** Defines a chained callback property (`grid.dataArrived = fn`) routed to the controller. */
@@ -1316,6 +1391,24 @@ function assignGridVisibility(grid: GridProxy, visibility?: GridVisibility): voi
  */
 function assignClassicGridReads(grid: GridProxy): void {
   grid.getSelectedRecord = () => grid.getSelectedRecords()[0] ?? null;
+  // Classic Pick & Execute `pneSelectedRecords`: the selected records with the values edited in them.
+  Object.defineProperty(grid, "pneSelectedRecords", {
+    get: () =>
+      grid.getSelectedRecords().map((record) => {
+        const index = grid.getRecordIndex(record);
+        const readEdits = grid.getEditValues;
+        const edits = readEdits && !isDeferredApi(readEdits) && index >= 0 ? readEdits(index) : {};
+        return { ...record, ...edits };
+      }),
+    enumerable: true,
+    configurable: true,
+  });
+  // Classic `grid.parentElement.messageBar`: the message bar of the dialog the grid belongs to.
+  Object.defineProperty(grid, "parentElement", {
+    get: () => ({ messageBar: (grid.view as ViewProxy | undefined)?.messageBar }),
+    enumerable: true,
+    configurable: true,
+  });
   Object.defineProperty(grid, "selectedIds", {
     get: () => grid.getSelectedRecords().map((record) => record.id),
     enumerable: true,
@@ -1530,7 +1623,12 @@ function assignOkButton(view: ViewProxy, controller?: ViewController): void {
 
 /** Footer chrome handles (`popupButtons` / `cancelButton` / the close `X`). */
 function assignFooterChrome(view: ViewProxy, controller: ViewController): void {
-  view.popupButtons = { members: controller.getFooterButtons() };
+  const buttons = controller.getFooterButtons();
+  // Classic keeps the buttons in a layout: `popupButtons.members[0].members`. The New UI list is flat, so its first
+  // button also answers `members` with the whole list (not enumerable, so the flat list reads the same).
+  if (buttons[0])
+    Object.defineProperty(buttons[0], "members", { value: buttons, enumerable: false, configurable: true });
+  view.popupButtons = { members: buttons };
   view.cancelButton = {
     hide: () => controller.setCancelHidden(true),
     show: () => controller.setCancelHidden(false),
@@ -1541,6 +1639,7 @@ function assignFooterChrome(view: ViewProxy, controller: ViewController): void {
         hide: () => controller.setCloseHidden(true),
         show: () => controller.setCloseHidden(false),
       },
+      closeClick: () => controller.close?.(),
     },
   };
 }

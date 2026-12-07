@@ -968,6 +968,9 @@ function ProcessDefinitionModalContent({
     };
   }, [tab, record, selectedRecords, refreshLaunchingTab, refreshLaunchingParents, processScriptContext]);
 
+  // The dialog's close for the script `view` (`closeClick()`); set once `performClose` is declared below.
+  const performCloseRef = useRef<() => void>(() => undefined);
+
   // Read-only environment data surfaced on the `view` (pure values; no controller
   // needed). The same object reaches every hook via the canonical view builder.
   // Properties the scripts assign on their `view`, shared by every view of this modal (Classic's
@@ -1038,6 +1041,8 @@ function ProcessDefinitionModalContent({
             onRefreshFunction,
           })
         ),
+      // Classic `closeClick()`: the dialog's own close (declared below, read through a ref).
+      close: () => performCloseRef.current(),
     }),
     [
       tab?.id,
@@ -1269,6 +1274,7 @@ function ProcessDefinitionModalContent({
     setShouldTriggerSuccess(false);
     onClose();
   }, [button.processDefinition.parameters, onClose]);
+  performCloseRef.current = performClose;
 
   // User-initiated close (X, footer buttons, backdrop): refused while the process
   // is running, so a click cannot abandon an execution mid-flight.

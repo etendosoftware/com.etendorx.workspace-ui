@@ -1,12 +1,23 @@
 import type { EntityData } from "@workspaceui/api-client/src/api/types";
+import { createOBShim } from "@/utils/ob/obShim";
+import { isc } from "../dialogs";
 import {
   buildLaunchingView,
+  createFormProxy,
+  createGridProxy,
+  createItemProxy,
   createViewProxy,
   type LaunchingTab,
   type MessageBarHandle,
   type ViewProxy,
 } from "../scriptProxies";
-import { call, makeController, makeFormHandle, makeViewController } from "../test-utils/scriptProxyFixtures";
+import {
+  call,
+  makeController,
+  makeFormHandle,
+  makeGridController,
+  makeViewController,
+} from "../test-utils/scriptProxyFixtures";
 
 const SELECTED = [{ id: "R-1" }, { id: "R-2" }] as EntityData[];
 const CONTEXT = { inpTabId: "T-1", C_BPartner_ID: "BP-1" };
@@ -97,5 +108,161 @@ describe("Classic launching tab (parentWindow.activeView, processOwnerView)", ()
     call((parentView.standardWindow as Handle).openProcess)({ processId: "P-9" });
 
     expect(viewController.openProcess).toHaveBeenCalledWith({ processId: "P-9" });
+  });
+});
+
+describe("Classic item members", () => {
+  const PARAMETERS = {
+    docdate: { name: "Document Date", dBColumnName: "docdate" },
+    org: { name: "Organization", dBColumnName: "ad_org_id" },
+  } as never;
+
+  const formWithDefaults = (values: Record<string, unknown>, defaults: Record<string, unknown>) => {
+    const fixture = makeFormHandle(values);
+    fixture.handle.getDefaultValue = (name) => defaults[name];
+    return fixture;
+  };
+
+  it("shows and hides a field through item.visible, and reads its state", () => {
+    const controller = makeController();
+    const item = createItemProxy(makeFormHandle().handle, "Organization", {}, controller);
+
+    item.visible = false;
+    expect(controller.setDisplayed).toHaveBeenCalledWith("Organization", false);
+    expect(item.visible).toBe(true);
+  });
+
+  it("resets a field to the value the dialog opened with", () => {
+    const { handle, values } = formWithDefaults({ Organization: "O-2" }, { Organization: "O-1" });
+    const item = createItemProxy(handle, "Organization", {}, makeController());
+
+    call(item.resetValue)();
+
+    expect(values.Organization).toBe("O-1");
+  });
+
+  it("writes a Date as the form keeps dates", () => {
+    const { handle, values } = makeFormHandle();
+    const item = createItemProxy(handle, "Document Date", {}, makeController());
+
+    call(item.setDateParameterValue)(new Date(2026, 0, 5));
+
+    expect(values["Document Date"]).toBe("2026-01-05");
+  });
+
+  it("keeps the text box style scripts append to, and redraws its value with refreshDisplayValue", () => {
+    const item = createItemProxy(makeFormHandle().handle, "Organization", {}, makeController());
+
+    item.textBoxStyle = `${item.textBoxStyle}Required`;
+
+    expect(item.textBoxStyle).toBe("OBFormFieldInputRequired");
+    expect(() => call(item.refreshDisplayValue)()).not.toThrow();
+  });
+
+  it("focuses a field given the item itself", () => {
+    const controller = makeController();
+    const form = createFormProxy(makeFormHandle().handle, PARAMETERS, controller);
+
+    call(form.focusInItem)(form.getItem("docdate"));
+
+    expect(controller.focusField).toHaveBeenCalledWith("Document Date");
+  });
+});
+
+describe("Classic grid members", () => {
+  const ROWS = [
+    { id: "A", amount: 1 },
+    { id: "B", amount: 2 },
+  ] as EntityData[];
+
+  const gridOver = (overrides = {}) => {
+    const controller = makeGridController({
+      getRows: jest.fn(() => ROWS),
+      getSelectedRecords: jest.fn(() => [ROWS[1]]),
+      getRecordIndex: jest.fn((record: EntityData) => ROWS.findIndex((row) => row.id === record.id)),
+      getEditValues: jest.fn(() => ({ amount: 5 })),
+      ...overrides,
+    });
+    return { controller, grid: createGridProxy({ rows: [], selectedRecords: [] }, controller) };
+  };
+
+  it("selects and deselects by record as well as by index", () => {
+    const { controller, grid } = gridOver();
+
+    call(grid.deselectRecord)(ROWS[1]);
+    call(grid.selectRecord)(0);
+
+    expect(controller.deselectRecord).toHaveBeenCalledWith(1);
+    expect(controller.selectRecord).toHaveBeenCalledWith(0);
+  });
+
+  it("answers selectAllRecords and getSelection as Classic", () => {
+    const { controller, grid } = gridOver();
+
+    call(grid.selectAllRecords)();
+
+    expect(controller.userSelectAllRecords).toHaveBeenCalled();
+    expect(call(grid.getSelection)()).toEqual([ROWS[1]]);
+  });
+
+  it("gives the selected records with their edited values as pneSelectedRecords", () => {
+    const { grid } = gridOver();
+
+    expect(grid.pneSelectedRecords).toEqual([{ id: "B", amount: 5 }]);
+  });
+
+  it("finds a loaded record with the SmartClient find(property, value) and the native find", () => {
+    const { grid } = gridOver();
+    const localData = grid.data.localData as unknown as { find: (...args: unknown[]) => unknown };
+
+    expect(localData.find("id", "B")).toEqual(ROWS[1]);
+    expect(localData.find((row: EntityData) => row.id === "A")).toEqual(ROWS[0]);
+    expect(Object.keys(grid.data.localData)).toEqual(["0", "1"]);
+  });
+
+  it("reaches the dialog's message bar through parentElement", () => {
+    const { grid } = gridOver();
+    grid.view = { messageBar };
+
+    expect((grid.parentElement as Handle).messageBar).toBe(messageBar);
+  });
+});
+
+describe("Classic dialog chrome", () => {
+  it("closes the dialog from parentElement.parentElement.closeClick()", () => {
+    const viewController = { ...makeViewController(), close: jest.fn() };
+    const view = createViewProxy(makeFormHandle().handle, undefined, { messageBar, viewController });
+
+    call((view.parentElement as Handle & { parentElement: Handle }).parentElement.closeClick)();
+
+    expect(viewController.close).toHaveBeenCalled();
+  });
+
+  it("lists the footer buttons also as popupButtons.members[0].members", () => {
+    const buttons = [{ _buttonValue: "OK" }, { _buttonValue: "CANCEL" }] as never[];
+    const view = createViewProxy(makeFormHandle().handle, undefined, {
+      messageBar,
+      viewController: makeViewController(buttons),
+    });
+    const members = (view.popupButtons as { members: Handle[] }).members;
+
+    expect(members[0].members).toBe(members);
+    expect(Object.keys(members[0])).not.toContain("members");
+  });
+});
+
+describe("Classic isc and OB stubs", () => {
+  it("builds the dummy criterion and a text item descriptor", () => {
+    const dummy = isc.OBRestDataSource.getDummyCriterion();
+
+    expect(dummy.fieldName).toBe(isc.OBRestDataSource.DUMMY_CRITERION_NAME);
+    expect(isc.OBTextItem.create({ name: "bankStatementLineId", value: "L-1" })).toEqual({
+      name: "bankStatementLineId",
+      value: "L-1",
+    });
+  });
+
+  it("keeps OB.TestRegistry.registry empty, so test-only shortcuts never apply", () => {
+    expect(createOBShim().TestRegistry.registry).toEqual({});
   });
 });

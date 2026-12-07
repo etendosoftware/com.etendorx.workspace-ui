@@ -90,7 +90,7 @@ describe("eslintRestrictedSyntax", () => {
     expect(selectors).toContain("CallExpression[callee.property.name='first'][arguments.length=0]");
     expect(selectors).toContain("CallExpression[callee.property.name='find'][arguments.0.type='Literal']");
     expect(selectors).toContain(
-      "MemberExpression[object.name='isc']:not([property.name=/^(confirm|ask|warn|say|OBMessageBar|isA|addProperties|clone|shallowClone|showPrompt|clearPrompt)$/])"
+      "MemberExpression[object.name='isc']:not([property.name=/^(confirm|ask|warn|say|OBMessageBar|isA|addProperties|clone|shallowClone|showPrompt|clearPrompt|OBRestDataSource|OBTextItem)$/])"
     );
   });
 });

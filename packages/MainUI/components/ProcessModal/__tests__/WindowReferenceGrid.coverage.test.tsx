@@ -939,6 +939,12 @@ describe("isFieldVisibleForContext", () => {
     it("has no criteria for an empty value", () => {
       expect(normalizeScriptCriteria(null)).toEqual([]);
     });
+
+    it("drops Classic's dummy criterion, which only forced a new request", () => {
+      const dummy = { fieldName: "_dummy", operator: "iEquals", value: 1 };
+      expect(normalizeScriptCriteria({ operator: "and", criteria: [criterion, dummy] })).toEqual([criterion]);
+      expect(normalizeScriptCriteria(dummy)).toEqual([]);
+    });
   });
 
   describe("gridWrapperStateClass", () => {
