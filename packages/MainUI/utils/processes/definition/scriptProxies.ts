@@ -1743,8 +1743,9 @@ function assignViewData(
   // Best-effort: only the current view is reachable from the modal. A matching
   // tabId returns this view; any other id returns a minimal read-only handle.
   view.getView = (tabId?: string) => (tabId === undefined || tabId === data.activeTabId ? self : { tabId });
-  // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above).
-  view.parentWindow = buildParentWindow(data.parentWindow, view, launchingView);
+  // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above), with the Classic
+  // `parentWindow.windowId` of the launching window.
+  view.parentWindow = { windowId: data.windowId, ...buildParentWindow(data.parentWindow, view, launchingView) };
 }
 
 /** Lifecycle action methods, each delegating to the injected controller. */

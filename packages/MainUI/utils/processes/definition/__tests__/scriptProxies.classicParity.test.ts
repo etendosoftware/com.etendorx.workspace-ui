@@ -97,6 +97,15 @@ describe("Classic launching tab (parentWindow.activeView, processOwnerView)", ()
     expect(parentWindow.windowId).toBe("W-1");
   });
 
+  it("gives parentWindow the Classic windowId of the launching window", () => {
+    const view = createViewProxy(makeFormHandle().handle, undefined, {
+      messageBar,
+      data: { windowId: "W-9", parentWindow: { name: "Tab" } },
+    });
+
+    expect((view.parentWindow as Handle).windowId).toBe("W-9");
+  });
+
   it("opens a nested process from parentWindow.view.standardWindow, as Classic", () => {
     const viewController = makeViewController();
     const view = createViewProxy(makeFormHandle().handle, undefined, {
