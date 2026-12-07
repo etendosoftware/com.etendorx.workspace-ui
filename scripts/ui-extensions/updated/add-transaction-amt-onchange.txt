@@ -1,9 +1,0 @@
-(item, view, form, grid) => {
-  if (form.getItem('trxtype').getValue() === 'BF') {
-    if (item.name === 'depositamt') {
-      form.getItem('withdrawalamt').setValue(0);
-    } else if (item.name === 'withdrawalamt') {
-      form.getItem('depositamt').setValue(0);
-    }
-  }
-}

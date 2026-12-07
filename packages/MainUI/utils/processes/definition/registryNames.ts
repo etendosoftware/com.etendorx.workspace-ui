@@ -16,8 +16,8 @@
  */
 
 /**
- * Names shared by the hook binding (`classicFunctionNames.ts`) and the migration tooling (`migration/`). Kept free
- * of imports so the tooling can load it outside the application.
+ * Names shared by the hook binding (`classicFunctionNames.ts`, `gridDictionaryHooks.ts`) and the `OB` shim. Kept free
+ * of imports.
  */
 
 export type HookKind = "onLoad" | "onProcess" | "onRefresh" | "onParameterChange" | "onGridLoad";

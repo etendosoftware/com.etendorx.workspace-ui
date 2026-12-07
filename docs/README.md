@@ -22,7 +22,7 @@ docs/
 │   │   └── preferences.md           # Reading ERP preferences in scripts
 │   │   (export of stored process JS: ../process/definition/exporting-process-js.md)
 │   │   (process JS delivered by modules, Classic calling conventions: ../process/definition/module-scripts.md)
-│   │   (migrating it to module files, lint and API inventory: ../process/definition/module-scripts-migration.md)
+│   │   (adapting Classic code: lint, API inventory, skill: ../process/definition/module-scripts-migration.md)
 │   │   (script API reference: ../process/definition/new-javascript-code.md)
 │   ├── form-rendering/               # Feature: Form rendering
 │   │   └── README.md

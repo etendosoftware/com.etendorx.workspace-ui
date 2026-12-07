@@ -40,8 +40,8 @@ OB.ETRVS.OnChange.organizationOnChange = function (item, view, form, grid) {
 };
 ```
 
-- Helpers that were in `EM_ETMETA_PAYSCRIPT_LOGIC` stay with their process: the generator wraps the hooks and the
-  helpers of each process in its own function, so helpers of different processes never collide.
+- Helpers private to one process can be kept in its own function (`(() => { …helpers…; …functions… })();`), so
+  helpers of different processes in the same file never collide.
 - Core's own files are delivered by `org.openbravo.client.application`: the build minifies core's `web/` folder with
   an ES5-only compressor, which breaks modern code.
 - Files run in module dependency order (core first), as Classic loads its global JavaScript, so a module can
@@ -148,9 +148,9 @@ OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidati
 ```
 
 **`OB.NewUI.newUiSignature(fn)`.** Marks a function written with the New UI arguments (`(process, view)` returning
-`{ severity, text }`, `view.executeProcess()`…), so it gets them even when bound by a Classic name. The generator
-wraps every hook it moves from the `EM_ETMETA_*` fields with it, because that code was written for the New UI
-convention. New code written from a Classic file does not need it.
+`{ severity, text }`, `view.executeProcess()`…), so it gets them even when bound by a Classic name. The first files
+delivered by modules use it where their code came from the `EM_ETMETA_*` fields, which was written for the New UI
+convention. Code adapted from a Classic file does not need it.
 
 **New UI-only results.** A function in either convention may still return the New UI results a hook path accepts:
 an onLoad value map (`_filterExpressions`, `_gridSelection`…) or an onProcess `openUrl` / `directExecute` result.
@@ -272,5 +272,5 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
   `WindowReferenceGrid.tsx` (binding);
   `app/api/erp/[...slug]/route.ts` (revalidation); `packages/api-client/src/api/uiExtensions.ts`.
 - Example module: `com.etendoerp.reportvaluationstock` (`web/com.etendoerp.reportvaluationstock/newui/`).
-- Migration of the stored code to module files (generator and equivalence check):
+- Tooling to adapt Classic code (lint, API inventory, migration skill):
   [module-scripts-migration.md](./module-scripts-migration.md).

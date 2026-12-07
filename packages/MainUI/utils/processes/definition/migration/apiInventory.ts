@@ -23,7 +23,7 @@
  */
 
 import { stripCommentsAndStrings } from "./apiUsage";
-import type { ClassicFile } from "./classicLocation";
+import type { ClassicFile } from "./sources";
 import { type ApiReceiver, HOOK_PROVIDED_APIS, SUPPORTED_APIS } from "./supportedApis";
 
 /** The usual names of the objects a Classic script reaches the API through, and the API object each one is. */
