@@ -162,6 +162,21 @@ describe("useActionDispatchContext — openUrl", () => {
     open.mockRestore();
   });
 
+  it("reloads the launching tab and the tabs above it when the dialog provides that reload", () => {
+    const popup = { closed: false } as Window;
+    const open = jest.spyOn(window, "open").mockReturnValue(popup);
+    const params = { ...baseParams(), refreshLaunchingTab: jest.fn() };
+    renderHook(() => useActionDispatchContext(params));
+
+    getActionDispatchContext()?.openUrl({ url: "https://bank.example.com", refreshOnClose: true });
+    (popup as { closed: boolean }).closed = true;
+    jest.advanceTimersByTime(1000);
+
+    expect(params.refreshLaunchingTab).toHaveBeenCalledTimes(1);
+    expect(params.refreshParentGrid).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
   it("does not watch a window the browser blocked", () => {
     const open = jest.spyOn(window, "open").mockReturnValue(null);
     const params = baseParams();

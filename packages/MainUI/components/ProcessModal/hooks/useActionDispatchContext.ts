@@ -54,6 +54,11 @@ export interface UseActionDispatchContextParams {
    * reopens it and re-runs `onLoad` in an infinite loop.
    */
   refreshParentGrid: () => void;
+  /**
+   * Reloads the launching tab (grid and form) and the tabs above it, as Classic does when the window a script opened
+   * closes (`openUrl` with `refreshOnClose`). Defaults to `refreshParentGrid`.
+   */
+  refreshLaunchingTab?: () => void;
   /** Bumps the modal grid refresh key (classic `refreshGridParameter`). */
   refreshModalGrid: () => void;
   /** Navigates to a tab/record (classic `openDirectTab`). */
@@ -91,6 +96,7 @@ function showViewToast(payload: ProcessActionMessage): void {
  */
 export function useActionDispatchContext({
   refreshParentGrid,
+  refreshLaunchingTab,
   refreshModalGrid,
   navigateToTab,
   closeModal,
@@ -152,13 +158,23 @@ export function useActionDispatchContext({
           ]);
         }
         if (payload.refreshRecord) refreshParentGrid();
-        if (payload.refreshOnClose && opened) watchWindowClose(opened, refreshParentGrid);
+        if (payload.refreshOnClose && opened) watchWindowClose(opened, refreshLaunchingTab ?? refreshParentGrid);
         // Keep the modal open when blocked: closing it would unmount the banner
         // that carries the only remaining way to reach the URL.
         if (payload.closeModal && opened) closeModal();
       },
     };
-  }, [refreshParentGrid, refreshModalGrid, navigateToTab, closeModal, token, t, classicHost, callerField]);
+  }, [
+    refreshParentGrid,
+    refreshLaunchingTab,
+    refreshModalGrid,
+    navigateToTab,
+    closeModal,
+    token,
+    t,
+    classicHost,
+    callerField,
+  ]);
 
   // Registered once per opening, delegating to the latest handlers: the stack follows the order
   // the modals were opened in, and rebuilding the handlers does not move this modal above a

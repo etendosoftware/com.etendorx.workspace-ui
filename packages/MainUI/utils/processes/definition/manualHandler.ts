@@ -77,7 +77,7 @@ function runWindowActions(ob: unknown, actions: unknown[]): unknown {
 }
 
 /** A Classic message bar that shows its messages as a window notification. */
-function windowMessageBar(ob: unknown) {
+export function windowMessageBar(ob: unknown) {
   return {
     setMessage: (msgType: string, msgTitle: string | null, msgText: string) =>
       runWindowActions(ob, [{ [SHOW_MESSAGE_IN_VIEW]: { msgType, msgTitle, msgText } }]),

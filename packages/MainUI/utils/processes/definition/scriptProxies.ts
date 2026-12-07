@@ -290,6 +290,23 @@ export interface CallerField extends Record<string, unknown> {
 }
 
 /**
+ * The tab the process was launched from, as the modal reaches it. Scripts see it as Classic's
+ * `view.parentWindow.activeView` / `view.parentWindow.view` / `view.processOwnerView` / `view.sourceView`.
+ */
+export interface LaunchingTab {
+  /** The tab metadata and the Classic context of its record (see `buildSourceView`). */
+  sourceView: object & { getContextInfo: () => Record<string, unknown> };
+  /** The records selected in the tab. */
+  getSelectedRecords: () => EntityData[];
+  /** Reloads the tab: its grid and, when it shows one, its form. */
+  refresh: () => void;
+  /** Reloads the tabs above the launching tab (Classic `activeView.parentView`). */
+  refreshParents: () => void;
+  /** Shows a message on the window (Classic `activeView.messageBar.setMessage`). */
+  showMessage: (type: string, title: string | null, text: string) => void;
+}
+
+/**
  * Pure read-only data the modal already holds, surfaced on the `view`. These
  * need no controller (they are plain values), so they are present on every
  * `view` regardless of who builds it.
@@ -299,6 +316,8 @@ export interface ViewData {
   callerField?: CallerField;
   parentWindow?: unknown;
   sourceView?: unknown;
+  /** The launching tab with its live actions; when present it backs `sourceView`, `processOwnerView` and `parentWindow`. */
+  launchingTab?: LaunchingTab;
   parentRecord?: Record<string, unknown>;
   activeTabId?: string;
   /**
@@ -492,6 +511,8 @@ export interface ViewProxy extends Record<string, unknown> {
   callerField?: CallerField;
   parentWindow?: unknown;
   sourceView?: unknown;
+  /** Classic `view.processOwnerView`: the launching tab's view (see `buildLaunchingView`). */
+  processOwnerView?: Record<string, unknown>;
   activeView?: { tabId?: string };
   /** The process definition of the dialog (see `ViewData.processDefinition`). */
   processDefinition?: ProcessDefinition;
@@ -1344,20 +1365,64 @@ export function createGridProxy(
 }
 
 /**
- * Builds the classic `view.parentWindow.view` handle a migrated script reaches through the
- * SmartClient idiom `view.parentWindow.view.getContextInfo()`. The new UI keeps a single `view`,
- * so the parent handle aliases the same context accessors. The original `parentWindow` data (the
- * Tab) is preserved so scripts reading tab fields off `parentWindow` keep working.
+ * Builds the Classic view of the launching tab (`view.parentWindow.activeView`, `view.processOwnerView`): the tab
+ * metadata, the context of its record, its selection (`viewGrid.getSelectedRecords()`, `lastRecordSelected`), its
+ * message bar and its reload (`refresh()`, `viewGrid.refreshGrid()`, `viewForm.refresh()`). `parentView` reloads the
+ * tabs above it and reads the same context.
+ */
+export function buildLaunchingView(tab: LaunchingTab): Record<string, unknown> {
+  const selected = () => tab.getSelectedRecords();
+  const handle: Record<string, unknown> = {
+    ...tab.sourceView,
+    getContextInfo: tab.sourceView.getContextInfo,
+    viewGrid: {
+      getSelectedRecords: selected,
+      getSelectedRecord: () => selected()[0] ?? null,
+      refreshGrid: tab.refresh,
+      invalidateCache: tab.refresh,
+    },
+    viewForm: { refresh: tab.refresh },
+    messageBar: {
+      setMessage: (type: string, title: string | null | undefined, text: string) =>
+        tab.showMessage(type, title ?? null, text),
+      hide: () => undefined,
+    },
+    refresh: tab.refresh,
+    refreshCurrentRecord: tab.refresh,
+    // The New UI reloads the grid and the form of the tab together, so a script needs no form/grid branch.
+    isShowingForm: false,
+  };
+  Object.defineProperty(handle, "lastRecordSelected", { get: () => selected()[0], enumerable: false });
+  handle.parentView = {
+    getContextInfo: tab.sourceView.getContextInfo,
+    refresh: tab.refreshParents,
+    refreshCurrentRecord: tab.refreshParents,
+    viewForm: { refresh: tab.refreshParents },
+    viewGrid: { refreshGrid: tab.refreshParents, invalidateCache: tab.refreshParents },
+    isShowingForm: false,
+  };
+  return handle;
+}
+
+/**
+ * Builds the classic `view.parentWindow` handle. With the launching tab, `view` and `activeView` are that tab's
+ * Classic view ({@link buildLaunchingView}): its context, selection, messages and reload. Without it (plain tests),
+ * they alias the process view's context accessors, the New UI keeping a single context. The original `parentWindow`
+ * data (the Tab) is preserved so scripts reading tab fields off `parentWindow` keep working.
  */
 function buildParentWindow(
   parentWindow: unknown,
-  parentView: Pick<ViewProxy, "getContextInfo" | "getView">
+  parentView: Pick<ViewProxy, "getContextInfo" | "getView">,
+  launchingView?: Record<string, unknown>
 ): Record<string, unknown> {
+  const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
+  if (launchingView) {
+    return { ...base, view: launchingView, activeView: launchingView };
+  }
   const accessors = { getContextInfo: parentView.getContextInfo, getView: parentView.getView };
   // Classic two-tier fallback `parentWindow.activeView[.parentView].getContextInfo(...)`. The new UI
   // keeps a single context, so activeView and its parentView alias the same accessors.
   const activeView = { ...accessors, parentView: { ...accessors } };
-  const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
   return { ...base, view: accessors, activeView };
 }
 
@@ -1399,7 +1464,9 @@ function assignViewData(
 ): void {
   view.windowId = data.windowId;
   view.callerField = data.callerField;
-  view.sourceView = data.sourceView;
+  const launchingView = data.launchingTab ? buildLaunchingView(data.launchingTab) : undefined;
+  view.sourceView = launchingView ?? data.sourceView;
+  if (launchingView) view.processOwnerView = launchingView;
   view.activeView = { tabId: data.activeTabId };
   view.processDefinition = data.processDefinition;
   // Context map = the launching tab id (so classic `contextInfo.inpTabId` resolves), overlaid with
@@ -1418,7 +1485,7 @@ function assignViewData(
   // tabId returns this view; any other id returns a minimal read-only handle.
   view.getView = (tabId?: string) => (tabId === undefined || tabId === data.activeTabId ? self : { tabId });
   // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above).
-  view.parentWindow = buildParentWindow(data.parentWindow, view);
+  view.parentWindow = buildParentWindow(data.parentWindow, view, launchingView);
 }
 
 /** Lifecycle action methods, each delegating to the injected controller. */
@@ -1435,6 +1502,11 @@ function assignViewActions(view: ViewProxy, controller: ViewController): void {
 function assignNestedViewActions(view: ViewProxy, controller: ViewController): void {
   view.openProcess = (params) => controller.openProcess(params);
   view.standardWindow = { openProcess: (params) => controller.openProcess(params) };
+  // Classic `view.parentWindow.view.standardWindow.openProcess(...)`, from the launching tab's view.
+  const parentView = (view.parentWindow as Record<string, unknown> | undefined)?.view as
+    | Record<string, unknown>
+    | undefined;
+  if (parentView) parentView.standardWindow = view.standardWindow;
 }
 
 /**

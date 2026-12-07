@@ -47,6 +47,7 @@ export const SUPPORTED_APIS = {
     "parentWindow",
     "popupButtons",
     "processDefinition",
+    "processOwnerView",
     "refresh",
     "selectAllRecords",
     "sourceView",

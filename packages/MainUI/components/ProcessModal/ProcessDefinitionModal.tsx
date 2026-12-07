@@ -145,6 +145,7 @@ import {
   type GridResolver,
   type OpenProcessParams,
   type ViewController,
+  type LaunchingTab,
   type ViewData,
 } from "@/utils/processes/definition/scriptProxies";
 import {
@@ -187,6 +188,9 @@ import {
 } from "@/utils/processes/definition/directExecute";
 import { initialProcessParameters } from "@/utils/processes/definition/manualProcess";
 import { buildSourceView } from "@/utils/processes/definition/sourceView";
+import { windowMessageBar } from "@/utils/processes/definition/manualHandler";
+import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
+import { REFRESH_TYPES } from "@/utils/toolbar/constants";
 import { buildDefaultsRequestPayload } from "./utils/defaultsRequestPayload";
 import {
   DEFAULT_PROCESS_PARAM_GROUP_ID,
@@ -936,6 +940,34 @@ function ProcessDefinitionModalContent({
     [form]
   );
 
+  // The launching tab's reloads, as after a process: its grid and form, and the tabs above it.
+  const { triggerRefresh, triggerParentRefreshes } = useTabRefreshContext();
+  const refreshLaunchingTab = useCallback(() => {
+    if (!tab?.id) return;
+    refetchDatasource?.(tab.id);
+    void triggerRefresh(tab.tabLevel, REFRESH_TYPES.FORM);
+  }, [refetchDatasource, triggerRefresh, tab?.id, tab?.tabLevel]);
+  const refreshLaunchingParents = useCallback(() => {
+    if (tab) void triggerParentRefreshes(tab.tabLevel);
+  }, [triggerParentRefreshes, tab]);
+  const refreshLaunchingTabAndParents = useCallback(() => {
+    refreshLaunchingTab();
+    refreshLaunchingParents();
+  }, [refreshLaunchingTab, refreshLaunchingParents]);
+  const launchingTab = useMemo<LaunchingTab | undefined>(() => {
+    const sourceView = buildSourceView(tab, record as Record<string, unknown> | null);
+    if (!sourceView) return undefined;
+    return {
+      sourceView,
+      getSelectedRecords: () => selectedRecords as EntityData[],
+      refresh: refreshLaunchingTab,
+      refreshParents: refreshLaunchingParents,
+      showMessage: (type, title, text) => {
+        windowMessageBar(processScriptContext.OB).setMessage(type, title, text);
+      },
+    };
+  }, [tab, record, selectedRecords, refreshLaunchingTab, refreshLaunchingParents, processScriptContext]);
+
   // Read-only environment data surfaced on the `view` (pure values; no controller
   // needed). The same object reaches every hook via the canonical view builder.
   // Properties the scripts assign on their `view`, shared by every view of this modal (Classic's
@@ -954,12 +986,13 @@ function ProcessDefinitionModalContent({
         record: record ?? undefined,
       },
       parentWindow: tab ?? undefined,
-      sourceView: buildSourceView(tab, record as Record<string, unknown> | null),
+      sourceView: launchingTab?.sourceView,
+      launchingTab,
       parentRecord: recordValues ?? (record as Record<string, unknown>) ?? undefined,
       activeTabId: tab?.id,
       processDefinition: button.processDefinition,
     }),
-    [windowId, button, record, recordValues, tab, callerFieldProp]
+    [windowId, button, record, recordValues, tab, callerFieldProp, launchingTab]
   );
 
   // Lifecycle actions + footer chrome behind the `view`. Mirrors fieldController:
@@ -1331,6 +1364,7 @@ function ProcessDefinitionModalContent({
     refreshParentGrid: useCallback(() => {
       if (tab?.id) refetchDatasource?.(tab.id);
     }, [refetchDatasource, tab?.id]),
+    refreshLaunchingTab: refreshLaunchingTabAndParents,
     refreshModalGrid: useCallback(() => setGridRefreshKey((prev) => prev + 1), [setGridRefreshKey]),
     navigateToTab: handleNavigateToTab,
     // A script asking to close (openUrl's `closeModal`) is not a user abandoning a

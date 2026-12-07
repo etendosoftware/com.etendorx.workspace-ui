@@ -43,7 +43,15 @@ describe("SUPPORTED_APIS", () => {
       viewController: anyController as never,
       gridResolver: () => anyController as never,
       executeProcess: async () => ({}),
-      data: {},
+      data: {
+        launchingTab: {
+          sourceView: { getContextInfo: () => ({}) },
+          getSelectedRecords: () => [],
+          refresh: noop,
+          refreshParents: noop,
+          showMessage: noop,
+        },
+      },
     }
   );
 
