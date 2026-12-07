@@ -1617,6 +1617,8 @@ export function buildLaunchingView(tab: LaunchingTab): Record<string, unknown> {
   const selected = () => tab.getSelectedRecords();
   const handle: Record<string, unknown> = {
     ...tab.sourceView,
+    // Classic `view.tabId`: the launching tab's id.
+    tabId: (tab.sourceView as { id?: unknown }).id,
     getContextInfo: tab.sourceView.getContextInfo,
     viewGrid: {
       getSelectedRecords: selected,

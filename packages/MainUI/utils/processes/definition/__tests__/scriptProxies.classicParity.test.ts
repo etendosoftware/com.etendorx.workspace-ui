@@ -52,6 +52,7 @@ describe("Classic launching tab (parentWindow.activeView, processOwnerView)", ()
     expect(call((launching.viewGrid as Handle).getSelectedRecord)()).toEqual({ id: "R-1" });
     expect(launching.lastRecordSelected).toEqual({ id: "R-1" });
     expect(launching.name).toBe("Payment Plan");
+    expect(launching.tabId).toBe("T-1");
   });
 
   it("reloads the tab from every Classic entry point, and the tabs above from parentView", () => {
