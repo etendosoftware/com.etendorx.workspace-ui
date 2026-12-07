@@ -84,9 +84,10 @@ Besides the five hooks, the same rule binds:
   JavaScript function (`OB.AEATSII.send`) that the button calls instead of opening a dialog. When the process has no
   code in `EM_ETMETA_ONLOAD` / `EM_ETMETA_ONPROCESS` and a module file defines that function, the New UI runs it the
   Classic way ([Manual processes](#manual-processes)). With field code, the field code runs, as before.
-- **The dictionary functions of a grid parameter:** the selection function of its tab (`AD_Tab.EM_OBUIAPP_Selection`)
-  and the validator (`AD_Field.EM_OBUIAPP_Validator`) and change function (`AD_Field.OnChangeFunction`) of its
-  columns, called with their Classic arguments
+- **The dictionary functions of a grid parameter:** the selection function (`AD_Tab.EM_OBUIAPP_Selection`), new-row
+  function (`AD_Tab.EM_OBUIAPP_NewFn`, `newFn(grid)`) and remove function (`AD_Tab.EM_OBUIAPP_Removefn`,
+  `removeFn(grid, rowNum, record)`) of its tab, and the validator (`AD_Field.EM_OBUIAPP_Validator`) and change
+  function (`AD_Field.OnChangeFunction`) of its columns, called with their Classic arguments
   ([new-javascript-code.md › 8.5](./new-javascript-code.md#85-embedded-interactive-grid)). A validator or change
   function a script registers for a column from `onGridLoad` replaces the dictionary one.
 
@@ -258,6 +259,9 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
 | Messages | HTML, inline `onclick` | sanitized HTML; links as message actions |
 | Text parameter change | fires when the field loses the focus | fires while typing, after a 250 ms pause: a change function that shows a message shows it sooner |
 | Window customizations | window field changes, toolbar buttons, form `clientclass` displays, standard view extensions | not loaded by this mechanism, which covers the JavaScript of the Defined Processes only |
+| Grid selection | `selectionChanged` fires inside `selectRecord`; scripts override `userSelectAllRecords` to recompute once | a script's `selectRecord` / `deselectRecord` notify inside the call too; the user's toggles after the grid updates, with `{ bulk }` for a change of several rows |
+| Grid writes and validators | `setEditValue` runs no change function; a rejected value is kept and marked | the same: the column's change function does not run on a script's write, and a rejected value is kept, marked, and keeps Done disabled |
+| Grid internals | SmartClient grid internals (`savedData`, `editedSelectedRecords`, method overrides with `Super`) | `dataProperties.transformData`, `dataSource = null`, the filter editor and `removeRecordClick` with `this.Super` are offered; other internals and overrides are not |
 | Hooks by identifier | — | `OB.NewUI.processes[id]` / `OB.NewUI.parameters[id]` have no Classic counterpart: they are for New UI code with no Classic name |
 
 ## Main files

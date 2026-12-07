@@ -630,12 +630,17 @@ client's `/api` proxy, which injects the CSRF token server-side.
 
 - **Read-only environment — always present:** `view.theForm`, `view.messageBar`, `view.viewGrid`,
   `view.windowId`, `view.callerField`, `view.parentWindow`, `view.sourceView`, `view.activeView.tabId`,
-  `view.getContextInfo()`, `view.getView(tabId?)`. The parent context is reachable both as
-  `view.getContextInfo()` and through the Classic SmartClient idiom
-  `view.parentWindow.view.getContextInfo()` (alias of the same accessor; `view.parentWindow.view` also
-  exposes `getView`), so a migrated script can keep the literal Classic call. `getContextInfo()` returns
-  the launching record's fields (keyed by `inputName`, e.g. `inpbpCurrencyId`) overlaid with the current
-  parameter values.
+  `view.getContextInfo()`, `view.getView(tabId?)`. `getContextInfo()` returns the launching record's fields
+  (keyed by `inputName`, e.g. `inpbpCurrencyId`) overlaid with the current parameter values.
+  - **The launching tab, as Classic.** `view.parentWindow.view`, `view.parentWindow.activeView`,
+    `view.processOwnerView` and `view.sourceView` are the Classic view of the tab the process was launched from
+    (`buildLaunchingView`): its metadata and `tabId`, `getContextInfo()` (the launching record's Classic context,
+    below), `viewGrid.getSelectedRecords()` / `getSelectedRecord()` and `lastRecordSelected` (its selection),
+    `messageBar.setMessage(type, title, text)` (a window message), `refresh()` / `viewGrid.refreshGrid()` /
+    `viewForm.refresh()` (reload its grid and form) and `parentView` (its context; `refresh()` reloads the tabs
+    above it). `view.parentWindow.view.standardWindow.openProcess(...)` opens a nested process and
+    `view.parentWindow.windowId` is the launching window. Without a launching tab (plain tests) they alias the
+    process view's context accessors.
   `view.sourceView` is the launching tab: it keeps every property of the tab metadata and adds the
   Classic `view.sourceView.getContextInfo()`, built from the launching record by `buildSourceView`
   (`packages/MainUI/utils/processes/definition/sourceView.ts`). Unlike `view.getContextInfo()` it carries
@@ -665,10 +670,13 @@ client's `/api` proxy, which injects the CSRF token server-side.
     force-enables it. The button already enables itself reactively once mandatory parameters have values,
     so `enable()` exists for parity with Classic (e.g. `ProcessOrders.onLoad`) and overrides **only** the
     "mandatory empty" reason — it does not bypass `isPending` / submit-in-progress / final-success states.
-- **onLoad data fields.** An `onLoad` script reads the launch context directly off `view`:
+- **onLoad data fields.** An `onLoad` script also reads the launch context directly off `view`:
   `view.selectedRecords` (the launching grid's selection), `view.tabId`, `view.tableId`,
-  `view.parentRecord`. Use these instead of the Classic `view.parentWindow.view.viewGrid
-  .getSelectedRecords()` / `view.processOwnerView.tabId` DOM walks.
+  `view.parentRecord`. The Classic `view.parentWindow.view.viewGrid.getSelectedRecords()` /
+  `view.processOwnerView.tabId` reach the same data.
+- **Classic dialog chrome.** `view.parentElement.parentElement.closeClick()` closes the dialog without running
+  the process (Validate Costing Rule on a declined confirm), and `view.popupButtons.members[0].members` lists the
+  footer buttons as Classic nests them (the New UI list is flat, so `popupButtons.members` lists them too).
 - **Server execution — live only in the `onProcess` path:** `await view.executeProcess(actionValue?)`.
   This is the new-UI reproduction of Classic's `actionHandlerCall()` (see Section 5.2.1). It is deferred
   (throws `"view.executeProcess is not implemented yet"`) in the other hooks, where pressing the execute
@@ -714,10 +722,22 @@ This deferral is intentional: read-only data is always safe, and any unported ac
     numeric reads in `Number(...)`; the platform already coerces.
   - **Setting a selector value + its label.** To set a reference/selector field to a value that is not in
     the loaded option list (e.g. a value resolved by an action handler), use
-    `item.setValueFromRecord({ id, _identifier })`. This sets both the value and the displayed identifier
-    in one call — the new-UI equivalent of the Classic `item.valueMap[id] = label; item.setValue(id)`
-    idiom. A bare `setValue(id)` only sets the value, so the selector would not render a label for an
-    unknown id.
+    `item.setValueFromRecord({ id, _identifier })`, or the Classic `item.valueMap[id] = label; item.setValue(id)`
+    (in either order): `setValue` shows the label the selector's entries or the script's value map give the
+    value. A bare `setValue(id)` of an id neither knows shows no label.
+  - **Classic members of an item.** `item.visible` reads the visibility and, assigned, shows or hides the field;
+    `item.textBoxStyle` is kept as a plain value (scripts append `Required` to it); `refreshDisplayValue()` does
+    nothing (the label is always in sync); `resetValue()` restores the value the field had when the dialog opened;
+    `setDateParameterValue(date)` writes a `Date` as the form keeps dates (`yyyy-MM-dd`); and, on a selector,
+    `fetchData(callback)` asks it for its options again with the current form values and calls
+    `callback(item, dsResponse, data, dsRequest)` (`dsResponse.totalRows` is how many there are; a field that is
+    not a selector calls back with none).
+  - **A multi selector's value is an array, as Classic.** `getValue()` returns the selected ids (`[]` when none);
+    the form keeps them as a comma-separated text.
+  - **Sections.** `form.getItem('<fieldGroupId>')` (a field group's id, when no parameter has that name) is the
+    Classic section item: `show()` / `hide()` show or hide the section whatever its fields (without them, a section
+    whose fields are all hidden is hidden), `expandSection()` / `collapseSection()` open or close it and
+    `isVisible()` reads it. `form.focusInItem(item)` takes the item or its name.
   - **Selecting an existing option / reading the first option.** `item.setValueProgrammatically(value)`
     selects an option already present in the field's value map (sets value + label, like Classic's
     homonym); `item.getFirstOptionValue()` returns the `value` of the first option in the current value
@@ -793,8 +813,40 @@ This deferral is intentional: read-only data is always safe, and any unported ac
   present; the read-only subset (selection/row reads) always works. `show()` / `hide()` are live when a
   `FieldController` is present (the modal injects one for both the `onGridLoad` grid arg and
   `canvas.viewGrid`); they toggle the grid **parameter's** visibility through the same field-display
-  store as `item.show()/hide()` — see Section 8.5. A few filter-editor methods (`filterByEditor`,
-  `setFilterEditorCriteria`, `removeRecordClick`, `transformData`) are best-effort.
+  store as `item.show()/hide()` — see Section 8.5.
+  - **Classic selection members.** `selectRecord` / `deselectRecord` take a row index or the record;
+    `selectAllRecords()` / `getSelection()` are the Classic names of `userSelectAllRecords` / `getSelectedRecords`;
+    `pneSelectedRecords` lists the selected records with the values edited in them; `parentElement.messageBar` is
+    the dialog's message bar; and `grid.data.localData.find('id', x)` also takes the SmartClient form.
+  - **Selection functions, as Classic.** A row a script selects or deselects (`selectRecord`, `deselectRecord`)
+    notifies the selection function and the `onSelectionToggle` subscribers **inside that call**, as Classic fires
+    `selectionChanged` inside `selectRecord`: a flag the script sets around the call (Add Payment's
+    `preventDistributingOnSelectionChanged`) is still set when they run. The user's toggles are notified after the
+    grid updates. Each toggle receives a third argument `{ bulk }`, `true` when several rows changed at once
+    (select all, clear all), so a script can recompute once, as Classic scripts do from their
+    `userSelectAllRecords` override.
+  - **Writes and validators, as Classic.** A script's `setEditValue` writes the value without running the column's
+    change function (Classic `setEditValue` never runs it); the `onRecordChange` subscribers are still notified. A
+    value a column validator rejects is kept, its cell is marked as an error and Done stays disabled while a
+    selected row has one; a later accepted value clears it. The validator receives a validator object (`{}`) as
+    its second argument, where a script may leave its `errorMessage`.
+  - **Filter editor.** `grid.filterEditor.getEditForm().getValues()` reads the column filters by field name,
+    `setFilterEditorCriteria(values)` puts values in it and `filterByEditor()` applies them and requests the data
+    (also when they did not change), as Classic (Add Payment filters its documents by payment method so).
+  - **Holding the requests.** `grid.dataSource = null` holds the grid's requests until the script restores it
+    (`grid.dataSource = grid.dataSourceOrig`); then the grid requests its data. Match Statement holds its grid so
+    until the matching algorithm has run. A hold set before the grid exists (onLoad) waits in the grid's script
+    scope.
+  - **`grid.dataProperties.transformData = fn`.** Every delivery of rows goes through the script's function before
+    the grid shows it, called as Classic calls it on the ResultSet: `fn(newData)` with `this.dataSource.view
+    .viewGrid` the grid and `this.Super(...)` returning nothing. A row it marks `obSelected` arrives selected. Add
+    Payment sorts its document lists and selects again the documents of a transaction type change so.
+  - **Row functions.** The tab's Classic new-row function (`AD_Tab.EM_OBUIAPP_NewFn`, `newFn(grid)`) gives the
+    values of a row the user adds (without the `id` of a row it copies), and its remove function
+    (`EM_OBUIAPP_Removefn`, `removeFn(grid, rowNum, record)`) may keep a row the user removes by returning
+    `false`. A script may also assign `grid.removeRecordClick = function (rowNum, record) { … }`: it runs when the
+    user removes a row, and `this.Super('removeRecordClick', rowNum, record)` removes it, as Classic. `grid.Super`
+    runs the grid's own behavior of `removeRecordClick` and does nothing for other names.
   - **Classic grid reads and actions.** `getSelectedRecord()` is the first selected record (or `null`) and
     `selectedIds` the ids of the selection. `refreshGrid()` fetches the records again (like `invalidateCache`);
     `setCriteria(criteria)` replaces the grid's criteria and fetches again; `disable()` / `enable()` block the grid
@@ -1056,7 +1108,7 @@ React-free `OB` per modal:
 | `OB.RemoteCallManager` | `call(...)` callback↔Promise adapter (Section 8.7). |
 | `OB.Datasource` | `create(config)` datasource façade (Section 8.8). |
 | `OB.User` | Session user identity: `id` (= `AD_User_ID`), `name`, `userName` — mapped 1:1 from classic `OB.User`. Sourced from the already-loaded session user; empty strings when none is injected. Only `id` is read by any migrated process script today (`ETRX_GetToken.js`), so no other classic `OB.User.*` field (`clientId`, `roleId`, `csrfToken`, …) is exposed — add on measured need, not speculatively. |
-| `OB.TestRegistry` | `register(...)` no-op. |
+| `OB.TestRegistry` | `register(...)` no-op; `registry` is always empty, so Classic code that skips its confirmations in tests (`isc.isA.emptyObject(OB.TestRegistry.registry)`) does not. |
 | `OB.<Module>.<Process>` | module-namespace writes are tolerated, so a module body can self-register `OB.APRM.AddPayment = {…}`. |
 
 ### 8.7 `OB.RemoteCallManager.call` — callback↔Promise adapter
@@ -1098,7 +1150,11 @@ iterates and dispatches each by its key. The pure parser/router lives in
 in a singleton store (`packages/MainUI/utils/processes/definition/actionDispatcherStore.ts`) that the
 modal registers on mount and clears on unmount.
 `executeJSON` is **registry-first**: an entry runs a function registered via `OB.Utilities.Action.set`
-if present, else the built-in handler. Built-in action types map to new-UI effects:
+if present, else the built-in handler. As Classic, `executeJSON(actions, threadId, delay, processView)` hands a
+registered action the view and thread of the call in its payload (`paramObj._processView`, `paramObj._threadId`),
+and the `responseActions` a process execution answers with are run with the dialog's view: an action such as VAT
+Regularization's `showVATGrid` reaches the form through `paramObj._processView`. Built-in action types map to
+new-UI effects:
 
 | Action type | New-UI effect |
 |---|---|
@@ -1204,6 +1260,9 @@ global namespace — each process owns its module scope (see the cloning rule in
   script waits for the server; `isc.clearPrompt()` hides it. A React-free store
   (`utils/processes/definition/promptStore.ts`) drawn by `ProcessDialogHost`; the indicator is announced to screen
   readers.
+- **Classic data helpers.** `isc.OBRestDataSource.getDummyCriterion()` (and `DUMMY_CRITERION_NAME`) builds the
+  dummy criterion Classic scripts add to force a grid to request again; the New UI grids always request again on
+  `setCriteria`, so they drop it. `isc.OBTextItem.create(props)` returns the field descriptor `form.addField` takes.
 - **Anything else under `isc` is SmartClient** (classes, `isc.OBPopup`, `isc.DynamicForm`, `isc.ClassFactory`…) and
   is not offered: it is `undefined`, so using it throws a `TypeError`. The migration lint reports it (see
   [module-scripts.md › Writing a module file](./module-scripts.md#writing-a-module-file)).

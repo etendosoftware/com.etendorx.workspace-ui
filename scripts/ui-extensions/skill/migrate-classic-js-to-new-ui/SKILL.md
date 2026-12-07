@@ -139,6 +139,9 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 | Popup form (`isc.OBPopup` + `isc.DynamicForm`) | `await openDynamicForm({ title, fields: [{ name, inputType: 'TEXT' \| 'CHECK', defaultText?, defaultCheck? }] })` → values or `null`. Other field types: unsupported, report |
 | `isc.confirm(msg, cb)`, `isc.ask`, `isc.warn`, `isc.say` | supported as is (callback or promise) |
 | `isc.showPrompt(msg)` / `isc.clearPrompt()` | supported as is |
+| `grid.selectionChanged = fn` (per row, `this = grid`, `this.Super(...)`) | from On Grid Load: `grid.onSelectionToggle((record, state) => fn.call(grid, record, state))` (`grid.Super` exists and does nothing for this name) |
+| `grid.data[0]` (ResultSet index) | `grid.getRecord(0)` |
+| Writing a grid record (`record.amount = x`) outside a selection function | `grid.setEditValue(grid.getRecordIndex(record), 'amount', x)` (a selection function's writes on its record are kept) |
 | Any other `isc.*` | unsupported: rewrite with plain JavaScript or report |
 | `OB.Utilities.getLocationUrlWithoutFragment() + 'web/...'` opened with `window.open` | from onProcess, return `{ type: 'openUrl', url: '/web/...', erpHosted: true }` (`closeModal`, `windowFeatures`, `refreshOnClose: true` to refresh the launching tab when the window closes); `window.open` of an external URL also works |
 
@@ -146,45 +149,61 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 
 Anything not listed throws `"<api> is not implemented yet"` when used (or is `undefined`).
 
-- **view**: `theForm`, `messageBar`, `getContextInfo()`, `parentWindow` (with `.view.getContextInfo()`,
-  `.activeView`), `sourceView` (launching tab, `getContextInfo()`), `activeView`, `callerField`, `windowId`,
+- **view**: `theForm`, `messageBar`, `getContextInfo()`, `callerField`, `windowId`, and the launching tab's
+  Classic view as `parentWindow.view`, `parentWindow.activeView`, `processOwnerView` and `sourceView`
+  (`tabId`, `getContextInfo()`, `viewGrid.getSelectedRecords()`, `lastRecordSelected`,
+  `messageBar.setMessage(type, title, text)`, `refresh()`, `viewGrid.refreshGrid()`, `viewForm.refresh()`,
+  `parentView.refresh()`), `parentWindow.windowId`, `parentWindow.view.standardWindow.openProcess(params)`,
   `processDefinition`, `getView(tabId)`, `refresh()`, `handleReadOnlyLogic()`, `handleButtonsStatus()`,
   `fireOnPause(id, fn, ms)`, `selectAllRecords()`, `getSelection()`, `openProcess(params)`,
   `standardWindow.openProcess(params)`, `popupButtons.members` (each with `_buttonValue`, `title`, `hide()`,
-  `show()`, `setDisabled(b)`, assignable `action`), `okButton.isEnabled()` / `enable()`, `cancelButton`,
-  `parentElement`, `executeProcess(buttonValue?)` (onProcess only). Launch data: `selectedRecords`, `recordIds`,
+  `show()`, `setDisabled(b)`, assignable `action`; also as `popupButtons.members[0].members`),
+  `okButton.isEnabled()` / `enable()`, `cancelButton`, `parentElement.parentElement.closeButton` /
+  `closeClick()`, `executeProcess(buttonValue?)` (onProcess only). Launch data: `selectedRecords`, `recordIds`,
   `tabId`, `tableId`, `parentRecord`, `buttonValue`, `entityName`, `viewGrid`. Properties a script sets on `view`
   are shared by every hook of the dialog.
-- **form** (`view.theForm`): `getItem(name)` (by column name, display name or key), `getValue(name)`,
+- **form** (`view.theForm`): `getItem(name)` (by column name, display name or key; a field group id gives the
+  section: `show()`, `hide()`, `expandSection()`, `collapseSection()`, `isVisible()`), `getValue(name)`,
   `getValues()` / `values` (keyed by column name too), `getField(nameOrIndex)`, `getFields()`, `hideItem(name)`,
-  `addField`, `removeField`, `focusInItem(name)`, `redraw()`, `markForRedraw()`, `paramWindow` (the view).
+  `addField`, `removeField`, `focusInItem(itemOrName)`, `redraw()`, `markForRedraw()`, `paramWindow` (the view).
 - **item**: `name` (the **column name**, e.g. `depositamt`), `paramId`, `getValue()` (numbers for numeric
   parameters), `setValue(v)`, `getElementValue()`, `clearValue()`, `setValueFromRecord({ id, _identifier })`,
   `setValueProgrammatically(v)`, `getFirstOptionValue()`, `setRequired(b)`, `setDisabled(b)`, `title` /
   `setTitle(t)`, `valueMap` (read, assign, or assign one key) / `setValueMap(map)` / `getValueMap()` (an array of
-  `{ id, value, label }` also readable as `map[id]`), `show()`, `hide()`, `isVisible()`, `redraw()`,
-  `canvas.viewGrid` (grid parameters). The same item object in every hook: properties set on it are kept. Grid
+  `{ id, value, label }` also readable as `map[id]`), `show()`, `hide()`, `isVisible()`, `visible` (read or
+  assign), `redraw()`, `refreshDisplayValue()`, `resetValue()`, `setDateParameterValue(date)`, `textBoxStyle`,
+  `fetchData(callback)` (a selector asks for its options again), `canvas.viewGrid` (grid parameters). A multi
+  selector's `getValue()` is the array of selected ids. The same item object in every hook: properties set on it are kept. Grid
   column items also have `record`, `grid`, `view`, `rowNum`, `columnName`.
 - **grid**: `ID`, `parameterName`, `view`, `getSelectedRecords()`, `getSelectedRecord()`, `selectedIds`,
-  `selectRecord`, `deselectRecord`, `selectSingleRecord`, `deselectAllRecords`, `userSelectAllRecords`,
+  `selectRecord` / `deselectRecord` (index or record; the selection function runs inside the call, as Classic),
+  `selectSingleRecord`, `deselectAllRecords`, `userSelectAllRecords`, `selectAllRecords`, `getSelection`,
+  `pneSelectedRecords`, `parentElement.messageBar`, `filterEditor.getEditForm().getValues()`,
+  `setFilterEditorCriteria(values)`, `filterByEditor()`, `dataSource = null` / `= dataSourceOrig` (hold and release
+  the requests), `dataProperties.transformData = fn`, `removeRecordClick = fn` with `this.Super('removeRecordClick',
+  rowNum, record)`,
   `getRecord(i)`, `getRecordIndex(r)`, `getEditedRecord`, `setEditValue`, `getEditValues`, `getEditedCell`,
   `getData()`, `data` (`localData`, `allRows`, `cachedRows`, `totalRows` — `cachedRows < totalRows` while more
   pages remain — `getLength()`, `get(i)`, `getRange(start, end)`: a range past the loaded rows asks for the next
   page, which arrives in the next On Grid Load), `getTotalRows()`, `invalidateCache()`, `refreshGrid()`,
   `fetchData()`, `getCriteria()`, `setCriteria(c)`, `addSelectedIDsToCriteria`, `disable()`, `enable()`,
   `setAutoFitFieldWidths` / `autoFitFieldWidths` (no-ops), `show()`, `hide()`, `fireOnPause`, `setRowActions`,
-  `setRecordComponent`, `getFieldByColumnName`, and the subscriptions `dataArrived`, `selectionChanged`,
-  `onSelectionToggle`, `onRecordChange`, `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load;
-  `setColumnOnChange` / `setColumnValidator` replace the dictionary function of that column). Properties set on a
-  grid are kept for that grid in the dialog.
+  `setRecordComponent`, `getFieldByColumnName`, and the subscriptions `dataArrived`, `selectionChanged` (the
+  whole selection), `onSelectionToggle` (per row: `(record, state, { bulk })`), `onRecordChange`,
+  `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load; `setColumnOnChange` /
+  `setColumnValidator` replace the dictionary function of that column). A script's `setEditValue` runs no column
+  change function; a value a validator rejects is kept, marked, and keeps Done disabled. Properties set on a grid
+  are kept for that grid in the dialog. The tab's new-row (`newFn(grid)`) and remove-row
+  (`removeFn(grid, rowNum, record)`) functions are bound by their Classic names.
 - **OB**: `I18N.getLabel(key, params)`, `PropertyStore.get/set`, `Format.default*`,
-  `Utilities.Number.JSToOBMasked`, `Utilities.Action.set/execute/executeJSON`, `Utilities.generateRandomString`,
+  `Utilities.Number.JSToOBMasked`, `Utilities.Action.set/execute/executeJSON` (a registered action gets
+  `paramObj._processView`, also for the response actions of an execution), `Utilities.generateRandomString`,
   `Utilities.encodeXMLEscape`, `Utilities.getLocationUrlWithoutFragment`, `Application.contextUrl`, `Constants.*`
   (Classic values), `MessageBar.TYPE_*`, `RemoteCallManager.call(handler, data, requestParams, callback)` (Classic
   callback `(response, data, request)`), `Datasource.create(config).fetchData(criteria, callback)`, `User.id` /
-  `name` / `userName`, `OnChangeRegistry`, `Styles.*`, `TestRegistry.register` (no-op).
+  `name` / `userName`, `OnChangeRegistry`, `Styles.*`, `TestRegistry.register` (no-op) / `registry` (empty).
 - **isc**: `confirm`, `ask`, `warn`, `say`, `OBMessageBar.TYPE_*`, `isA`, `addProperties`, `clone`,
-  `shallowClone`, `showPrompt`, `clearPrompt`.
+  `shallowClone`, `showPrompt`, `clearPrompt`, `OBRestDataSource.getDummyCriterion()`, `OBTextItem.create(props)`.
 - **Globals**: `BigDecimal` (Classic API: `add`, `subtract`, `multiply`, `divide(d, scale, mode)`, `compareTo`,
   `signum`, `negate`, `abs`, `setScale`, `prototype.ZERO/ONE/ROUND_HALF_UP`), `openDynamicForm`, `callAction`,
   `callDatasource`, `callServlet`, `confirm`, `warn`, `say`, `messageBar`.
