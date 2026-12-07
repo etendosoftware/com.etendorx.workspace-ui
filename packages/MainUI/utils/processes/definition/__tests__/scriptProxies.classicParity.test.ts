@@ -470,3 +470,17 @@ describe("Classic transformData set before the grid exists", () => {
     expect(transform([{ id: "1" } as EntityData])).toEqual([{ id: "1", seen: true }]);
   });
 });
+
+describe("Script properties shared through the modal scope", () => {
+  it("deletes a property a script assigned, as on a Classic object", () => {
+    const scope: Record<string, unknown> = {};
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, undefined, undefined, scope);
+    const sameGrid = createGridProxy({ rows: [], selectedRecords: [] }, undefined, undefined, scope);
+
+    grid.preventDistributingOnSelectionChanged = true;
+    expect(sameGrid.preventDistributingOnSelectionChanged).toBe(true);
+
+    delete grid.preventDistributingOnSelectionChanged;
+    expect(sameGrid.preventDistributingOnSelectionChanged).toBeUndefined();
+  });
+});

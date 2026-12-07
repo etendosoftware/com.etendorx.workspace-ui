@@ -1885,6 +1885,14 @@ export function withScriptScope<T extends object>(view: T, scope?: Record<string
       return true;
     },
     has: (target, key) => Reflect.has(target, key) || (typeof key === "string" && key in scope),
+    // `delete view.flag` removes a property the script assigned (kept in the scope), as on a Classic object.
+    deleteProperty: (target, key) => {
+      if (typeof key !== "string" || Object.prototype.hasOwnProperty.call(target, key)) {
+        return Reflect.deleteProperty(target, key);
+      }
+      delete scope[key];
+      return true;
+    },
   });
 }
 
