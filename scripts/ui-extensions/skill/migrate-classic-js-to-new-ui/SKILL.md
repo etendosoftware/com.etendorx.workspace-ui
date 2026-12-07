@@ -1,17 +1,28 @@
 ---
 name: migrate-classic-js-to-new-ui
-description: Migrate the Classic (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/). Use when asked to migrate, port or adapt Classic process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI.
+description: Adapt the Classic (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/) that reproduces its behavior. Use when asked to migrate, port or adapt Classic process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI.
 ---
 
 # Migrate Classic process JavaScript to the Etendo New UI
 
-You migrate the JavaScript of Etendo **Defined Processes** from Etendo Classic, where it runs on SmartClient, to the
+You adapt the JavaScript of Etendo **Defined Processes** from Etendo Classic, where it runs on SmartClient, to the
 **New UI**, which runs plain JavaScript against an emulation of the Classic script API. The output is a New UI
 **module file**: `web/<java package>/newui/<file>.js` plus its `manifest.json`, in the same module as the Classic
-file. Requires Etendo 27 or later.
+file. The New UI is available from Etendo 27.
 
-Your goal is **behavioral parity**: the migrated process behaves exactly as in Classic. Prefer an honest "this
-cannot be migrated yet, X is missing" over code that looks migrated but breaks.
+Your goal is **behavioral parity**: what the Classic code does to the interface (values, value lists, visibility,
+required and read-only state, messages, grid selection, filters and totals, focus, what is sent to the server and
+what is refreshed afterwards) must happen the same way in the New UI. You **adapt** the code, you do not copy it:
+keep the Classic structure, names and logic where the New UI supports them, and rewrite what it does not support so
+that the effect is the same. Prefer an honest "this cannot be reproduced yet, X is missing" over code that looks
+migrated but behaves differently.
+
+### Two files per customization
+
+The Classic file is **not modified and not replaced**: Classic keeps loading it. The module ends up with two files
+for the same customization, `web/<java package>/js/<file>.js` for Classic and
+`web/<java package>/newui/<file>.js` for the New UI. A later change of behavior must be made in both. The New UI
+module file is the only place for this code: do not put migrated code in Application Dictionary fields.
 
 ## Inputs
 
@@ -31,20 +42,29 @@ cannot be migrated yet, X is missing" over code that looks migrated but breaks.
 
 1. **Inventory.** List every function the dictionary names, the helpers, constants and state they use, and every
    API they call (`view.*`, `form.*`, `item.*`, `grid.*`, `OB.*`, `isc.*`, array and string methods).
-2. **Check coverage** against [Supported API](#supported-api). Classify each API as supported, needs a rewrite
-   (SmartClient, see [Rewrites](#rewrites)) or **unsupported**. If something is unsupported and cannot be rewritten
-   with supported APIs without changing behavior, **stop**: report what is missing, where it is used and why it
-   cannot be replaced. Do not invent APIs and do not stub them.
-3. **Write the New UI file.** Copy the functions with their **Classic names, arguments and `this`** (the New UI
-   calls them as Classic does: [Calling conventions](#calling-conventions)). Keep the code as close to the
-   original as possible; change only what [Rewrites](#rewrites) requires. Keep comments that still apply.
-4. **Write or update `manifest.json`**: `{ "apiVersion": 1, "files": ["<file>.js"] }` (files in load order).
-5. **Self-check**: the file parses as an ES2021 script; no top-level SmartClient code; no SmartClient array or
-   string methods; every name the dictionary binds is defined; nothing reads state that Classic kept between
-   openings (see [Rules](#rules)).
-6. **Deliver**: the file and the manifest, a list of the changes you made against Classic and why, the APIs you
-   could not verify, and a **manual test checklist** (one line per behavior: action in the dialog → expected
-   result, compared with Classic).
+2. **List the behavior.** For each function, write down what it does to the interface and to the server request,
+   step by step (for example: "on change of Organization, fills General Ledger and hides the Dimensions section";
+   "on load, selects every row and writes the total of each account"). This list is the target of the adaptation
+   and the basis of the test checklist.
+3. **Check coverage** against [Supported API](#supported-api). Classify each API as supported, needs a rewrite
+   (SmartClient, see [Rewrites](#rewrites)) or **unsupported**. If something is unsupported and its effect cannot be
+   reproduced with supported APIs, **stop**: report what is missing, where it is used and which behavior of step 2
+   would be lost. Do not invent APIs and do not stub them.
+4. **Write the New UI file.** Keep the functions with their **Classic names, arguments and `this`** (the New UI
+   calls them as Classic does: [Calling conventions](#calling-conventions)) and adapt their bodies: keep what is
+   supported as it is, and rewrite the rest with supported APIs that produce the same effect
+   ([Rewrites](#rewrites)). Keep comments that still apply.
+5. **Write or update `manifest.json`**: `{ "apiVersion": 1, "files": ["<file>.js"] }` (files in load order).
+6. **Self-check**: the file parses as an ES2021 script; no top-level SmartClient code; no SmartClient array or
+   string methods; every name the dictionary binds is defined; every behavior of step 2 is reproduced; nothing reads
+   state that Classic kept between openings (see [Rules](#rules)).
+7. **Deliver**: the file and the manifest, a list of the adaptations you made against Classic and why, the behaviors
+   you could not reproduce, the APIs you could not verify, and a **manual test checklist** (one line per behavior of
+   step 2: action in the dialog → expected result, the same in Classic and in the New UI).
+
+If the Classic code has an evident bug (for example, a namespace reset that wipes functions defined by another file,
+or a condition that is always true), do not silently fix it or reproduce it: point it out in the delivery and let
+the user decide.
 
 Tell the user to check the result with the tooling of the New UI repository
 (`https://github.com/etendosoftware/com.etendorx.workspace-ui`, after `pnpm install`):
@@ -206,6 +226,6 @@ OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidati
 
 - Window customizations (window field changes, toolbar buttons, form displays, standard view extensions): this
   skill covers the JavaScript of Defined Processes only.
-- Processes with a custom component (`EM_ETMETA_CUSTOM_COMPONENT`): they need code in the New UI itself.
+- Processes whose dialog is a custom component of the New UI: they need code in the New UI itself.
 - Changing the New UI, the Classic file or the Application Dictionary: you only write the `newui/` file and its
   manifest.
