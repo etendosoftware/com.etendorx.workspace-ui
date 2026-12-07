@@ -46,7 +46,7 @@ import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
 import { normalizeGridValues } from "@/utils/process/gridNormalization";
 import { PRE_SUBMIT_OUTCOME, resolvePreSubmitOutcome } from "../utils/preSubmitOutcome";
-import { shouldKeepModalOpen, shouldRefreshAfterProcess } from "../utils/processResponseFlags";
+import { shouldKeepModalOpen } from "../utils/processResponseFlags";
 import {
   type DispatchedAction,
   dispatchResponseActions,
@@ -655,27 +655,17 @@ export function useProcessExecution({
       // (no message at all — messageType defaults to "success" with no `data`) still retries.
       const isExplicitSuccessMessage = parsedResult.messageType === "success" && Boolean(parsedResult.data);
       // Report executions stay open even on success, like the classic popup.
+      // As Classic `handleResponse`, a retry only runs the response actions: the dialog's grids keep their rows and
+      // selection unless the handler asks for `refreshGridParameter`, and `refreshParent` applies when it closes.
       if (shouldKeepModalOpen(resultData, isExplicitSuccessMessage, Boolean(reportId))) {
         setShouldTriggerSuccess(true);
         setResult({ ...parsedResult, keepOpen: true });
-        const hasRefreshGridAction = dispatchResponseActions(resultData).some((a) => a.kind === "refreshGrid");
-        if (shouldRefreshAfterProcess(resultData) || hasRefreshGridAction) {
-          setGridRefreshKey((prev) => prev + 1);
-        }
         return;
       }
 
       await handleJavaProcessResult(parsedResult);
     },
-    [
-      reportId,
-      scriptContext,
-      parseProcessResponse,
-      handleJavaProcessResult,
-      setResult,
-      setShouldTriggerSuccess,
-      setGridRefreshKey,
-    ]
+    [reportId, scriptContext, parseProcessResponse, handleJavaProcessResult, setResult, setShouldTriggerSuccess]
   );
 
   const executeJavaProcess = useCallback(

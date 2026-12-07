@@ -41,15 +41,6 @@ export const readProcessResponseFlag = (data: unknown, key: string): boolean | u
 };
 
 /**
- * Etendo Classic semantics: refresh unless the handler explicitly returns
- * `refreshParent: false`. Defaulting to `true` matches
- * `BaseProcessActionHandler.doRefreshParent()`.
- */
-export const shouldRefreshAfterProcess = (data: unknown): boolean => {
-  return readProcessResponseFlag(data, PROCESS_RESPONSE_FIELDS.REFRESH_PARENT) !== false;
-};
-
-/**
  * Etendo Classic semantics: keep the popup open only when the handler
  * explicitly returns `retryExecution: true`.
  */

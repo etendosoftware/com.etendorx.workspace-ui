@@ -17,7 +17,6 @@
 import {
   PROCESS_RESPONSE_FIELDS,
   readProcessResponseFlag,
-  shouldRefreshAfterProcess,
   shouldKeepModalOpen,
   shouldRetryAfterProcess,
 } from "../processResponseFlags";
@@ -62,28 +61,6 @@ describe("processResponseFlags", () => {
       expect(readProcessResponseFlag(undefined, "flag")).toBeUndefined();
       expect(readProcessResponseFlag("string", "flag")).toBeUndefined();
       expect(readProcessResponseFlag(42, "flag")).toBeUndefined();
-    });
-  });
-
-  describe("shouldRefreshAfterProcess", () => {
-    it("defaults to true when refreshParent is absent", () => {
-      expect(shouldRefreshAfterProcess({})).toBe(true);
-    });
-
-    it("returns false when refreshParent is explicitly false", () => {
-      expect(shouldRefreshAfterProcess({ [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: false })).toBe(false);
-    });
-
-    it("returns true when refreshParent is explicitly true", () => {
-      expect(shouldRefreshAfterProcess({ [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: true })).toBe(true);
-    });
-
-    it("reads refreshParent under response.data", () => {
-      expect(
-        shouldRefreshAfterProcess({
-          response: { data: { [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: false } },
-        })
-      ).toBe(false);
     });
   });
 

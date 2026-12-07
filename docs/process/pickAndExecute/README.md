@@ -1032,15 +1032,16 @@ Normalizes the `responseActions[]` array from Etendo Classic handlers. Supported
 
 ### 10.3 Response flags (`processResponseFlags`)
 
-- `shouldRefreshAfterProcess(data)` — default `true`; only `false` when handler returns `refreshParent: false`.
 - `shouldRetryAfterProcess(data)` — default `false`; only `true` when handler returns `retryExecution: true`.
 
-| `refreshParent` | `retryExecution` | Modal | Parent grid |
-|---|---|---|---|
-| `true` | `false` | Closes | Refreshes |
-| `false` | `false` | Closes | No refresh |
-| `true` | `true` | Stays open | Refreshes |
-| `false` | `true` | Stays open | No refresh |
+As Classic `handleResponse`, a retry only runs the response actions: the grids of the dialog keep their rows and
+selection (a Pick and Execute that answers its Process button with a popup, such as Payment Execution, keeps the
+picked rows), and `refreshParent` applies when the dialog closes.
+
+| `retryExecution` | Modal | Grids of the dialog |
+|---|---|---|
+| `false` | Closes | — |
+| `true` | Stays open | Kept; reloaded only by a `refreshGridParameter` action (`refreshGrid` reloads the launching tab) |
 
 ### 10.4 Success banner — server-gated rendering
 
@@ -1078,9 +1079,9 @@ path (`onProcess` returning a result) still uses the generic default text.
 | `utils/processes/definition/__tests__/pickAndExecute.test.ts` | All three predicates; `uIPattern`, Window Reference fallback, `"Y"`/`"N"` normalization, `obuiappSelectionType` |
 | `utils/menu/__tests__/menuItemDispatch.test.ts` | Intent tree; P&E-over-ProcessDefinition precedence |
 | `components/ProcessModal/utils/__tests__/responseActionDispatcher.test.ts` | All 7 action types; nested-path extraction; unknown keys dropped |
-| `components/ProcessModal/utils/__tests__/processResponseFlags.test.ts` | Default-true / default-false; triple-path precedence |
+| `components/ProcessModal/utils/__tests__/processResponseFlags.test.ts` | Default-false retry flag; triple-path precedence |
 | `components/ProcessModal/hooks/__tests__/useGridRowValidation.test.ts` | Single/multi-grid validation |
-| `components/ProcessModal/hooks/__tests__/useProcessExecution.responseFlags.test.ts` | `retryExecution` × `refreshParent` matrix |
+| `components/ProcessModal/hooks/__tests__/useProcessExecution.responseFlags.test.ts` | A retry keeps the dialog grids; grid reloads only through the response actions |
 | `components/ProcessModal/__tests__/ProcessDefinitionModal.singleSelect.test.ts` | `clampToSingleRecord` |
 | `components/ProcessModal/__tests__/ProcessDefinitionModal.multiGrid.test.ts` | Multi-grid selection isolation |
 | `components/ProcessModal/utils/__tests__/groupProcessParametersByFieldGroup.test.ts` | Grouping rules; sticky inheritance; `fieldGroupCollapsed` |
