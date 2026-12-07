@@ -76,6 +76,8 @@ itself is missing from the catalog.
 - `packages/MainUI/hooks/navigation/useOpenRecentDocument.ts`: click of a recent document.
 - `packages/MainUI/utils/menu/menuAvailability.ts`: stored entry lookup in the menu, availability, favorite entry.
 - `packages/MainUI/hooks/useLiveMenu.ts`, `packages/MainUI/hooks/useEntryUnavailableNotice.ts`.
+- `packages/MainUI/hooks/useOpenStoredMenuEntry.ts`: click of a favorite or recently visited entry in the Home
+  widgets (availability check, then the shared opener).
 - `packages/MainUI/stores/recentDocumentsStore.ts` (`remove`), `packages/MainUI/stores/recentItemsStore.ts`
   (`remove`), `packages/api-client/src/api/dashboard.ts` (`removeRecentDocument`).
 - `packages/MainUI/screens/Home/widgets/renderers/RecentDocsRenderer.tsx`, `FavoritesRenderer.tsx`,
@@ -85,5 +87,9 @@ itself is missing from the catalog.
   cache, which never revalidates; a cached list would bring a removed document back after a reload.
 - `playwright-tests/e2e/regression/11_Navigation/NAVdRecentDocumentsTest.spec.ts`: end-to-end check (see the
   [E2E suite](../../testing/playwright-e2e/README.md)).
+
+An entry that is in the role's menu but lacks what it needs to open (a form without address, a link without URL)
+shows a different message, the same in every place: see [opening menu entries](../menu-entry-opening/README.md)
+(ETC-85).
 
 Related: [recently viewed items](../recent-items/README.md), [role access restrictions](../role-access-restrictions/README.md).

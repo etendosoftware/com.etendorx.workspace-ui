@@ -16,7 +16,9 @@
  */
 
 import type { RecentItem } from "@workspaceui/componentlibrary/src/components/Drawer/types";
+import type { Menu } from "@workspaceui/api-client/src/api/types";
 import { logger } from "@/utils/logger";
+import { MENU_ITEM_TYPES } from "@/utils/menu/menuItemTypes";
 
 /** localStorage key of the recent items cache (kept as a backup of the server-side list). */
 export const RECENT_ITEMS_STORAGE_KEY = "recentlyViewedItems";
@@ -70,3 +72,29 @@ export const writeCachedRecentItems = (scopeKey: string, items: RecentItem[]): v
     logger.warn("[RecentItems] Could not write the local cache:", error);
   }
 };
+
+/** Name a recent item is shown with: the translated menu name, else its identifier, else its name. */
+export const getRecentItemName = (menuItem: Menu, getTranslatedName?: (item: Menu) => string): string => {
+  return getTranslatedName?.(menuItem) ?? menuItem._identifier ?? menuItem.name ?? "";
+};
+
+/** A recent item with the process ids it keeps, so a process can be opened again from the stored item. */
+export type StoredRecentItem = RecentItem & Pick<Menu, "processId" | "processDefinitionId">;
+
+/**
+ * Builds the recent item stored for an opened menu entry. It keeps the ids the entry needs to be opened again
+ * from the stored item while the menu is not loaded yet.
+ */
+export const toRecentItem = (item: Menu, getTranslatedName?: (item: Menu) => string): StoredRecentItem => ({
+  id: item.id,
+  name: getRecentItemName(item, getTranslatedName),
+  windowId: item.type === MENU_ITEM_TYPES.WINDOW ? (item.windowId ?? item.id) : item.id,
+  type: item.type ?? MENU_ITEM_TYPES.WINDOW,
+  // Store these IDs if they exist so they're available when restoring from cache
+  processId: item.processId,
+  processDefinitionId: item.processDefinitionId,
+  processUrl: item.processUrl,
+  isModalProcess: item.isModalProcess,
+  url: item.url,
+  openLinkInBrowser: item.openLinkInBrowser,
+});

@@ -24,18 +24,15 @@ or clicks an entry of the "Recently viewed" list itself:
 - an existing entry with the same menu id is replaced, never duplicated;
 - the oldest entries beyond the size limit are discarded.
 
-Windows opened in other ways (Home widgets, breadcrumbs, links, a restored URL) are not added.
+Entries opened from the Home widgets (Recently Viewed, Favorites) move to the front too, as when they are opened
+from the menu (ETC-85). Windows opened in other ways (breadcrumbs, links, a restored URL) are not added.
 
 ## Opening an entry
 
-Both lists open an entry the way the drawer menu does, using the live menu entry with the same id
-and type so its current data is used:
-
-- Windows open as windows, and External entries open their link.
-- In the Home widget, Form, ProcessManual, Report and View entries open in Etendo Classic. The
-  widget uses the same opener as the menu (`useOpenLegacyMenuEntry`). Process-like entries (Process
-  Definition, Report and Process, Pick and Execute) keep their previous navigation there, because
-  the process modal is only hosted by the drawer menu.
+Both lists open an entry the way the drawer menu does, with the same opener (`useOpenMenuEntry`). They use the
+live menu entry with the same id and type, so its current data is used. Process-like entries (Process Definition,
+Report and Process, Pick and Execute) open the menu process modal from the Home widget too. See
+[opening menu entries from every place](../menu-entry-opening/README.md) (ETC-85).
 
 See [Application Forms](../application-forms/README.md) for how a form's address is resolved.
 
@@ -172,6 +169,7 @@ sequenceDiagram
 | Drawer hook | `packages/MainUI/hooks/useRecentItems.ts` |
 | Home widget | `packages/MainUI/screens/Home/widgets/renderers/RecentlyViewedRenderer.tsx` |
 | Classic entry opener | `packages/MainUI/hooks/useOpenLegacyMenuEntry.ts`, `packages/MainUI/utils/menu/legacyMenuEntry.ts` |
+| Shared entry opener | `packages/MainUI/hooks/useOpenMenuEntry.ts`, `packages/MainUI/hooks/useOpenStoredMenuEntry.ts` |
 
 ## Known limitations
 

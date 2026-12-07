@@ -22,18 +22,10 @@ import type { RecentItem } from "@workspaceui/componentlibrary/src/components/Dr
 import { useTranslation } from "@/hooks/useTranslation";
 import { useUserStore } from "@/stores/userStore";
 import { useRecentItemsStore } from "@/stores/recentItemsStore";
-import { getNewWindowIdentifier } from "@/utils/window/utils";
-import { showWindow } from "@/utils/window/showWindow";
-import { Metadata } from "@workspaceui/api-client/src/api/metadata";
-import { findExternalMenuEntry, isExternalMenuEntry } from "@/utils/menu/externalMenuEntry";
-import { useOpenExternalMenuEntry } from "@/hooks/useOpenExternalMenuEntry";
-import { useOpenLegacyMenuEntry } from "@/hooks/useOpenLegacyMenuEntry";
-import { findLiveMenuEntry } from "@/utils/menu/legacyMenuEntry";
-import { MENU_CLICK_INTENT_KINDS, resolveMenuClickIntent } from "@/utils/menu/menuItemDispatch";
 import { MENU_ITEM_TYPES } from "@/utils/menu/menuItemTypes";
 import { usePrefetchWindowOnHover } from "@/hooks/usePrefetchWindowOnHover";
 import { useLiveMenu } from "@/hooks/useLiveMenu";
-import { useEntryUnavailableNotice } from "@/hooks/useEntryUnavailableNotice";
+import { useOpenStoredMenuEntry } from "@/hooks/useOpenStoredMenuEntry";
 import { isStoredMenuEntryAvailable } from "@/utils/menu/menuAvailability";
 import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 
@@ -41,12 +33,10 @@ export default function RecentlyViewedRenderer() {
   const { t } = useTranslation();
   const currentRole = useUserStore((s) => s.currentRole);
   const recentItems = useRecentItemsStore((s) => s.items);
-  const openExternalMenuEntry = useOpenExternalMenuEntry();
-  const openLegacyMenuEntry = useOpenLegacyMenuEntry();
+  const openStoredMenuEntry = useOpenStoredMenuEntry();
   const prefetchOnHover = usePrefetchWindowOnHover();
 
   const removeRecentItem = useRecentItemsStore((s) => s.remove);
-  const notifyEntryUnavailable = useEntryUnavailableNotice();
   const menu = useLiveMenu();
 
   // Entries the role's menu no longer has are not offered (ETP-6431).
@@ -55,44 +45,18 @@ export default function RecentlyViewedRenderer() {
     [currentRole?.id, recentItems, menu]
   );
 
-  /**
-   * Opens a recent entry served by Etendo Classic (Form, ProcessManual, Report, View) the same way
-   * the menu does, with the live menu entry so the form address resolved today is honored.
-   *
-   * @returns true when the entry was opened.
-   */
-  const openClassicRecentItem = useCallback(
-    (item: RecentItem): boolean => {
-      if (item.type === MENU_ITEM_TYPES.WINDOW) return false;
-      const liveEntry = findLiveMenuEntry(Metadata.getCachedMenu(), item);
-      if (!liveEntry) return false;
-      // Process-like entries open in the process modal, which only the menu hosts.
-      if (resolveMenuClickIntent(liveEntry).kind !== MENU_CLICK_INTENT_KINDS.NONE) return false;
-      return openLegacyMenuEntry(liveEntry);
-    },
-    [openLegacyMenuEntry]
+  /** Opens the entry as the menu does; an entry the role can no longer open is dropped from the list. */
+  const handleClick = useCallback(
+    (item: RecentItem) => openStoredMenuEntry(item, () => removeRecentItem(item.id)),
+    [openStoredMenuEntry, removeRecentItem]
   );
 
-  const handleClick = useCallback(
+  /** Only windows are prefetched: the id of any other entry is a menu id, not a window. */
+  const prefetchWindow = useCallback(
     (item: RecentItem) => {
-      // The menu may have changed since the list was drawn: never open an entry the role can no longer open.
-      if (!isStoredMenuEntryAvailable(Metadata.getCachedMenu(), item)) {
-        notifyEntryUnavailable();
-        removeRecentItem(item.id);
-        return;
-      }
-      if (isExternalMenuEntry(item)) {
-        // Prefer the live menu entry, so a URL changed since the visit is honored.
-        openExternalMenuEntry(findExternalMenuEntry(Metadata.getCachedMenu(), item.id) ?? item);
-        return;
-      }
-      if (openClassicRecentItem(item)) return;
-      const windowId = item.windowId ?? item.id;
-      if (!windowId) return;
-      const windowIdentifier = getNewWindowIdentifier(windowId);
-      showWindow({ windowId, windowIdentifier, windowData: { title: item.name, initialized: true } });
+      if (item.type === MENU_ITEM_TYPES.WINDOW) prefetchOnHover(item.windowId);
     },
-    [openExternalMenuEntry, openClassicRecentItem, notifyEntryUnavailable, removeRecentItem]
+    [prefetchOnHover]
   );
 
   if (items.length === 0) {
@@ -110,8 +74,8 @@ export default function RecentlyViewedRenderer() {
           key={item.id}
           type="button"
           onClick={() => handleClick(item)}
-          onMouseEnter={() => !isExternalMenuEntry(item) && prefetchOnHover(item.windowId ?? item.id)}
-          onFocus={() => !isExternalMenuEntry(item) && prefetchOnHover(item.windowId ?? item.id)}
+          onMouseEnter={() => prefetchWindow(item)}
+          onFocus={() => prefetchWindow(item)}
           className={WIDGET_CHIP_CLASSES}
           title={item.name}
           data-testid={`RecentlyViewedRenderer__item_${item.id}`}>

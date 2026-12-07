@@ -48,12 +48,13 @@ describe("useItemActions", () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("ignores External entries without a URL", () => {
+  it("hands External entries without a URL to the opener, which tells the user they cannot be opened", () => {
     const { handleItemClick, onWindowClick } = renderItemActions();
+    const item = buildItem({ type: "External", url: null });
 
-    handleItemClick(buildItem({ type: "External", url: null }));
+    handleItemClick(item);
 
-    expect(onWindowClick).not.toHaveBeenCalled();
+    expect(onWindowClick).toHaveBeenCalledWith(item);
   });
 
   it.each([

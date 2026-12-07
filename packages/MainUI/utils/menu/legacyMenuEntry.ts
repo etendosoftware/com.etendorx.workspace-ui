@@ -16,7 +16,6 @@
 
 import type { Menu } from "@workspaceui/api-client/src/api/types";
 import { API_IFRAME_FORWARD_PATH } from "@workspaceui/api-client/src/api/constants";
-import { findItemByIdentifier } from "@workspaceui/componentlibrary/src/utils/menuUtils";
 import { type ReportPopupBlockedTexts, notifyReportPopupBlocked, tryOpenReportPopup } from "@/utils/reportPopup";
 import formsData from "@/utils/processes/forms/data.json";
 import { buildEtendoClassicBookmarkUrl } from "@/utils/url/utils";
@@ -136,20 +135,4 @@ export const openLegacyManualProcess = (url: string, popupBlockedTexts: ReportPo
   if (!tryOpenLegacyPopup(url)) {
     notifyReportPopupBlocked(() => tryOpenLegacyPopup(url), popupBlockedTexts);
   }
-};
-
-/**
- * Looks a stored entry (e.g. a recent item) up in the live menu tree, so it is opened with the
- * fields the menu carries today (form address, process URL...). The match must keep the stored
- * type: a Window whose id equals the entry id must never be taken for it.
- *
- * @returns the live entry, or `null` when the menu no longer has an entry of that type and id.
- */
-export const findLiveMenuEntry = (
-  menu: Menu[] | null | undefined,
-  item: Pick<Menu, "id" | "type">
-): ExtendedMenu | null => {
-  const found = findItemByIdentifier(menu ?? undefined, item.id);
-  if (found?.type !== item.type) return null;
-  return found;
 };

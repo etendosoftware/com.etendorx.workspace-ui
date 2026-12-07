@@ -35,6 +35,9 @@ import {
  *   tab already open instead of duplicating it.
  *
  * Entries without a usable URL are ignored, so navigation never breaks.
+ *
+ * The opener returns `true` when it opened the entry, and `false` when the entry has no usable URL, so the
+ * caller can tell the user the entry cannot be opened.
  */
 export const useOpenExternalMenuEntry = () => {
   const { t } = useTranslation();
@@ -68,17 +71,18 @@ export const useOpenExternalMenuEntry = () => {
   );
 
   return useCallback(
-    (item: Menu) => {
+    (item: Menu): boolean => {
       const url = normalizeExternalUrl(item.url);
       if (!url) {
         console.warn(`External menu entry ${item.id} has no URL to open`);
-        return;
+        return false;
       }
       if (item.openLinkInBrowser) {
         openInBrowser(url);
-        return;
+      } else {
+        openInApp(item, url);
       }
-      openInApp(item, url);
+      return true;
     },
     [openInBrowser, openInApp]
   );

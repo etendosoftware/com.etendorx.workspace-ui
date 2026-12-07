@@ -17,8 +17,10 @@
 
 import {
   buildRecentItemsScopeKey,
+  getRecentItemName,
   readCachedRecentItems,
   RECENT_ITEMS_STORAGE_KEY,
+  toRecentItem,
   trimRecentItems,
   upsertRecentItem,
   writeCachedRecentItems,
@@ -111,5 +113,52 @@ describe("utils/recentItems", () => {
       expect(() => writeCachedRecentItems(SCOPE_KEY, [itemA])).not.toThrow();
       expect(warn).toHaveBeenCalled();
     });
+  });
+});
+
+const WINDOW_MENU_ID = "MENU_WIN";
+const MENU_ID = "MENU_ID";
+const SALES_ORDER = "Sales Order";
+const ENTRY_NAME = "Entry";
+const WINDOW_TYPE = "Window";
+
+describe("toRecentItem (ETC-85)", () => {
+  it("keeps the window id of a Window entry", () => {
+    expect(toRecentItem({ id: WINDOW_MENU_ID, name: SALES_ORDER, type: WINDOW_TYPE, windowId: "143" })).toMatchObject({
+      id: WINDOW_MENU_ID,
+      name: SALES_ORDER,
+      windowId: "143",
+      type: WINDOW_TYPE,
+    });
+  });
+
+  it("keeps the ids a process needs to be opened again, with the menu id as window id", () => {
+    const entry = { id: "MENU_PROC", name: "Report", type: "ProcessDefinition", processDefinitionId: "PD1" };
+
+    expect(toRecentItem(entry)).toMatchObject({ windowId: "MENU_PROC", processDefinitionId: "PD1" });
+  });
+
+  it("uses the menu id as window id of a Window entry without window", () => {
+    expect(toRecentItem({ id: WINDOW_MENU_ID, name: SALES_ORDER, type: WINDOW_TYPE })).toMatchObject({
+      windowId: WINDOW_MENU_ID,
+    });
+  });
+
+  it("takes an entry without type as a window", () => {
+    expect(toRecentItem({ id: MENU_ID, name: ENTRY_NAME })).toMatchObject({ type: WINDOW_TYPE, windowId: MENU_ID });
+  });
+});
+
+describe("getRecentItemName", () => {
+  const entry = { id: MENU_ID, name: ENTRY_NAME, _identifier: "Identifier" };
+
+  it("prefers the translated name", () => {
+    expect(getRecentItemName(entry, () => "Translated")).toBe("Translated");
+  });
+
+  it("falls back to the identifier, then to the name, then to nothing", () => {
+    expect(getRecentItemName(entry)).toBe("Identifier");
+    expect(getRecentItemName({ id: MENU_ID, name: ENTRY_NAME })).toBe(ENTRY_NAME);
+    expect(getRecentItemName({ id: MENU_ID } as never)).toBe("");
   });
 });

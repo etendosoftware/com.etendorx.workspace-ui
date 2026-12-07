@@ -18,7 +18,7 @@
 import { renderHook } from "@testing-library/react";
 import { toast } from "sonner";
 import { ENTRY_UNAVAILABLE_MESSAGE } from "@/utils/menu/menuAvailability";
-import { useEntryUnavailableNotice } from "../useEntryUnavailableNotice";
+import { useEntryCannotOpenNotice, useEntryUnavailableNotice } from "../useEntryUnavailableNotice";
 
 jest.mock("sonner", () => ({ toast: { warning: jest.fn() } }));
 jest.mock("@/hooks/useTranslation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -45,5 +45,15 @@ describe("useEntryUnavailableNotice (ETP-6431)", () => {
     notify();
 
     expect(toast.warning).toHaveBeenCalledWith("dashboard.entryUnavailable");
+  });
+});
+
+describe("useEntryCannotOpenNotice (ETC-85)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("tells the user the menu entry cannot be opened", () => {
+    renderHook(() => useEntryCannotOpenNotice()).result.current();
+
+    expect(toast.warning).toHaveBeenCalledWith("drawer.entryCannotBeOpened");
   });
 });
