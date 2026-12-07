@@ -90,6 +90,18 @@ The rules of the ETC-86 migration:
 | Create Inverse document for Invoice and for Order | `sharedProcesses`: they bind the `com.smf.jobs.defaults` names |
 | RFC/RTV, Valued Stock Report | `locations`: RFC/RTV's only Classic name, `OB.RM.onLoad`, does not exist; Valued Stock Report keeps the pilot file name |
 
+## Migration skill for AI assistants
+
+`scripts/ui-extensions/skill/migrate-classic-js-to-new-ui/SKILL.md` is the source of the migration skill published with
+the public guide "How to migrate Classic JavaScript code" (docs repository,
+`docs/assets/user-guide/newui/how-to-guides/migrate-classic-js-to-new-ui-skill.zip`). It turns a Classic Defined
+Process file into a module file following [module-scripts.md](./module-scripts.md). Keep it aligned with that page and
+with `supportedApis.ts` when the script API changes, then rebuild the zip from the `skill/` folder:
+
+```bash
+cd scripts/ui-extensions/skill && zip -r migrate-classic-js-to-new-ui-skill.zip migrate-classic-js-to-new-ui
+```
+
 ## Main files
 
 - `packages/MainUI/utils/processes/definition/migration/`: `configScript.ts` (reading), `moduleFiles.ts` (collection,
@@ -98,4 +110,5 @@ The rules of the ETC-86 migration:
   `apiInventory.ts` (inventory), with unit tests.
 - `packages/MainUI/utils/processes/definition/registryNames.ts`: names shared with the hook binding.
 - `scripts/ui-extensions/`: `migrate.cjs`, `migrate-cli.ts`, `migration.config.json`, `dictionary.sql`,
-  `unpublished/` and `updated/` (code of the added hooks, kept as text so no formatter touches it).
+  `unpublished/` and `updated/` (code of the added hooks, kept as text so no formatter touches it), `skill/` (the
+  migration skill for AI assistants).
