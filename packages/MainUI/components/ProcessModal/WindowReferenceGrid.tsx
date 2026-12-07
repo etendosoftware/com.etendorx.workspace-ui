@@ -113,6 +113,7 @@ import {
   createViewProxy,
   gridScopeOf,
   DATA_SOURCE_PROPERTY,
+  ROWS_TRANSFORM,
   ICON_PRESET,
 } from "@/utils/processes/definition/scriptProxies";
 import type {
@@ -3106,7 +3107,10 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
-    const delivered = applyRowsTransform(rowsTransformRef.current, rawRecords || []);
+    const scopeTransform = (
+      gridScopeOf(viewData?.scriptScope, parameter.name) as Record<symbol, unknown> | undefined
+    )?.[ROWS_TRANSFORM] as RowsTransform | undefined;
+    const delivered = applyRowsTransform(rowsTransformRef.current ?? scopeTransform, rawRecords || []);
     rememberDeliveredRows(deliveredRowsRef.current, delivered);
     const prepared = delivered.map((record: EntityData) => (record?.obSelected ? buildSelectedRecord(record) : record));
     setLocalRecords(prepared);

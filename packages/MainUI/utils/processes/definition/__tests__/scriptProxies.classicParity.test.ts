@@ -3,6 +3,7 @@ import { createOBShim } from "@/utils/ob/obShim";
 import { isc } from "../dialogs";
 import {
   buildLaunchingView,
+  ROWS_TRANSFORM,
   createFormProxy,
   createGridProxy,
   createItemProxy,
@@ -406,13 +407,19 @@ describe("Classic item.fetchData on a selector", () => {
     expect(callback).toHaveBeenCalledWith(item, { status: 0, totalRows: 1 }, options, {});
   });
 
-  it("calls back with no options for a field that is not a selector", () => {
-    const item = createItemProxy(makeFormHandle().handle, "description", {}, makeController());
+  it("calls back with the current options of a field whose options no selector requests", () => {
+    const controller = makeController({ document_action: [{ id: "A", value: "PRD", label: "Process" }] });
+    const item = createItemProxy(makeFormHandle().handle, "document_action", {}, controller);
     const callback = jest.fn();
 
     call(item.fetchData)(callback);
 
-    expect(callback).toHaveBeenCalledWith(item, { status: 0, totalRows: 0 }, [], {});
+    expect(callback).toHaveBeenCalledWith(
+      item,
+      { status: 0, totalRows: 1 },
+      [{ id: "PRD", _identifier: "Process" }],
+      {}
+    );
   });
 });
 
@@ -449,5 +456,17 @@ describe("Classic multi selector value", () => {
     const item = createItemProxy(handle, "Document Type", {}, makeController(), undefined, MULTI as never);
 
     expect(item.getValue()).toEqual([]);
+  });
+});
+
+describe("Classic transformData set before the grid exists", () => {
+  it("keeps the transform in the grid's script scope, so the grid applies it from its first delivery", () => {
+    const scope: Record<string, unknown> = {};
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, undefined, undefined, scope);
+
+    (grid.dataProperties as Handle).transformData = (rows: EntityData[]) => rows.map((row) => ({ ...row, seen: true }));
+    const transform = (scope as Record<symbol, unknown>)[ROWS_TRANSFORM] as (rows: EntityData[]) => EntityData[];
+
+    expect(transform([{ id: "1" } as EntityData])).toEqual([{ id: "1", seen: true }]);
   });
 });

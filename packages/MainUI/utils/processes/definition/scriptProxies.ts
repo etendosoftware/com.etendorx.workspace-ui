@@ -1064,7 +1064,7 @@ function assignLiveItemMethods(
   item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null, controller);
   item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date), controller);
   assignVisibleProperty(item, paramName, controller);
-  item.fetchData = (callback?: unknown) => fetchSelectorData(item, paramName, controller, callback);
+  item.fetchData = (callback?: unknown) => fetchSelectorData(item, form, paramName, controller, callback);
   // Classic `textBoxStyle` (a CSS class name scripts append to): kept as a plain value, the New UI styles its fields.
   item.textBoxStyle = TEXT_BOX_STYLE;
 }
@@ -1072,15 +1072,27 @@ function assignLiveItemMethods(
 /**
  * Classic `item.fetchData(callback)` on a selector: asks it for its options again and calls
  * `callback(item, dsResponse, data, dsRequest)` with them (`dsResponse.totalRows` is how many there are). A field
- * that is not a selector calls back with no options.
+ * whose options no selector requests calls back with its current options.
  */
-function fetchSelectorData(item: ItemProxy, paramName: string, controller: FieldController, callback: unknown): void {
+function fetchSelectorData(
+  item: ItemProxy,
+  form: FormHandle,
+  paramName: string,
+  controller: FieldController,
+  callback: unknown
+): void {
   const respond = (data: Record<string, unknown>[]) => {
     if (typeof callback === "function") callback(item, { status: 0, totalRows: data.length }, data, {});
   };
   const request = controller.fetchOptions?.(paramName);
   if (!request) {
-    respond([]);
+    // A field whose options are not requested by a selector (a list, or a selector not drawn yet): its current options.
+    respond(
+      readValueMap(form, paramName, controller).map((option) => ({
+        id: option.value ?? option.id,
+        _identifier: option.label,
+      }))
+    );
     return;
   }
   request.then(respond).catch(() => {
@@ -1353,7 +1365,7 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.setFilterEditorCriteria = (values: unknown) => controller.setFilterEditorValues?.(values);
   grid.filterByEditor = () => controller.filterByEditor?.();
   grid.filterEditor = { getEditForm: () => ({ getValues: () => controller.getFilterEditorValues?.() ?? {} }) };
-  grid.dataProperties = buildDataProperties(grid, controller);
+  grid.dataProperties = buildDataProperties(grid, controller, scriptScopeOf(grid));
   // Classic `this.Super(name, ...)` inside a method a script assigned to the grid (e.g. `removeRecordClick`): the
   // grid's own behavior. It takes the arguments spread or as the caller's `arguments`.
   grid.Super = (name: string, ...args: unknown[]) => controller.callDefault?.(name, superArguments(args));
@@ -1400,15 +1412,25 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
  * the grid (`this.dataSource.view.viewGrid`, `parameterName`) and `this.Super(...)` returns nothing, so the usual
  * `this.Super('transformData', arguments) || newData` keeps the rows.
  */
-function buildDataProperties(grid: GridProxy, controller: GridController): Record<string, unknown> {
+function buildDataProperties(
+  grid: GridProxy,
+  controller?: GridController,
+  scope?: Record<string, unknown>
+): Record<string, unknown> {
   let transformData: unknown;
   const dataProperties: Record<string, unknown> = {};
+  const keep = (transform: ((rows: EntityData[]) => EntityData[]) | undefined) => {
+    // Kept in the grid's script scope too, so a grid that does not exist yet (onLoad) or is mounted again applies it
+    // from its first delivery, as Classic does with a transform set in onLoad.
+    if (scope) (scope as Record<symbol, unknown>)[ROWS_TRANSFORM] = transform;
+    controller?.setTransformData?.(transform);
+  };
   Object.defineProperty(dataProperties, "transformData", {
     get: () => transformData,
     set: (fn: unknown) => {
       transformData = fn;
       if (typeof fn !== "function") {
-        controller.setTransformData?.(undefined);
+        keep(undefined);
         return;
       }
       // Read when the rows arrive: the platform names the grid after building it.
@@ -1423,7 +1445,7 @@ function buildDataProperties(grid: GridProxy, controller: GridController): Recor
         },
         Super: () => undefined,
       };
-      controller.setTransformData?.((rows) => fn.call(resultSet, rows, {}) ?? rows);
+      keep((rows) => fn.call(resultSet, rows, {}) ?? rows);
     },
     enumerable: true,
     configurable: true,
@@ -1437,6 +1459,15 @@ function superArguments(args: unknown[]): unknown[] {
   const isArgumentsObject =
     args.length === 1 && !!first && typeof first === "object" && !Array.isArray(first) && "length" in first;
   return isArgumentsObject ? Array.from(first as ArrayLike<unknown>) : args;
+}
+
+/** Key, in a grid's script scope, of the transform of its delivered rows (see `buildDataProperties`). */
+export const ROWS_TRANSFORM = Symbol.for("etendo.rowsTransform");
+
+/** The script scope a grid handle was built with, if any. */
+const gridScopeByHandle = new WeakMap<object, Record<string, unknown>>();
+function scriptScopeOf(grid: GridProxy): Record<string, unknown> | undefined {
+  return gridScopeByHandle.get(grid);
 }
 
 /** Classic grid property scripts null to hold the grid's requests. */
@@ -1600,6 +1631,7 @@ export function createGridProxy(
     getRecordIndex: (record: EntityData) => state.rows.findIndex((row) => row.id === record?.id),
     data: buildGridData(state.rows, state.rows.length),
   };
+  if (scriptScope) gridScopeByHandle.set(gridProxy, scriptScope);
   if (controller) {
     assignLiveGridMethods(gridProxy, controller);
     assignGridCallbacks(gridProxy, controller);
@@ -1610,6 +1642,8 @@ export function createGridProxy(
     // Pre-registration fetch/invalidate are redundant (the grid fetches on mount),
     // so make them safe no-ops instead of throwing — see DEFERRED_GRID_NOOP_METHODS.
     assignDeferredNoop(gridProxy, DEFERRED_GRID_NOOP_METHODS);
+    // A transform set before the grid exists waits in its script scope.
+    gridProxy.dataProperties = buildDataProperties(gridProxy, undefined, scriptScope);
   }
   assignGridVisibility(gridProxy, visibility);
   assignClassicGridReads(gridProxy);
