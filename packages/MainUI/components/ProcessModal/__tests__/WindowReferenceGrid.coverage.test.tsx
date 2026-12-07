@@ -41,6 +41,7 @@ import {
   selectionSubscriber,
   addSubscriber,
   normalizeScriptCriteria,
+  columnOnChangeTargets,
   gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
@@ -944,6 +945,16 @@ describe("isFieldVisibleForContext", () => {
       const dummy = { fieldName: "_dummy", operator: "iEquals", value: 1 };
       expect(normalizeScriptCriteria({ operator: "and", criteria: [criterion, dummy] })).toEqual([criterion]);
       expect(normalizeScriptCriteria(dummy)).toEqual([]);
+    });
+  });
+
+  describe("columnOnChangeTargets", () => {
+    it("runs the column onChange of every column a user edits", () => {
+      expect(columnOnChangeTargets({ amount: 1, discount: 2 }, false)).toEqual(["amount", "discount"]);
+    });
+
+    it("runs no column onChange for a script's setEditValue, as Classic", () => {
+      expect(columnOnChangeTargets({ amount: 1 }, true)).toEqual([]);
     });
   });
 

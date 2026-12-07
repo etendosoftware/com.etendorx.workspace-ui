@@ -365,6 +365,16 @@ export function getSortByString(
 }
 
 /**
+ * The columns of a cell write whose onChange chain runs: every written column for a user edit, none for a
+ * programmatic write (Classic `setEditValue` never runs the field's change function).
+ *
+ * @param changes - The written values, by column
+ * @param programmatic - Whether a script wrote them
+ */
+export const columnOnChangeTargets = (changes: Record<string, unknown>, programmatic: boolean): string[] =>
+  programmatic ? [] : Object.keys(changes);
+
+/**
  * Notifies the `onSelectionToggle` subscribers of a selected or deselected row (Classic `selectionFn(grid, record,
  * state)`). Classic selection functions write the row directly (`record.receiving = record.pending`), so the values
  * they write are committed like a programmatic edit: the cells, the selection and the payload then show them.
@@ -3459,11 +3469,13 @@ const WindowReferenceGrid = ({
   // rows): script `grid.onRecordChange` subscribers, then per-column onChange
   // handlers. No-op unless a migrated script registered any. The re-entrancy guard
   // stops a column onChange that calls `grid.setEditValue` from looping forever.
+  // A programmatic write (a script's `setEditValue`) runs no column onChange, as
+  // Classic: the field's change function belongs to the user's edits.
   const fireCellEditHooks = useCallback(
-    (row: any, mergedChanges: Record<string, unknown>): void => {
+    (row: any, mergedChanges: Record<string, unknown>, programmatic = false): void => {
       const changes = mergedChanges ?? {};
       const hasSubs = recordChangeSubsRef.current.length > 0;
-      const columnChains = Object.keys(changes)
+      const columnChains = columnOnChangeTargets(changes, programmatic)
         .map((colName) => ({
           colName,
           chain: columnOnChangeChain(dictionaryHooksRef.current, columnOnChangeRef.current.get(colName), colName),
@@ -3580,7 +3592,7 @@ const WindowReferenceGrid = ({
 
       // Notify script-registered cell-edit hooks (mirrors the classic per-cell
       // onChange). Additive: a no-op when no script registered any subscriber.
-      fireCellEditHooks(row, mergedChanges);
+      fireCellEditHooks(row, mergedChanges, !!options?.programmatic);
     },
     [parameter.dBColumnName, onSelectionChange, processId, rejectByColumnValidator, fireCellEditHooks]
   ); // Dependencies are now minimal and stable
