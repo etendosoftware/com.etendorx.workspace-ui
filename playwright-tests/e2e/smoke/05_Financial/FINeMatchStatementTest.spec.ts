@@ -149,8 +149,10 @@ async function openMatchStatement(app: App): Promise<void> {
 async function showLine(app: App, pair: MatchPair): Promise<Locator> {
   const modal = app.matchStatement.modal;
   await app.grid.clearFilter(MATCH_COLUMN, modal);
-  await app.grid.filter("Amount", String(-pair.amount), modal);
-  const row = app.grid.rowWithCell(String(-pair.amount), modal);
+  // The grid shows two decimals ("-201.60"), and the row is found by its exact cell text.
+  const shownAmount = (-pair.amount).toFixed(2);
+  await app.grid.filter("Amount", shownAmount, modal);
+  const row = app.grid.rowWithCell(shownAmount, modal);
   await row.waitFor({ state: "visible" });
   return row;
 }
@@ -187,13 +189,15 @@ test.describe.configure({ mode: "serial" });
 test.describe("Financial Account - Match Statement @smoke", () => {
   const statementName = data.uniqueValue("FINe");
   /** Amounts unique to the run (lines are found by amount), below 1000 so they show without a group separator. */
-  const baseAmount = 100 + Math.round(Date.now() % 80_000) / 100;
+  const baseCents = 10_000 + (Date.now() % 80_000);
+  /** Built from whole cents, so the amounts carry no floating-point remainder (102.23, not 102.23000000000002). */
+  const amountOf = (extraUnits: number) => (baseCents + extraUnits * 100) / 100;
   /** Matched by the algorithm (happy path), then unmatched with "Unmatch Selected". */
-  const algorithmLine: MatchPair = { reference: data.uniqueValue("FINe-A"), amount: baseAmount };
+  const algorithmLine: MatchPair = { reference: data.uniqueValue("FINe-A"), amount: amountOf(0) };
   /** Matched and unmatched with the row buttons. */
-  const rowButtonsLine: MatchPair = { reference: data.uniqueValue("FINe-B"), amount: baseAmount + 1 };
+  const rowButtonsLine: MatchPair = { reference: data.uniqueValue("FINe-B"), amount: amountOf(1) };
   /** Opens Add Transaction with its Payment field, to create the payment from its "+". */
-  const paymentLine: MatchPair = { reference: data.uniqueValue("FINe-C"), amount: baseAmount + 2, withoutGLItem: true };
+  const paymentLine: MatchPair = { reference: data.uniqueValue("FINe-C"), amount: amountOf(2), withoutGLItem: true };
 
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
