@@ -27,7 +27,7 @@ export type HookKind = "onLoad" | "onProcess" | "onRefresh" | "onParameterChange
  * (`AD_Tab.EM_OBUIAPP_Selection`), a column validator (`AD_Field.EM_OBUIAPP_Validator`) and a column change function
  * (`AD_Field.OnChangeFunction`).
  */
-export type GridHookKind = "onGridSelection" | "onCellValidate" | "onCellChange";
+export type GridHookKind = "onGridSelection" | "onCellValidate" | "onCellChange" | "onGridNewRow" | "onGridRemoveRow";
 
 /** Every kind of hook the runner calls. */
 export type InvokedHookKind = HookKind | GridHookKind;

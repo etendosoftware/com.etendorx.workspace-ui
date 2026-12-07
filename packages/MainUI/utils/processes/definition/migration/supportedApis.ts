@@ -149,6 +149,7 @@ export const SUPPORTED_APIS = {
     "filterEditor",
     "setFilterEditorCriteria",
     "dataSource",
+    "Super",
   ],
   isc: SUPPORTED_ISC_MEMBERS,
   OB: [

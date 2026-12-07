@@ -42,6 +42,7 @@ import {
   addSubscriber,
   normalizeScriptCriteria,
   columnOnChangeTargets,
+  withoutRecordIdentity,
   applyRowsTransform,
   columnFiltersToValues,
   valuesToColumnFilters,
@@ -284,6 +285,20 @@ describe("WindowReferenceGrid Coverage Tests", () => {
         }, ROWS)
       ).toBe(ROWS);
       expect(applyRowsTransform(() => undefined as never, ROWS)).toBe(ROWS);
+    });
+  });
+
+  describe("withoutRecordIdentity (Classic newFn values)", () => {
+    it("drops the identity of a copied row, so the grid takes it as new", () => {
+      expect(withoutRecordIdentity({ id: "R-1", _identifier: "Row", glitem: "G", paidOut: 0 })).toEqual({
+        glitem: "G",
+        paidOut: 0,
+      });
+    });
+
+    it("gives no values for anything but an object", () => {
+      expect(withoutRecordIdentity(undefined)).toBeUndefined();
+      expect(withoutRecordIdentity("x")).toBeUndefined();
     });
   });
 

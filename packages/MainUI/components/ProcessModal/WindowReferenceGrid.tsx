@@ -413,6 +413,16 @@ export const countSelectionChanges = (previous: ReadonlySet<string>, current: Re
 };
 
 /**
+ * The values of a Classic new-row function (`newFn(grid)`), without the identity of the row it may have copied (`id`,
+ * `_identifier`), so the grid takes them as a new row. Anything but an object gives no values.
+ */
+export const withoutRecordIdentity = (values: unknown): Record<string, unknown> | undefined => {
+  if (!values || typeof values !== "object") return undefined;
+  const { id: _id, _identifier: _label, ...rest } = values as Record<string, unknown>;
+  return rest;
+};
+
+/**
  * The columns of a cell write whose onChange chain runs: every written column for a user edit, none for a
  * programmatic write (Classic `setEditValue` never runs the field's change function).
  *
@@ -1824,6 +1834,9 @@ export function findFilterColumn(columns: readonly Column[] | undefined, fieldNa
   );
 }
 
+/** The Classic grid method a script overrides to act when the user removes a row. */
+export const REMOVE_RECORD_CLICK = "removeRecordClick";
+
 /** A transform of the rows a grid receives from its datasource. */
 export type RowsTransform = (rows: EntityData[]) => EntityData[];
 
@@ -2025,6 +2038,8 @@ export interface EmbeddedGridApi {
   setFetchHeld?: (held: boolean) => void;
   /** Whether the grid's requests are held. */
   fetchHeld?: boolean;
+  /** Removes a row the way the user does (Classic `removeRecordClick`, past a script's override). */
+  removeRowAt?: (rowNum: number) => void;
   /** The column filters by field name (Classic `filterEditor.getEditForm().getValues()`). */
   getColumnFilterValues?: () => Record<string, unknown>;
   /** Replaces the column filters and fetches again (Classic `filterByEditor()`). */
@@ -2136,6 +2151,10 @@ export function createEmbeddedGridController(
     setCriteria: (criteria) => getApi().setScriptCriteria?.(criteria),
     setTransformData: (transform) => getApi().setTransformData?.(transform),
     setFetchHeld: (held) => getApi().setFetchHeld?.(held),
+    callDefault: (name, args) => {
+      // Classic `this.Super(...)` from a script's override: the grid's own behavior.
+      if (name === REMOVE_RECORD_CLICK && typeof args[0] === "number") getApi().removeRowAt?.(args[0]);
+    },
     isFetchHeld: () => Boolean(getApi().fetchHeld),
     getFilterEditorValues: () => ({ ...(pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {}) }),
     setFilterEditorValues: (values) => {
@@ -3464,7 +3483,7 @@ const WindowReferenceGrid = ({
   // Removes a row from the local grid buffer only — never hits the backend.
   // Mirrors the trash-icon behaviour of the classic P&E grid (e.g. APRM GL Items),
   // where rows are submitted in batch when the surrounding process is executed.
-  const handleDeleteRow = useCallback(
+  const removeRow = useCallback(
     (row: MRT_Row<EntityData>) => {
       const idStr = String(row.original?.id ?? "");
       if (!idStr) return;
@@ -3603,6 +3622,44 @@ const WindowReferenceGrid = ({
     },
     [fieldController, gridResolver]
   );
+
+  // The row the user removes goes through the tab's Classic remove function (`removeFn(grid, rowNum, record)`, which
+  // may keep it) and, before that, through the `removeRecordClick` a script assigned to the grid, whose
+  // `this.Super('removeRecordClick', rowNum, record)` removes it.
+  const removeRowAt = useCallback(
+    (rowNum: number) => {
+      const record = localRecordsRef.current[rowNum];
+      if (!record) return;
+      const scriptGrid = buildCellHookProxies()?.grid;
+      if (dictionaryHooks?.removeRow && scriptGrid && dictionaryHooks.removeRow(scriptGrid, rowNum, record) === false) {
+        return;
+      }
+      removeRow({ original: record } as MRT_Row<EntityData>);
+    },
+    [buildCellHookProxies, dictionaryHooks, removeRow]
+  );
+  const handleDeleteRow = useCallback(
+    (row: MRT_Row<EntityData>) => {
+      const rowNum = localRecordsRef.current.findIndex((record) => String(record.id) === String(row.original?.id));
+      const override = gridScopeOf(viewData?.scriptScope, parameter.name)?.removeRecordClick;
+      const scriptGrid = buildCellHookProxies()?.grid;
+      if (rowNum >= 0 && typeof override === "function" && scriptGrid) {
+        override.call(scriptGrid, rowNum, row.original);
+        return;
+      }
+      if (rowNum >= 0) removeRowAt(rowNum);
+      else removeRow(row);
+    },
+    [buildCellHookProxies, viewData?.scriptScope, parameter.name, removeRowAt, removeRow]
+  );
+
+  // The values of a row the user adds, from the tab's Classic `newFn(grid)`. A copied row keeps no id, so it stays new.
+  const getNewRowValues = useCallback((): Record<string, unknown> | undefined => {
+    const newRow = dictionaryHooks?.newRow;
+    const scriptGrid = buildCellHookProxies()?.grid;
+    if (!newRow || !scriptGrid) return undefined;
+    return withoutRecordIdentity(newRow(scriptGrid));
+  }, [dictionaryHooks, buildCellHookProxies]);
 
   // Runs registered per-column validators on the changed columns. On rejection it
   // reverts the edited cell to its prior value (the script already showed its own
@@ -3803,6 +3860,7 @@ const WindowReferenceGrid = ({
     },
     setFetchHeld,
     fetchHeld,
+    removeRowAt,
     getColumnFilterValues: () => columnFiltersToValues(columnFilters, rawColumns),
     setColumnFilterValues: (values) => {
       const filters = valuesToColumnFilters(values, rawColumns);
@@ -4288,6 +4346,7 @@ const WindowReferenceGrid = ({
           handleMRTColumnFiltersChange={handleMRTColumnFiltersChange}
           setIsImplicitFilterApplied={setIsImplicitFilterApplied}
           visibleFieldsFromTab={visibleFieldsFromTab}
+          getNewRowValues={getNewRowValues}
           data-testid="GridTopToolbar__ce8544"
         />
       ),
@@ -4458,6 +4517,7 @@ export const GridTopToolbar = ({
   handleMRTColumnFiltersChange: _handleMRTColumnFiltersChange,
   setIsImplicitFilterApplied,
   visibleFieldsFromTab,
+  getNewRowValues,
 }: any) => {
   const selectedCount = table.getSelectedRowModel().rows.length;
   const effectiveImplicitFilter = isImplicitFilterApplied ?? initialIsFilterApplied;
@@ -4474,6 +4534,8 @@ export const GridTopToolbar = ({
         }
       }
     }
+    // Classic `newFn(grid)` of the tab gives the values of the new row.
+    Object.assign(initialValues, getNewRowValues?.() ?? {});
     if (Object.keys(initialValues).length === 0) {
       table.setCreatingRow(true);
       return;

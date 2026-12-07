@@ -405,3 +405,21 @@ describe("Classic item.fetchData on a selector", () => {
     expect(callback).toHaveBeenCalledWith(item, { status: 0, totalRows: 0 }, [], {});
   });
 });
+
+describe("Classic grid Super", () => {
+  it("runs the grid's own behavior with the arguments spread or as the caller's arguments object", () => {
+    const callDefault = jest.fn();
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, makeGridController({ callDefault }));
+
+    call(grid.Super)("removeRecordClick", 2, { id: "R" });
+    (function (this: unknown, ..._args: unknown[]) {
+      // biome-ignore lint/complexity/noArguments: Classic overrides pass their own arguments object
+      call(grid.Super)("removeRecordClick", arguments);
+    })(3, { id: "S" });
+
+    expect(callDefault.mock.calls).toEqual([
+      ["removeRecordClick", [2, { id: "R" }]],
+      ["removeRecordClick", [3, { id: "S" }]],
+    ]);
+  });
+});

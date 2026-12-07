@@ -28,6 +28,7 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
   const setColumnFilterValues = jest.fn();
   const setTransformData = jest.fn();
   const setFetchHeld = jest.fn();
+  const removeRowAt = jest.fn();
   const recordChangeSubs: Array<(record: EntityData, changes: Record<string, unknown>) => void> = [];
   const selectionToggleSubs: Array<(record: EntityData, state: boolean) => void> = [];
   const columnOnChange = new Map<string, ColumnOnChange>();
@@ -50,6 +51,7 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
         setTransformData,
         setFetchHeld,
         fetchHeld: true,
+        removeRowAt,
       }) as never,
     () => [ROWS[1]],
     {
@@ -71,6 +73,7 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
     setColumnFilterValues,
     setTransformData,
     setFetchHeld,
+    removeRowAt,
   };
 };
 
@@ -129,6 +132,16 @@ describe("createEmbeddedGridController", () => {
 
     expect(setFetchHeld).toHaveBeenCalledWith(true);
     expect(controller.isFetchHeld?.()).toBe(true);
+  });
+
+  it("removes the row when a script's removeRecordClick calls Super, and ignores other methods", () => {
+    const { controller, removeRowAt } = makeController();
+
+    controller.callDefault?.("removeRecordClick", [1, ROWS[1]]);
+    controller.callDefault?.("selectionChanged", [ROWS[1], true]);
+
+    expect(removeRowAt).toHaveBeenCalledTimes(1);
+    expect(removeRowAt).toHaveBeenCalledWith(1);
   });
 
   it("does not register the same subscriber twice", () => {

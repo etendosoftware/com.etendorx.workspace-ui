@@ -252,6 +252,8 @@ export interface GridController {
   setCriteria?: (criteria: unknown) => void;
   /** Disables or enables the grid while a script works on it (Classic `grid.disable()` / `grid.enable()`). */
   setDisabled?: (disabled: boolean) => void;
+  /** Runs the grid's own behavior of a method a script overrides (Classic `this.Super(name, ...args)`). */
+  callDefault?: (name: string, args: unknown[]) => unknown;
   /** Holds or releases the grid's requests (Classic `grid.dataSource = null` / `= grid.dataSourceOrig`). */
   setFetchHeld?: (held: boolean) => void;
   /** Whether the grid's requests are held. */
@@ -1338,6 +1340,9 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.filterByEditor = () => controller.filterByEditor?.();
   grid.filterEditor = { getEditForm: () => ({ getValues: () => controller.getFilterEditorValues?.() ?? {} }) };
   grid.dataProperties = buildDataProperties(grid, controller);
+  // Classic `this.Super(name, ...)` inside a method a script assigned to the grid (e.g. `removeRecordClick`): the
+  // grid's own behavior. It takes the arguments spread or as the caller's `arguments`.
+  grid.Super = (name: string, ...args: unknown[]) => controller.callDefault?.(name, superArguments(args));
   assignDataSourceProperty(grid, controller);
   grid.getData = () => ({ getLength: () => controller.getRows().length });
   grid.getSelectedRecords = () => controller.getSelectedRecords();
@@ -1410,6 +1415,14 @@ function buildDataProperties(grid: GridProxy, controller: GridController): Recor
     configurable: true,
   });
   return dataProperties;
+}
+
+/** The arguments of a Classic `Super` call: given spread, or as one `arguments` object. */
+function superArguments(args: unknown[]): unknown[] {
+  const [first] = args;
+  const isArgumentsObject =
+    args.length === 1 && !!first && typeof first === "object" && !Array.isArray(first) && "length" in first;
+  return isArgumentsObject ? Array.from(first as ArrayLike<unknown>) : args;
 }
 
 /** Classic grid property scripts null to hold the grid's requests. */

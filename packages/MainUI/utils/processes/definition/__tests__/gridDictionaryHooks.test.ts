@@ -47,6 +47,28 @@ const resolve = (overrides: Record<string, unknown> = {}) => {
 };
 
 describe("resolveGridDictionaryHooks", () => {
+  it("binds the tab's new-row and remove-row functions by their Classic names", () => {
+    const ob = { APRM: { AddPayment: { addNewGLItem: jest.fn() }, deleteRow: jest.fn() } };
+    const tab = { fields: {}, oBUIAPPNewFn: "OB.APRM.AddPayment.addNewGLItem", obuiappRemovefn: "OB.APRM.deleteRow" };
+    const { hooks, runner } = resolve({ tab, ob });
+
+    hooks.newRow?.("grid");
+    hooks.removeRow?.("grid", 2, { id: "R" });
+
+    expect(runner).toHaveBeenCalledWith(
+      "onGridNewRow",
+      "OB.APRM.AddPayment.addNewGLItem",
+      ["grid"],
+      HOOK_CONVENTION.CLASSIC
+    );
+    expect(runner).toHaveBeenCalledWith(
+      "onGridRemoveRow",
+      "OB.APRM.deleteRow",
+      ["grid", 2, { id: "R" }],
+      HOOK_CONVENTION.CLASSIC
+    );
+  });
+
   it("binds the tab selection function by its Classic name, called with the Classic arguments", () => {
     const { hooks, runner } = resolve();
 

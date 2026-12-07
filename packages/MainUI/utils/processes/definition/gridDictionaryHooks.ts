@@ -41,11 +41,21 @@ import { HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
 import type { GridHookKind } from "@/utils/processes/definition/registryNames";
 import type { ColumnOnChange, ColumnValidator } from "@/utils/processes/definition/scriptProxies";
 
-/** A grid tab as the metadata delivers it, with the Classic selection function name. */
-type GridTab = Pick<Tab, "fields"> & { oBUIAPPSelection?: string | null };
+/** A grid tab as the metadata delivers it, with the Classic selection, new-row and remove-row function names. */
+type GridTab = Pick<Tab, "fields"> & {
+  oBUIAPPSelection?: string | null;
+  oBUIAPPNewFn?: string | null;
+  obuiappRemovefn?: string | null;
+};
 
 /** Classic `selectionFn(grid, record, state)`. */
 export type GridSelectionFunction = (grid: unknown, record: unknown, state: boolean) => unknown;
+
+/** Classic `newFn(grid)` (`AD_Tab.EM_OBUIAPP_NewFn`): the values of a row the user adds. */
+export type GridNewRowFunction = (grid: unknown) => unknown;
+
+/** Classic `removeFn(grid, rowNum, record)` (`AD_Tab.EM_OBUIAPP_Removefn`): `false` keeps the row. */
+export type GridRemoveRowFunction = (grid: unknown, rowNum: number, record: unknown) => unknown;
 
 /** The dictionary functions of a grid parameter, and where its column change chain is registered. */
 export interface GridDictionaryHooks {
@@ -55,6 +65,8 @@ export interface GridDictionaryHooks {
   parameterName: string;
   registry?: OBOnChangeRegistry;
   selection?: GridSelectionFunction;
+  newRow?: GridNewRowFunction;
+  removeRow?: GridRemoveRowFunction;
   validators: ReadonlyMap<string, ColumnValidator>;
   onChange: ReadonlyMap<string, OnChangeFunction>;
 }
@@ -118,9 +130,13 @@ export function resolveGridDictionaryHooks(source: GridDictionaryHooksSource): G
     return hooks;
   }
   const selectionName = boundName(tab?.oBUIAPPSelection, ob);
+  const newRowName = boundName(tab?.oBUIAPPNewFn, ob);
+  const removeRowName = boundName(tab?.obuiappRemovefn, ob);
   return {
     ...hooks,
     selection: selectionName ? boundTo<GridSelectionFunction>("onGridSelection", selectionName, runner) : undefined,
+    newRow: newRowName ? boundTo<GridNewRowFunction>("onGridNewRow", newRowName, runner) : undefined,
+    removeRow: removeRowName ? boundTo<GridRemoveRowFunction>("onGridRemoveRow", removeRowName, runner) : undefined,
     validators: columnFunctions<ColumnValidator>(tab, (field) => field.obuiappValidator, "onCellValidate", ob, runner),
     onChange: columnFunctions<OnChangeFunction>(tab, (field) => field.onChangeFunction, "onCellChange", ob, runner),
   };
