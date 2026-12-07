@@ -12,6 +12,7 @@ import {
   applyStaticParameterValues,
   updateParametersFromOnLoadResult,
   withFlag,
+  withSectionState,
   withLabelOverride,
   withMandatory,
   withRefList,
@@ -572,6 +573,20 @@ describe("Process Definition Utils", () => {
       it("short-circuits to the same reference when unchanged", () => {
         const prev = { "a.readonly": true };
         expect(withFlag(prev, "a.readonly", true)).toBe(prev);
+      });
+    });
+
+    describe("withSectionState", () => {
+      it("merges a script's request into the section's state, immutably", () => {
+        const prev = { "G-1": { displayed: false } };
+        const next = withSectionState(prev, "G-1", { expanded: true });
+        expect(next).toEqual({ "G-1": { displayed: false, expanded: true } });
+        expect(next).not.toBe(prev);
+      });
+
+      it("short-circuits to the same reference when unchanged", () => {
+        const prev = { "G-1": { displayed: true } };
+        expect(withSectionState(prev, "G-1", { displayed: true })).toBe(prev);
       });
     });
 

@@ -104,6 +104,12 @@ export interface FieldController {
   addField: (field: DynamicParameter) => void;
   removeField: (target: number | string) => void;
   focusField: (name: string) => void;
+  /** Shows or hides a section (a field group) regardless of its fields (Classic `form.getItem('<group>').show()`). */
+  setSectionDisplayed?: (groupId: string, displayed: boolean) => void;
+  /** Expands or collapses a section (Classic `expandSection()` / `collapseSection()`). */
+  setSectionExpanded?: (groupId: string, expanded: boolean) => void;
+  /** Whether a section is shown. */
+  isSectionDisplayed?: (groupId: string) => boolean;
 }
 
 /**
@@ -1224,6 +1230,28 @@ export function createItemProxy(
  * `hideItem`, `getField` / `getFields`, `addField` / `removeField`,
  * `focusInItem`, `markForRedraw`, `values`) become live; otherwise they defer.
  */
+/** Whether a name is the id of a field group (a section) of the parameters, and no parameter's name. */
+function isFieldGroupId(name: string, parameters: ParametersMap | undefined): boolean {
+  return Object.values(parameters ?? {}).some((parameter) => parameter.fieldGroup === name);
+}
+
+/**
+ * The Classic section item of a field group (`form.getItem('<fieldGroupId>')`): it shows, hides, expands and
+ * collapses the section. It has no value.
+ */
+export function createSectionProxy(groupId: string, controller: FieldController): ItemProxy {
+  return {
+    name: groupId,
+    getValue: () => undefined,
+    setValue: () => undefined,
+    show: () => controller.setSectionDisplayed?.(groupId, true),
+    hide: () => controller.setSectionDisplayed?.(groupId, false),
+    isVisible: () => controller.isSectionDisplayed?.(groupId) ?? true,
+    expandSection: () => controller.setSectionExpanded?.(groupId, true),
+    collapseSection: () => controller.setSectionExpanded?.(groupId, false),
+  };
+}
+
 export function createFormProxy(
   form: FormHandle,
   parameters: ParametersMap | undefined,
@@ -1234,6 +1262,9 @@ export function createFormProxy(
   const formProxy: FormProxy = {
     getItem: (name: string) => {
       const parameter = findParameter(name, parameters);
+      if (!parameter && controller && isFieldGroupId(name, parameters)) {
+        return createSectionProxy(name, controller);
+      }
       const key = parameter?.name ?? name;
       return createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
     },

@@ -417,6 +417,27 @@ export function withFlag(prev: Record<string, boolean>, key: string, value: bool
   return { ...prev, [key]: value };
 }
 
+/** What a script asked of a section (a field group): shown or hidden, expanded or collapsed. Unset keeps the default. */
+export interface ScriptSectionState {
+  displayed?: boolean;
+  expanded?: boolean;
+}
+
+/**
+ * Merges a script's request into a section's state, in an immutable map keyed by field group id. Short-circuits to
+ * the same reference when nothing changes, so a no-op never triggers a re-render.
+ */
+export function withSectionState(
+  prev: Record<string, ScriptSectionState>,
+  groupId: string,
+  change: ScriptSectionState
+): Record<string, ScriptSectionState> {
+  const current = prev[groupId] ?? {};
+  const next = { ...current, ...change };
+  if (next.displayed === current.displayed && next.expanded === current.expanded) return prev;
+  return { ...prev, [groupId]: next };
+}
+
 /**
  * Sets a parameter's runtime label override in an immutable map (Classic
  * `form.getItem(name).title = title`). Keyed by parameter name; short-circuits to

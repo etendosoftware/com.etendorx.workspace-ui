@@ -57,6 +57,8 @@ import {
   applyGridSelection,
   updateParametersFromOnLoadResult,
   withFlag,
+  withSectionState,
+  type ScriptSectionState,
   withLabelOverride,
   withMandatory,
   withRefList,
@@ -719,6 +721,10 @@ function ProcessDefinitionModalContent({
   // Display / readonly flags toggled imperatively by migrated scripts (item.show /
   // hide / setDisabled). Merged last so a script's explicit choice wins.
   const [scriptLogicFields, setScriptLogicFields] = useState<Record<string, boolean>>({});
+  // Sections (field groups) a script showed, hid, expanded or collapsed (Classic `form.getItem('<group>')`).
+  const [scriptSections, setScriptSections] = useState<Record<string, ScriptSectionState>>({});
+  const scriptSectionsRef = useRef(scriptSections);
+  scriptSectionsRef.current = scriptSections;
 
   // Field labels retitled imperatively by migrated scripts (item.setTitle, Classic
   // `item.title = …`). Keyed by parameter name; empty means the static label is used.
@@ -749,6 +755,7 @@ function ProcessDefinitionModalContent({
       setCalloutLogicFields({});
       setScriptLogicFields({});
       setScriptLabelOverrides({});
+      setScriptSections({});
     }
   }, [open]);
 
@@ -936,6 +943,11 @@ function ProcessDefinitionModalContent({
       addField: (field) => setParameters((prev) => addDynamicParameter(prev, field)),
       removeField: (target) => setParameters((prev) => removeParameter(prev, target)),
       focusField: (name) => focusFormField(form, name),
+      setSectionDisplayed: (groupId, displayed) =>
+        setScriptSections((prev) => withSectionState(prev, groupId, { displayed })),
+      setSectionExpanded: (groupId, expanded) =>
+        setScriptSections((prev) => withSectionState(prev, groupId, { expanded })),
+      isSectionDisplayed: (groupId) => scriptSectionsRef.current[groupId]?.displayed ?? true,
     }),
     [form]
   );
@@ -1991,9 +2003,10 @@ function ProcessDefinitionModalContent({
         </div>
       );
     }
-    // Classic hides a section whose fields are all hidden. It stays mounted (hidden) so its
-    // parameters keep registering exactly as before; only the empty header disappears.
-    if (!hasVisibleParameter(group, isWindowReferenceParameter, isParamDisplayedRef.current)) {
+    // Classic hides a section whose fields are all hidden, unless a script shows or hides it explicitly. It stays
+    // mounted (hidden) so its parameters keep registering exactly as before; only the header disappears.
+    const section = scriptSections[group.id];
+    if (!(section?.displayed ?? hasVisibleParameter(group, isWindowReferenceParameter, isParamDisplayedRef.current))) {
       return (
         <div key={`group-${group.id}`} hidden>
           {renderGroupBody(group)}
@@ -2005,6 +2018,7 @@ function ProcessDefinitionModalContent({
         key={`group-${group.id}`}
         title={resolveGroupTitle(group)}
         initiallyExpanded={!group.fieldGroupCollapsed}
+        expanded={section?.expanded}
         data-testid="CollapsibleSection__761503">
         {renderGroupBody(group)}
       </CollapsibleSection>

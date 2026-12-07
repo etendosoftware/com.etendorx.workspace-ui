@@ -278,3 +278,45 @@ describe("Classic value map write followed by setValue", () => {
     expect(values["Currency$_identifier"]).toBe("EUR");
   });
 });
+
+describe("Classic section items (form.getItem('<fieldGroupId>'))", () => {
+  const PARAMETERS = {
+    bp: { name: "Business Partner", dBColumnName: "BusinessPartner", fieldGroup: "800000" },
+  } as never;
+
+  const sectionController = () => ({
+    ...makeController(),
+    setSectionDisplayed: jest.fn(),
+    setSectionExpanded: jest.fn(),
+    isSectionDisplayed: jest.fn(() => false),
+  });
+
+  it("shows, hides, expands and collapses the section of a field group", () => {
+    const controller = sectionController();
+    const section = createFormProxy(makeFormHandle().handle, PARAMETERS, controller).getItem("800000");
+
+    call(section.hide)();
+    call(section.show)();
+    call(section.expandSection)();
+    call(section.collapseSection)();
+
+    expect(controller.setSectionDisplayed.mock.calls).toEqual([
+      ["800000", false],
+      ["800000", true],
+    ]);
+    expect(controller.setSectionExpanded.mock.calls).toEqual([
+      ["800000", true],
+      ["800000", false],
+    ]);
+    expect(call(section.isVisible)()).toBe(false);
+  });
+
+  it("still resolves a parameter by name before a field group", () => {
+    const section = createFormProxy(makeFormHandle().handle, PARAMETERS, sectionController()).getItem(
+      "BusinessPartner"
+    );
+
+    expect(section.name).toBe("BusinessPartner");
+    expect(section.expandSection).toBeUndefined();
+  });
+});

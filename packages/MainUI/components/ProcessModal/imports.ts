@@ -49,11 +49,13 @@ export { logger } from "@/utils/logger";
 export { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 export { convertToISODateFormat } from "@/utils/process/processDefaultsUtils";
 export { mapKeysWithDefaults } from "@/utils/processes/manual/utils";
+export type { ScriptSectionState } from "@/utils/processes/definition/utils";
 export {
   buildProcessScriptContext,
   applyGridSelection,
   updateParametersFromOnLoadResult,
   withFlag,
+  withSectionState,
   withLabelOverride,
   withMandatory,
   withRefList,
