@@ -27,6 +27,7 @@ const ROWS: EntityData[] = [
 const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) => {
   const setColumnFilterValues = jest.fn();
   const setTransformData = jest.fn();
+  const setFetchHeld = jest.fn();
   const recordChangeSubs: Array<(record: EntityData, changes: Record<string, unknown>) => void> = [];
   const selectionToggleSubs: Array<(record: EntityData, state: boolean) => void> = [];
   const columnOnChange = new Map<string, ColumnOnChange>();
@@ -47,6 +48,8 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
         getColumnFilterValues: () => ({ documentNo: "100" }),
         setColumnFilterValues,
         setTransformData,
+        setFetchHeld,
+        fetchHeld: true,
       }) as never,
     () => [ROWS[1]],
     {
@@ -67,6 +70,7 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
     emitScriptToggle,
     setColumnFilterValues,
     setTransformData,
+    setFetchHeld,
   };
 };
 
@@ -116,6 +120,15 @@ describe("createEmbeddedGridController", () => {
     controller.setTransformData?.(transform);
 
     expect(setTransformData).toHaveBeenCalledWith(transform);
+  });
+
+  it("holds and releases the grid's requests for a script", () => {
+    const { controller, setFetchHeld } = makeController();
+
+    controller.setFetchHeld?.(true);
+
+    expect(setFetchHeld).toHaveBeenCalledWith(true);
+    expect(controller.isFetchHeld?.()).toBe(true);
   });
 
   it("does not register the same subscriber twice", () => {

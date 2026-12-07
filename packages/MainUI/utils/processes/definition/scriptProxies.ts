@@ -250,6 +250,10 @@ export interface GridController {
   setCriteria?: (criteria: unknown) => void;
   /** Disables or enables the grid while a script works on it (Classic `grid.disable()` / `grid.enable()`). */
   setDisabled?: (disabled: boolean) => void;
+  /** Holds or releases the grid's requests (Classic `grid.dataSource = null` / `= grid.dataSourceOrig`). */
+  setFetchHeld?: (held: boolean) => void;
+  /** Whether the grid's requests are held. */
+  isFetchHeld?: () => boolean;
   /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
   setTransformData?: (transform: ((rows: EntityData[]) => EntityData[]) | undefined) => void;
   /** The filter editor's values by field name (Classic `filterEditor.getEditForm().getValues()`). */
@@ -1311,6 +1315,7 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.filterByEditor = () => controller.filterByEditor?.();
   grid.filterEditor = { getEditForm: () => ({ getValues: () => controller.getFilterEditorValues?.() ?? {} }) };
   grid.dataProperties = buildDataProperties(grid, controller);
+  assignDataSourceProperty(grid, controller);
   grid.getData = () => ({ getLength: () => controller.getRows().length });
   grid.getSelectedRecords = () => controller.getSelectedRecords();
   grid.getRecord = (index) => controller.getRecord(index);
@@ -1382,6 +1387,26 @@ function buildDataProperties(grid: GridProxy, controller: GridController): Recor
     configurable: true,
   });
   return dataProperties;
+}
+
+/** Classic grid property scripts null to hold the grid's requests. */
+export const DATA_SOURCE_PROPERTY = "dataSource";
+
+/** What `grid.dataSource` reads while the grid requests its data: a handle scripts keep to restore it later. */
+const LIVE_DATA_SOURCE = Object.freeze({ live: true });
+
+/**
+ * Classic `grid.dataSource`: assigning `null` holds the grid's requests (Match Statement waits for its matching
+ * algorithm so), and assigning it back (`grid.dataSource = grid.dataSourceOrig`) releases them, the grid requesting
+ * its data then.
+ */
+function assignDataSourceProperty(grid: GridProxy, controller: GridController): void {
+  Object.defineProperty(grid, DATA_SOURCE_PROPERTY, {
+    get: () => (controller.isFetchHeld?.() ? null : LIVE_DATA_SOURCE),
+    set: (dataSource: unknown) => controller.setFetchHeld?.(dataSource === null),
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 /** The row index of a Classic grid argument: an index as is, a record by its position. */

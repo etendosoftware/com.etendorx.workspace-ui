@@ -359,3 +359,24 @@ describe("Classic grid filter editor and transformData", () => {
     expect(seen).toEqual(["order_invoice"]);
   });
 });
+
+describe("Classic grid.dataSource hold (Match Statement)", () => {
+  it("holds the grid's requests when a script nulls dataSource, and releases them when it restores it", () => {
+    let held = false;
+    const setFetchHeld = jest.fn((value: boolean) => {
+      held = value;
+    });
+    const grid = createGridProxy(
+      { rows: [], selectedRecords: [] },
+      makeGridController({ setFetchHeld, isFetchHeld: () => held })
+    );
+
+    grid.dataSourceOrig = grid.dataSource;
+    grid.dataSource = null;
+    expect(grid.dataSource).toBeNull();
+
+    grid.dataSource = grid.dataSourceOrig;
+    expect(setFetchHeld.mock.calls).toEqual([[true], [false]]);
+    expect(grid.dataSource).toBeTruthy();
+  });
+});

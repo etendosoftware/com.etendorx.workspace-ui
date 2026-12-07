@@ -112,6 +112,7 @@ import {
   createItemProxy,
   createViewProxy,
   gridScopeOf,
+  DATA_SOURCE_PROPERTY,
   ICON_PRESET,
 } from "@/utils/processes/definition/scriptProxies";
 import type {
@@ -2020,6 +2021,10 @@ export interface EmbeddedGridApi {
   emitScriptToggle?: (record: EntityData, state: boolean) => void;
   /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
   setTransformData?: (transform: RowsTransform | undefined) => void;
+  /** Holds or releases the grid's requests (Classic `grid.dataSource = null` / `= grid.dataSourceOrig`). */
+  setFetchHeld?: (held: boolean) => void;
+  /** Whether the grid's requests are held. */
+  fetchHeld?: boolean;
   /** The column filters by field name (Classic `filterEditor.getEditForm().getValues()`). */
   getColumnFilterValues?: () => Record<string, unknown>;
   /** Replaces the column filters and fetches again (Classic `filterByEditor()`). */
@@ -2130,6 +2135,8 @@ export function createEmbeddedGridController(
     loadMore: () => getApi().fetchMore?.(),
     setCriteria: (criteria) => getApi().setScriptCriteria?.(criteria),
     setTransformData: (transform) => getApi().setTransformData?.(transform),
+    setFetchHeld: (held) => getApi().setFetchHeld?.(held),
+    isFetchHeld: () => Boolean(getApi().fetchHeld),
     getFilterEditorValues: () => ({ ...(pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {}) }),
     setFilterEditorValues: (values) => {
       pendingFilterValues = { ...(values as Record<string, unknown>) };
@@ -2915,7 +2922,12 @@ const WindowReferenceGrid = ({
     return sortedColumns;
   }, [columnsFromHook, rawColumns, stableWindowReferenceTab, fieldReadOnlyMap]);
 
-  const shouldSkipFetch = !isDataReady || processConfigLoading || !entityName;
+  // A script may hold the grid's requests until it is ready (Classic `grid.dataSource = null` in onLoad, before the
+  // grid exists: then the hold waits in the grid's script scope).
+  const [fetchHeld, setFetchHeld] = useState(
+    () => gridScopeOf(viewData?.scriptScope, parameter.name)?.[DATA_SOURCE_PROPERTY] === null
+  );
+  const shouldSkipFetch = !isDataReady || processConfigLoading || !entityName || fetchHeld;
 
   const {
     records: rawRecords,
@@ -3789,6 +3801,8 @@ const WindowReferenceGrid = ({
     setTransformData: (transform) => {
       rowsTransformRef.current = transform;
     },
+    setFetchHeld,
+    fetchHeld,
     getColumnFilterValues: () => columnFiltersToValues(columnFilters, rawColumns),
     setColumnFilterValues: (values) => {
       const filters = valuesToColumnFilters(values, rawColumns);
