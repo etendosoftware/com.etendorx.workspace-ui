@@ -1290,8 +1290,8 @@ describe("scriptProxies", () => {
       expect((grid as Record<string, unknown>).dataArrived).toBe(onArrived);
     });
 
-    it("keeps the filter-editor methods deferred even with a controller", () => {
-      const grid = createGridProxy({ rows: [], selectedRecords: [] }, makeGridController());
+    it("keeps the filter-editor methods deferred without a controller", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
       expect(() => (grid.filterByEditor as () => void)()).toThrow("grid.filterByEditor is not implemented yet");
       expect(() => (grid.setFilterEditorCriteria as () => void)()).toThrow(
         "grid.setFilterEditorCriteria is not implemented yet"

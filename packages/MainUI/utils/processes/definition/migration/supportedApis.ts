@@ -143,6 +143,10 @@ export const SUPPORTED_APIS = {
     "parentElement",
     "pneSelectedRecords",
     "selectAllRecords",
+    "dataProperties",
+    "filterByEditor",
+    "filterEditor",
+    "setFilterEditorCriteria",
   ],
   isc: SUPPORTED_ISC_MEMBERS,
   OB: [

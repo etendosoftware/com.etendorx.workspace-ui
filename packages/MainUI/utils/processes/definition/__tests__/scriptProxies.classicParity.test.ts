@@ -320,3 +320,42 @@ describe("Classic section items (form.getItem('<fieldGroupId>'))", () => {
     expect(section.expandSection).toBeUndefined();
   });
 });
+
+describe("Classic grid filter editor and transformData", () => {
+  it("reads, sets and applies the filter editor through the controller", () => {
+    const controller = makeGridController({
+      getFilterEditorValues: jest.fn(() => ({ documentNo: "100" })),
+      setFilterEditorValues: jest.fn(),
+      filterByEditor: jest.fn(),
+    });
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, controller);
+    const editForm = call((grid.filterEditor as Handle).getEditForm)() as Handle;
+
+    expect(call(editForm.getValues)()).toEqual({ documentNo: "100" });
+    call(grid.setFilterEditorCriteria)({ paymentMethodName: "Transfer" });
+    call(grid.filterByEditor)();
+
+    expect(controller.setFilterEditorValues).toHaveBeenCalledWith({ paymentMethodName: "Transfer" });
+    expect(controller.filterByEditor).toHaveBeenCalled();
+  });
+
+  it("runs a transformData function as Classic: on the ResultSet, with Super returning nothing", () => {
+    const setTransformData = jest.fn();
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, makeGridController({ setTransformData }));
+    grid.parameterName = "order_invoice";
+    const seen: unknown[] = [];
+
+    (grid.dataProperties as Handle).transformData = function (
+      this: { dataSource: { view: { parameterName: string } }; Super: (...args: unknown[]) => unknown },
+      newData: EntityData[]
+    ) {
+      seen.push(this.dataSource.view.parameterName);
+      const data = (this.Super("transformData", arguments) as EntityData[] | undefined) || newData;
+      return data.map((row) => ({ ...row, sorted: true }));
+    };
+    const transform = setTransformData.mock.calls[0][0] as (rows: EntityData[]) => EntityData[];
+
+    expect(transform([{ id: "1" } as EntityData])).toEqual([{ id: "1", sorted: true }]);
+    expect(seen).toEqual(["order_invoice"]);
+  });
+});

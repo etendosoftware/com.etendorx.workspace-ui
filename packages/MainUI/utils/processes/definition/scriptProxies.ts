@@ -250,6 +250,14 @@ export interface GridController {
   setCriteria?: (criteria: unknown) => void;
   /** Disables or enables the grid while a script works on it (Classic `grid.disable()` / `grid.enable()`). */
   setDisabled?: (disabled: boolean) => void;
+  /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
+  setTransformData?: (transform: ((rows: EntityData[]) => EntityData[]) | undefined) => void;
+  /** The filter editor's values by field name (Classic `filterEditor.getEditForm().getValues()`). */
+  getFilterEditorValues?: () => Record<string, unknown>;
+  /** Puts values in the filter editor without applying them (Classic `setFilterEditorCriteria`). */
+  setFilterEditorValues?: (values: unknown) => void;
+  /** Applies the filter editor's values to the grid (Classic `filterByEditor`). */
+  filterByEditor?: () => void;
   // Edit values (overlay merged into the loaded rows)
   setEditValue: (rowIndex: number, colName: string, value: unknown) => void;
   getEditValues: (rowIndex: number) => Record<string, unknown>;
@@ -736,6 +744,8 @@ const LIVE_GRID_METHODS: readonly string[] = [
   "setCriteria",
   "disable",
   "enable",
+  "filterByEditor",
+  "setFilterEditorCriteria",
 ];
 
 /** Deferred set that remains when a controller IS present (single source of truth). */
@@ -1297,6 +1307,10 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.setCriteria = (criteria: unknown) => controller.setCriteria?.(criteria);
   grid.disable = () => controller.setDisabled?.(true);
   grid.enable = () => controller.setDisabled?.(false);
+  grid.setFilterEditorCriteria = (values: unknown) => controller.setFilterEditorValues?.(values);
+  grid.filterByEditor = () => controller.filterByEditor?.();
+  grid.filterEditor = { getEditForm: () => ({ getValues: () => controller.getFilterEditorValues?.() ?? {} }) };
+  grid.dataProperties = buildDataProperties(grid, controller);
   grid.getData = () => ({ getLength: () => controller.getRows().length });
   grid.getSelectedRecords = () => controller.getSelectedRecords();
   grid.getRecord = (index) => controller.getRecord(index);
@@ -1331,6 +1345,43 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
     enumerable: true,
     configurable: true,
   });
+}
+
+/**
+ * Classic `grid.dataProperties`: assigning its `transformData` makes every delivery of rows go through the script's
+ * function before the grid shows them. The function is called as Classic calls it on the ResultSet: `this` reaches
+ * the grid (`this.dataSource.view.viewGrid`, `parameterName`) and `this.Super(...)` returns nothing, so the usual
+ * `this.Super('transformData', arguments) || newData` keeps the rows.
+ */
+function buildDataProperties(grid: GridProxy, controller: GridController): Record<string, unknown> {
+  let transformData: unknown;
+  const dataProperties: Record<string, unknown> = {};
+  Object.defineProperty(dataProperties, "transformData", {
+    get: () => transformData,
+    set: (fn: unknown) => {
+      transformData = fn;
+      if (typeof fn !== "function") {
+        controller.setTransformData?.(undefined);
+        return;
+      }
+      // Read when the rows arrive: the platform names the grid after building it.
+      const resultSet = {
+        dataSource: {
+          view: {
+            get parameterName() {
+              return grid.parameterName;
+            },
+            viewGrid: grid,
+          },
+        },
+        Super: () => undefined,
+      };
+      controller.setTransformData?.((rows) => fn.call(resultSet, rows, {}) ?? rows);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  return dataProperties;
 }
 
 /** The row index of a Classic grid argument: an index as is, a record by its position. */

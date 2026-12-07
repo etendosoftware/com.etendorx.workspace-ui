@@ -25,6 +25,8 @@ const ROWS: EntityData[] = [
 ];
 
 const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) => {
+  const setColumnFilterValues = jest.fn();
+  const setTransformData = jest.fn();
   const recordChangeSubs: Array<(record: EntityData, changes: Record<string, unknown>) => void> = [];
   const selectionToggleSubs: Array<(record: EntityData, state: boolean) => void> = [];
   const columnOnChange = new Map<string, ColumnOnChange>();
@@ -42,6 +44,9 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
         handleRecordChange: jest.fn(),
         setRowActions: jest.fn(),
         emitScriptToggle,
+        getColumnFilterValues: () => ({ documentNo: "100" }),
+        setColumnFilterValues,
+        setTransformData,
       }) as never,
     () => [ROWS[1]],
     {
@@ -53,7 +58,16 @@ const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) 
       columnValidator,
     }
   );
-  return { controller, recordChangeSubs, selectionToggleSubs, columnOnChange, columnValidator, emitScriptToggle };
+  return {
+    controller,
+    recordChangeSubs,
+    selectionToggleSubs,
+    columnOnChange,
+    columnValidator,
+    emitScriptToggle,
+    setColumnFilterValues,
+    setTransformData,
+  };
 };
 
 describe("createEmbeddedGridController", () => {
@@ -82,6 +96,26 @@ describe("createEmbeddedGridController", () => {
       [ROWS[0], true],
       [ROWS[1], false],
     ]);
+  });
+
+  it("applies the filter editor values a script set, as Classic setFilterEditorCriteria + filterByEditor", () => {
+    const { controller, setColumnFilterValues } = makeController();
+
+    expect(controller.getFilterEditorValues?.()).toEqual({ documentNo: "100" });
+    controller.setFilterEditorValues?.({ documentNo: "100", paymentMethodName: "Transfer" });
+    expect(controller.getFilterEditorValues?.()).toEqual({ documentNo: "100", paymentMethodName: "Transfer" });
+    controller.filterByEditor?.();
+
+    expect(setColumnFilterValues).toHaveBeenCalledWith({ documentNo: "100", paymentMethodName: "Transfer" });
+  });
+
+  it("hands the grid the transform of the delivered rows", () => {
+    const { controller, setTransformData } = makeController();
+    const transform = (rows: EntityData[]) => rows;
+
+    controller.setTransformData?.(transform);
+
+    expect(setTransformData).toHaveBeenCalledWith(transform);
   });
 
   it("does not register the same subscriber twice", () => {

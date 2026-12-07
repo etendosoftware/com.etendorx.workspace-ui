@@ -42,6 +42,9 @@ import {
   addSubscriber,
   normalizeScriptCriteria,
   columnOnChangeTargets,
+  applyRowsTransform,
+  columnFiltersToValues,
+  valuesToColumnFilters,
   countSelectionChanges,
   hasSelectedValidatorErrors,
   isValidatorError,
@@ -240,6 +243,47 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       applyTabExtraProperties(options);
 
       expect(options).toEqual({});
+    });
+  });
+
+  describe("Classic filter editor values", () => {
+    const COLUMNS = [
+      { id: "Payment Method", header: "Payment Method", hqlName: "paymentMethodName", columnName: "paymentMethodName" },
+    ] as never[];
+
+    it("reads the column filters by field name", () => {
+      expect(columnFiltersToValues([{ id: "Payment Method", value: "Transfer" }], COLUMNS)).toEqual({
+        paymentMethodName: "Transfer",
+      });
+    });
+
+    it("turns filter editor values into column filters, leaving out empty values and unknown fields", () => {
+      expect(valuesToColumnFilters({ paymentMethodName: "Transfer", documentNo: "1000", other: "" }, COLUMNS)).toEqual([
+        { id: "Payment Method", value: "Transfer" },
+      ]);
+    });
+  });
+
+  describe("applyRowsTransform (Classic transformData)", () => {
+    const ROWS = [{ id: "B,A" }] as EntityData[];
+
+    it("passes copies of the delivered rows through the script's transform", () => {
+      const transformed = applyRowsTransform((rows) => {
+        rows[0].id = "A,B";
+        return rows;
+      }, ROWS);
+      expect(transformed).toEqual([{ id: "A,B" }]);
+      expect(ROWS[0].id).toBe("B,A");
+    });
+
+    it("keeps the rows when there is no transform, it fails or it returns no list", () => {
+      expect(applyRowsTransform(undefined, ROWS)).toBe(ROWS);
+      expect(
+        applyRowsTransform(() => {
+          throw new Error("boom");
+        }, ROWS)
+      ).toBe(ROWS);
+      expect(applyRowsTransform(() => undefined as never, ROWS)).toBe(ROWS);
     });
   });
 

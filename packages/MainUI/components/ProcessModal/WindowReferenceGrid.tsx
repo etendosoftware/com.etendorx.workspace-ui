@@ -1823,6 +1823,70 @@ export function findFilterColumn(columns: readonly Column[] | undefined, fieldNa
   );
 }
 
+/** A transform of the rows a grid receives from its datasource. */
+export type RowsTransform = (rows: EntityData[]) => EntityData[];
+
+/**
+ * The rows of a delivery after the script's transform (Classic `transformData`). The transform gets copies, so it can
+ * change them freely; a transform that fails or returns no list leaves the rows as delivered.
+ *
+ * @param transform - The script's transform, if any
+ * @param rows - The delivered rows
+ */
+export function applyRowsTransform(transform: RowsTransform | undefined, rows: EntityData[]): EntityData[] {
+  if (!transform) return rows;
+  try {
+    const transformed = transform(rows.map((row) => ({ ...row })));
+    return Array.isArray(transformed) ? transformed : rows;
+  } catch (error) {
+    logger.error("[WindowReferenceGrid] transformData failed", error);
+    return rows;
+  }
+}
+
+/** The field name of a grid column, as Classic names the filter editor's items. */
+const columnFieldName = (column: Column | undefined, fallback: string): string =>
+  String(column?.hqlName || column?.columnName || fallback);
+
+/**
+ * The grid's column filters as Classic `grid.filterEditor.getEditForm().getValues()`: each filter's value by the
+ * field name of its column.
+ *
+ * @param filters - The column filters of the grid
+ * @param columns - The grid columns
+ */
+export function columnFiltersToValues(
+  filters: MRT_ColumnFiltersState,
+  columns: readonly Column[] | undefined
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const filter of filters) {
+    const column = columns?.find((col) => col.id === filter.id || col.header === filter.id);
+    values[columnFieldName(column, filter.id)] = filter.value;
+  }
+  return values;
+}
+
+/**
+ * Classic filter editor values (`grid.setFilterEditorCriteria(values)` + `grid.filterByEditor()`) as the grid's column
+ * filters: a value per field name; an empty value, or a field with no column, sets no filter.
+ *
+ * @param values - The filter values, by field name
+ * @param columns - The grid columns
+ */
+export function valuesToColumnFilters(
+  values: Record<string, unknown>,
+  columns: readonly Column[] | undefined
+): MRT_ColumnFiltersState {
+  const filters: MRT_ColumnFiltersState = [];
+  for (const [fieldName, value] of Object.entries(values ?? {})) {
+    const column = findFilterColumn(columns, fieldName);
+    if (!column || value === undefined || value === null || value === "") continue;
+    filters.push({ id: column.id || column.header || fieldName, value: toColumnFilterSeedValue(column, value) });
+  }
+  return filters;
+}
+
 /** Reads the raw value of a filter expression entry (a plain value or a `{ value }` / `{ values }` object). */
 export function readFilterExpressionValue(logic: unknown): string {
   if (logic !== null && typeof logic === "object" && !Array.isArray(logic)) {
@@ -1954,6 +2018,12 @@ export interface EmbeddedGridApi {
    * `selectRecord`: a flag the script sets around the call is still set when its selection function runs.
    */
   emitScriptToggle?: (record: EntityData, state: boolean) => void;
+  /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
+  setTransformData?: (transform: RowsTransform | undefined) => void;
+  /** The column filters by field name (Classic `filterEditor.getEditForm().getValues()`). */
+  getColumnFilterValues?: () => Record<string, unknown>;
+  /** Replaces the column filters and fetches again (Classic `filterByEditor()`). */
+  setColumnFilterValues?: (values: Record<string, unknown>) => void;
 }
 
 /**
@@ -2023,6 +2093,8 @@ export function createEmbeddedGridController(
     columnValidator,
   } = subscriptions;
   const rows = () => getApi().rows;
+  // Values a script put in the filter editor (`setFilterEditorCriteria`), applied by `filterByEditor`.
+  let pendingFilterValues: Record<string, unknown> | undefined;
   const setSelectedById = (id: string, isSelected: boolean) =>
     getApi().handleRowSelection((prev) => ({ ...prev, [id]: isSelected }));
   return {
@@ -2057,6 +2129,16 @@ export function createEmbeddedGridController(
     hasMoreRecords: () => Boolean(getApi().hasMoreRecords),
     loadMore: () => getApi().fetchMore?.(),
     setCriteria: (criteria) => getApi().setScriptCriteria?.(criteria),
+    setTransformData: (transform) => getApi().setTransformData?.(transform),
+    getFilterEditorValues: () => ({ ...(pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {}) }),
+    setFilterEditorValues: (values) => {
+      pendingFilterValues = { ...(values as Record<string, unknown>) };
+    },
+    filterByEditor: () => {
+      const values = pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {};
+      pendingFilterValues = undefined;
+      getApi().setColumnFilterValues?.(values);
+    },
     setDisabled: (disabled) => getApi().setScriptDisabled?.(disabled),
     setEditValue: (rowIndex, colName, value) => {
       const record = rows()[rowIndex];
@@ -2172,6 +2254,8 @@ const WindowReferenceGrid = ({
   // Copies of the rows as the datasource delivered them, by id: a deselected row gets these values back
   // (buildDiscardedEdits).
   const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
+  // The transform a script set for the rows of every delivery (Classic `grid.dataProperties.transformData`).
+  const rowsTransformRef = useRef<RowsTransform | undefined>(undefined);
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
   // Merge recordValues (static context) with currentValues (live form state)
@@ -2991,10 +3075,9 @@ const WindowReferenceGrid = ({
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
-    rememberDeliveredRows(deliveredRowsRef.current, rawRecords);
-    const prepared = (rawRecords || []).map((record: EntityData) =>
-      record?.obSelected ? buildSelectedRecord(record) : record
-    );
+    const delivered = applyRowsTransform(rowsTransformRef.current, rawRecords || []);
+    rememberDeliveredRows(deliveredRowsRef.current, delivered);
+    const prepared = delivered.map((record: EntityData) => (record?.obSelected ? buildSelectedRecord(record) : record));
     setLocalRecords(prepared);
     publishDeliveredRows(gridApiRef, localRecordsRef, prepared);
 
@@ -3703,6 +3786,15 @@ const WindowReferenceGrid = ({
     handleClearSelections,
     handleRecordChange,
     setRowActions: registerRowActions,
+    setTransformData: (transform) => {
+      rowsTransformRef.current = transform;
+    },
+    getColumnFilterValues: () => columnFiltersToValues(columnFilters, rawColumns),
+    setColumnFilterValues: (values) => {
+      const filters = valuesToColumnFilters(values, rawColumns);
+      setColumnFilters(filters);
+      setAppliedTableFilters(filters);
+    },
   };
 
   const gridController = useMemo<GridController>(
