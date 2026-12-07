@@ -1263,6 +1263,18 @@ function ProcessDefinitionModalContent({
 
   const { hasInvalidSelection } = useGridRowValidation({ grids: peGrids });
 
+  // Grids whose selected rows hold a value a column validator rejected (Classic keeps Done disabled meanwhile).
+  const [gridsWithValidatorErrors, setGridsWithValidatorErrors] = useState<Set<string>>(() => new Set());
+  const handleValidatorErrorsChange = useCallback((gridKey: string, hasErrors: boolean) => {
+    setGridsWithValidatorErrors((current) => {
+      if (current.has(gridKey) === hasErrors) return current;
+      const next = new Set(current);
+      if (hasErrors) next.add(gridKey);
+      else next.delete(gridKey);
+      return next;
+    });
+  }, []);
+
   /**
    * Dismisses the dialog and resets it for the next open. Unconditional: the
    * pending guard below belongs to the *user-initiated* close only.
@@ -1921,6 +1933,7 @@ function ProcessDefinitionModalContent({
     return (
       <WindowReferenceGrid
         key={`window-ref-${parameter.id || parameter.name}-${gridRefreshKey}`}
+        onValidatorErrorsChange={handleValidatorErrorsChange}
         parameter={parameter}
         parameters={parameters}
         selectedRecordsCount={selectedRecordsCount}
@@ -2047,7 +2060,7 @@ function ProcessDefinitionModalContent({
       !scriptButtonState.okForceEnabled) ||
     isSubmitting ||
     !!isFinalSuccess ||
-    (isPE && hasInvalidSelection);
+    (isPE && (hasInvalidSelection || gridsWithValidatorErrors.size > 0));
 
   // Mirror the live enabled state for the async view.okButton.isEnabled() reader.
   okEnabledRef.current = !isActionButtonDisabled;

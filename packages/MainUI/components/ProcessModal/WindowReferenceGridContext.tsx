@@ -49,6 +49,8 @@ interface WindowReferenceGridContextValue {
    * create-row. Consumers use it to flip the cell visual to red.
    */
   createRowErrors: Set<string>;
+  /** The cells a column validator rejected, by row id: their values are kept and the cells are marked. */
+  validatorErrors: Map<string, Set<string>>;
   /** Drops a single column from {@link createRowErrors} (called on edit). */
   clearCellError: (columnName: string) => void;
   /**

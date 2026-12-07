@@ -365,6 +365,45 @@ export function getSortByString(
 }
 
 /**
+ * The validator errors after validating some cells of a row: a rejected column is marked, an accepted one cleared.
+ * Returns the same map when nothing changes, so a state update can be skipped.
+ *
+ * @param errors - The current errors, by row id
+ * @param rowId - The validated row
+ * @param results - Whether each validated column was accepted
+ */
+export const updateValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  rowId: string,
+  results: Record<string, boolean>
+): Map<string, Set<string>> => {
+  const current = errors.get(rowId) ?? new Set<string>();
+  const next = new Set(current);
+  for (const [colName, accepted] of Object.entries(results)) {
+    if (accepted) next.delete(colName);
+    else next.add(colName);
+  }
+  if (next.size === current.size && [...next].every((colName) => current.has(colName))) return errors;
+  const updated = new Map(errors);
+  if (next.size > 0) updated.set(rowId, next);
+  else updated.delete(rowId);
+  return updated;
+};
+
+/** Whether a column validator rejected the value of a cell. */
+export const isValidatorError = (
+  errors: Map<string, Set<string>> | undefined,
+  rowId: unknown,
+  colName: string | undefined
+): boolean => !!colName && rowId !== undefined && !!errors?.get(String(rowId))?.has(colName);
+
+/** Whether a selected row holds a value a column validator rejected. */
+export const hasSelectedValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  selection: Record<string, boolean>
+): boolean => [...errors.keys()].some((rowId) => selection[rowId]);
+
+/**
  * The columns of a cell write whose onChange chain runs: every written column for a user edit, none for a
  * programmatic write (Classic `setEditValue` never runs the field's change function).
  *
@@ -593,8 +632,15 @@ export function buildDiscardedEdits(
 // Stable renderer component that consumes context instead of closures
 // detailed props type would be better but simple any works for MRT contract here
 const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
-  const { fieldsRef, handleRecordChangeRef, validations, createRowErrors, clearCellError, siblingPatchVersion } =
-    useWindowReferenceGridContext();
+  const {
+    fieldsRef,
+    handleRecordChangeRef,
+    validations,
+    createRowErrors,
+    validatorErrors,
+    clearCellError,
+    siblingPatchVersion,
+  } = useWindowReferenceGridContext();
 
   // Check for validation errors for this row.
   // Guard: new rows in MRT create mode have row.original = {} (id === undefined).
@@ -617,9 +663,10 @@ const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
   const colDef = column.columnDef as { columnName?: string; dbColumnName?: string };
   const isCreateRow = !rowId;
   const forceError =
-    isCreateRow &&
-    ((!!colDef.dbColumnName && createRowErrors.has(colDef.dbColumnName)) ||
-      (!!colDef.columnName && createRowErrors.has(colDef.columnName)));
+    (isCreateRow &&
+      ((!!colDef.dbColumnName && createRowErrors.has(colDef.dbColumnName)) ||
+        (!!colDef.columnName && createRowErrors.has(colDef.columnName)))) ||
+    isValidatorError(validatorErrors, rowId, colDef.columnName);
 
   // GridCellEditor expects 'col' with columnName.
   // column.columnDef usually has what we populated in useMemo columns.
@@ -1340,7 +1387,8 @@ export const runColumnValidator = (
   colName: string
 ): boolean => {
   try {
-    return validator(item, undefined, candidate[colName], candidate as EntityData);
+    // The Classic validator object, where a script may leave its `errorMessage`.
+    return validator(item, {}, candidate[colName], candidate as EntityData);
   } catch (error) {
     logger.error("[WindowReferenceGrid] column validator failed", error);
     return true;
@@ -2036,6 +2084,7 @@ export function createEmbeddedGridController(
 }
 
 const WindowReferenceGrid = ({
+  onValidatorErrorsChange,
   parameter,
   tabId,
   currentValues, // passed from ProcessDefinitionModal
@@ -2081,6 +2130,7 @@ const WindowReferenceGrid = ({
   // when the user hit Save with required fields blank; emptied as the user edits
   // each cell or cancels the create-row.
   const [createRowErrors, setCreateRowErrors] = useState<Set<string>>(() => new Set());
+  const [validatorErrors, setValidatorErrors] = useState<Map<string, Set<string>>>(() => new Map());
   const clearCellError = useCallback((columnName: string) => {
     setCreateRowErrors((prev) => {
       if (!prev.has(columnName)) return prev;
@@ -3437,8 +3487,11 @@ const WindowReferenceGrid = ({
   // reverts the edited cell to its prior value (the script already showed its own
   // message) and returns true so the caller aborts the change — the faithful
   // equivalent of a classic validator returning false.
-  const rejectByColumnValidator = useCallback(
-    (row: any, mergedChanges: Record<string, unknown>, records: EntityData[]): boolean => {
+  // Runs the column validators of the written cells, as Classic: a rejected value is kept and its cell marked
+  // (Done stays disabled while a selected row has one); a later accepted value clears the mark. Returns whether any
+  // was rejected.
+  const validateWrittenColumns = useCallback(
+    (row: any, mergedChanges: Record<string, unknown>): boolean => {
       const proxies = buildCellHookProxies();
       if (!proxies || !gridLoadFormHandle) return false;
       const { grid, view } = proxies;
@@ -3448,19 +3501,17 @@ const WindowReferenceGrid = ({
       // against the candidate it writes, otherwise a row whose default fails the
       // validator (e.g. amount=0) drops every legitimate write.
       const candidate = buildValidatorCandidate(rowData, mergedChanges);
-      let rejected = false;
+      const results: Record<string, boolean> = {};
       for (const colName of Object.keys(mergedChanges ?? {})) {
         const validator = columnValidatorFor(dictionaryHooksRef.current, columnValidatorRef.current, colName);
         if (!validator) continue;
         const item = buildColumnItemProxy(gridLoadFormHandle, candidate, colName, grid, view);
-        if (runColumnValidator(validator, item, candidate, colName) === false) {
-          const prior = records.find((r) => String(r.id) === String(row.id)) as Record<string, unknown> | undefined;
-          if (prior && colName in prior) rowData[colName] = prior[colName];
-          rejected = true;
-        }
+        results[colName] = runColumnValidator(validator, item, candidate, colName) !== false;
       }
-      if (rejected) setSiblingPatchVersion((v) => v + 1);
-      return rejected;
+      if (row.id !== undefined) {
+        setValidatorErrors((errors) => updateValidatorErrors(errors, String(row.id), results));
+      }
+      return Object.values(results).includes(false);
     },
     [buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]
   );
@@ -3517,7 +3568,6 @@ const WindowReferenceGrid = ({
   // Stable handler using refs
   const handleRecordChange = useCallback(
     (row: any, changes: any, options?: { programmatic?: boolean }) => {
-      const records = localRecordsRef.current;
       const selection = rowSelectionRef.current;
 
       // Apply declarative field interactions from the payscript (e.g. mutually
@@ -3539,16 +3589,14 @@ const WindowReferenceGrid = ({
       // Per-column validator gate (classic AD_FIELD validator). Runs only for
       // interactive edits with registered validators and outside a column-onChange
       // re-entry; programmatic writes (distribute/seed) are never validated, matching
-      // classic. On reject the edited cell is reverted and the change is aborted.
-      if (
+      // classic. A rejected value is kept and its cell marked, as Classic; the cell's
+      // change hooks do not run for it.
+      const rejected =
         shouldRunColumnValidators(
           !!options?.programmatic,
           inColumnOnChangeRef.current,
           columnValidatorRef.current.size + (dictionaryHooksRef.current?.validators.size ?? 0)
-        )
-      ) {
-        if (rejectByColumnValidator(row, mergedChanges, records)) return;
-      }
+        ) && validateWrittenColumns(row, mergedChanges);
 
       // Persist the edit against the committed read store (see applyEditToReadStore):
       // a script-proxy setEditValue targets a row drawn from gridApiRef.current.rows,
@@ -3592,9 +3640,9 @@ const WindowReferenceGrid = ({
 
       // Notify script-registered cell-edit hooks (mirrors the classic per-cell
       // onChange). Additive: a no-op when no script registered any subscriber.
-      fireCellEditHooks(row, mergedChanges, !!options?.programmatic);
+      if (!rejected) fireCellEditHooks(row, mergedChanges, !!options?.programmatic);
     },
-    [parameter.dBColumnName, onSelectionChange, processId, rejectByColumnValidator, fireCellEditHooks]
+    [parameter.dBColumnName, onSelectionChange, processId, validateWrittenColumns, fireCellEditHooks]
   ); // Dependencies are now minimal and stable
 
   // Update the ref exposed to context
@@ -3760,6 +3808,7 @@ const WindowReferenceGrid = ({
       fieldReadOnlyMap,
       shouldSendOrg,
       createRowErrors,
+      validatorErrors,
       clearCellError,
       siblingPatchVersion,
     }),
@@ -3771,9 +3820,20 @@ const WindowReferenceGrid = ({
       fieldReadOnlyMap,
       shouldSendOrg,
       createRowErrors,
+      validatorErrors,
       clearCellError,
       siblingPatchVersion,
     ]
+  );
+
+  // Tell the dialog whether a selected row holds a rejected value: Done stays disabled meanwhile, as Classic.
+  const hasValidatorErrors = hasSelectedValidatorErrors(validatorErrors, rowSelection);
+  useEffect(() => {
+    onValidatorErrorsChange?.(parameter.dBColumnName, hasValidatorErrors);
+  }, [onValidatorErrorsChange, parameter.dBColumnName, hasValidatorErrors]);
+  useEffect(
+    () => () => onValidatorErrorsChange?.(parameter.dBColumnName, false),
+    [onValidatorErrorsChange, parameter.dBColumnName]
   );
 
   // Builds the {record, view, grid} context for a row-action renderer/button,

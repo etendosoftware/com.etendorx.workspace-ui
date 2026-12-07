@@ -42,6 +42,9 @@ import {
   addSubscriber,
   normalizeScriptCriteria,
   columnOnChangeTargets,
+  hasSelectedValidatorErrors,
+  isValidatorError,
+  updateValidatorErrors,
   gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
@@ -948,6 +951,29 @@ describe("isFieldVisibleForContext", () => {
     });
   });
 
+  describe("column validator errors (Classic: the value is kept and the cell marked)", () => {
+    it("marks a rejected column and clears it once a later value is accepted", () => {
+      const marked = updateValidatorErrors(new Map(), "R-1", { amount: false });
+      expect(isValidatorError(marked, "R-1", "amount")).toBe(true);
+      expect(isValidatorError(marked, "R-1", "discount")).toBe(false);
+
+      const cleared = updateValidatorErrors(marked, "R-1", { amount: true });
+      expect(cleared.has("R-1")).toBe(false);
+    });
+
+    it("returns the same map when nothing changes", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(updateValidatorErrors(errors, "R-1", { amount: false })).toBe(errors);
+      expect(updateValidatorErrors(errors, "R-2", { amount: true })).toBe(errors);
+    });
+
+    it("blocks Done only for an error in a selected row", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(hasSelectedValidatorErrors(errors, { "R-1": true })).toBe(true);
+      expect(hasSelectedValidatorErrors(errors, { "R-2": true })).toBe(false);
+    });
+  });
+
   describe("columnOnChangeTargets", () => {
     it("runs the column onChange of every column a user edits", () => {
       expect(columnOnChangeTargets({ amount: 1, discount: 2 }, false)).toEqual(["amount", "discount"]);
@@ -1009,7 +1035,8 @@ describe("isFieldVisibleForContext", () => {
       const validator = jest.fn(() => false);
       const candidate = { id: "1", amount: 5 };
       expect(runColumnValidator(validator, {} as never, candidate, "amount")).toBe(false);
-      expect(validator).toHaveBeenCalledWith({}, undefined, 5, candidate);
+      // The second argument is the Classic validator object, where a script may leave its errorMessage.
+      expect(validator).toHaveBeenCalledWith({}, {}, 5, candidate);
     });
 
     it("does not reject the value when the validator throws", () => {

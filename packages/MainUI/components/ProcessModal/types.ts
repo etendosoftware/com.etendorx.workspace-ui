@@ -193,6 +193,11 @@ export interface ResponseMessage {
 
 export type RecordValues = { [key: string]: EntityValue };
 export interface WindowReferenceGridProps {
+  /**
+   * Tells the dialog whether a selected row of this grid holds a value its column validator rejected (Classic marks
+   * the cell and keeps Done disabled until it is corrected).
+   */
+  onValidatorErrorsChange?: (gridKey: string, hasErrors: boolean) => void;
   parameter: ProcessParameter;
   parameters: Record<string, ProcessParameter>; // Added to enable generic parameter mapping
   selectedRecordsCount?: number;
