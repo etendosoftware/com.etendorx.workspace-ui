@@ -881,10 +881,14 @@ function displayedText(form: FormHandle, name: string): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
-/** Sets a form value and keeps the selector's displayed label in sync. */
-function applyValue(form: FormHandle, name: string, value: unknown): void {
+/**
+ * Sets a form value and keeps the selector's displayed label in sync. The label comes from the selector's entries
+ * or, with a controller, from the value map a script set (Classic `item.valueMap[id] = label; item.setValue(id)`).
+ */
+function applyValue(form: FormHandle, name: string, value: unknown, controller?: FieldController): void {
   form.setValue(name, value, { shouldDirty: true, shouldValidate: true });
-  syncSelectorIdentifier(form, name, value, readEntries(form, name));
+  const scriptMap = controller ? controller.getValueMap(name) : [];
+  syncSelectorIdentifier(form, name, value, [...readEntries(form, name), ...scriptMap]);
 }
 
 /**
@@ -1021,7 +1025,7 @@ function assignLiveItemMethods(
   // Classic `setValueProgrammatically` selects an existing option (value + label).
   // The new UI has no user `onChange` to suppress on the migrated-hook path, so
   // this maps to the same value+identifier set as `setValue`.
-  item.setValueProgrammatically = (value: unknown) => applyValue(form, paramName, value);
+  item.setValueProgrammatically = (value: unknown) => applyValue(form, paramName, value, controller);
   item.getFirstOptionValue = () => readValueMap(form, paramName, controller)[0]?.value;
   item.redraw = () => {
     // No-op: react-hook-form re-renders reactively on value changes.
@@ -1029,8 +1033,8 @@ function assignLiveItemMethods(
   // Classic `refreshDisplayValue()` redraws the label of the value: the New UI keeps it in sync on every write.
   item.refreshDisplayValue = item.redraw;
   // Classic `resetValue()`: back to the value the field had when the dialog opened.
-  item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null);
-  item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date));
+  item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null, controller);
+  item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date), controller);
   assignVisibleProperty(item, paramName, controller);
   // Classic `textBoxStyle` (a CSS class name scripts append to): kept as a plain value, the New UI styles its fields.
   item.textBoxStyle = TEXT_BOX_STYLE;
@@ -1195,7 +1199,7 @@ export function createItemProxy(
     // with column names and it does not change with the language. `paramName` stays the form key behind the item.
     name: parameter?.dBColumnName || paramName,
     getValue: () => coerceParamValue(form.getValues(paramName), parameter),
-    setValue: (value: unknown) => applyValue(form, paramName, value),
+    setValue: (value: unknown) => applyValue(form, paramName, value, controller),
     getElementValue: () => displayedText(form, paramName),
   };
   if (parameter?.id) item.paramId = parameter.id;

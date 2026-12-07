@@ -266,3 +266,15 @@ describe("Classic isc and OB stubs", () => {
     expect(createOBShim().TestRegistry.registry).toEqual({});
   });
 });
+
+describe("Classic value map write followed by setValue", () => {
+  it("shows the label the script gave the value", () => {
+    const { handle, values } = makeFormHandle();
+    const controller = makeController({ Currency: [{ id: "102", value: "102", label: "EUR" }] });
+    const item = createItemProxy(handle, "Currency", {}, controller);
+
+    call(item.setValue)("102");
+
+    expect(values["Currency$_identifier"]).toBe("EUR");
+  });
+});
