@@ -42,6 +42,7 @@ import {
   addSubscriber,
   normalizeScriptCriteria,
   columnOnChangeTargets,
+  countSelectionChanges,
   hasSelectedValidatorErrors,
   isValidatorError,
   updateValidatorErrors,
@@ -242,7 +243,27 @@ describe("WindowReferenceGrid Coverage Tests", () => {
     });
   });
 
+  describe("countSelectionChanges", () => {
+    it("counts the rows added and removed", () => {
+      expect(countSelectionChanges(new Set(["1", "2"]), new Set(["2", "3", "4"]))).toBe(3);
+      expect(countSelectionChanges(new Set(["1"]), new Set(["1"]))).toBe(0);
+    });
+  });
+
   describe("fireSelectionToggle", () => {
+    it("tells the subscribers whether the toggle is part of a change of several rows", () => {
+      const subscriber = jest.fn();
+      const record = { id: "1" } as EntityData;
+
+      fireSelectionToggle([subscriber], record, true, jest.fn(), { bulk: true });
+      fireSelectionToggle([subscriber], record, false, jest.fn());
+
+      expect(subscriber.mock.calls).toEqual([
+        [record, true, { bulk: true }],
+        [record, false, { bulk: false }],
+      ]);
+    });
+
     it("commits the values a subscriber wrote on the row, as a Classic selection function", () => {
       const record = { id: "1", pending: 2, receiving: null } as unknown as EntityData;
       const commit = jest.fn();
@@ -278,7 +299,7 @@ describe("WindowReferenceGrid Coverage Tests", () => {
         commit
       );
 
-      expect(second).toHaveBeenCalledWith(record, false);
+      expect(second).toHaveBeenCalledWith(record, false, { bulk: false });
       expect(commit).not.toHaveBeenCalled();
     });
   });

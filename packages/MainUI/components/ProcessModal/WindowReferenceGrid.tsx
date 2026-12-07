@@ -403,6 +403,14 @@ export const hasSelectedValidatorErrors = (
   selection: Record<string, boolean>
 ): boolean => [...errors.keys()].some((rowId) => selection[rowId]);
 
+/** How many rows a selection change added or removed. */
+export const countSelectionChanges = (previous: ReadonlySet<string>, current: ReadonlySet<string>): number => {
+  let changes = 0;
+  for (const id of current) if (!previous.has(id)) changes++;
+  for (const id of previous) if (!current.has(id)) changes++;
+  return changes;
+};
+
 /**
  * The columns of a cell write whose onChange chain runs: every written column for a user edit, none for a
  * programmatic write (Classic `setEditValue` never runs the field's change function).
@@ -424,15 +432,16 @@ export const columnOnChangeTargets = (changes: Record<string, unknown>, programm
  * @param commitWrites - Commits the values the subscribers wrote on the row
  */
 export const fireSelectionToggle = (
-  subscribers: ReadonlyArray<(record: EntityData, state: boolean) => void>,
+  subscribers: ReadonlyArray<(record: EntityData, state: boolean, info?: SelectionToggleInfo) => void>,
   record: EntityData,
   state: boolean,
-  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void
+  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void,
+  info: SelectionToggleInfo = { bulk: false }
 ): void => {
   const before = { ...record };
   for (const fn of subscribers) {
     try {
-      fn(record, state);
+      fn(record, state, info);
     } catch (error) {
       logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
     }
@@ -442,6 +451,14 @@ export const fireSelectionToggle = (
     commitWrites(record, writes);
   }
 };
+
+/**
+ * What a selection toggle is part of: `bulk` when several rows changed at once (select all, clear all), so a script
+ * can recompute once for the whole change, as Classic scripts do from their `userSelectAllRecords` override.
+ */
+export interface SelectionToggleInfo {
+  bulk: boolean;
+}
 
 /** Datasource parameter with the extra properties a grid fetches (classic `_extraProperties`). */
 export const EXTRA_PROPERTIES_PARAM = "_extraProperties";
@@ -1932,6 +1949,11 @@ export interface EmbeddedGridApi {
   // biome-ignore lint/suspicious/noExplicitAny: row/changes mirror handleRecordChange's loose shape
   handleRecordChange: (row: any, changes: any, options?: { programmatic?: boolean }) => void;
   setRowActions: (renderer: RowActionRenderer) => void;
+  /**
+   * Notifies at once the toggle of a row a script selected or deselected, as Classic fires `selectionChanged` inside
+   * `selectRecord`: a flag the script sets around the call is still set when its selection function runs.
+   */
+  emitScriptToggle?: (record: EntityData, state: boolean) => void;
 }
 
 /**
@@ -2007,11 +2029,15 @@ export function createEmbeddedGridController(
     getSelectedRecords: getSelected,
     selectRecord: (index) => {
       const record = rows()[index];
-      if (record) setSelectedById(String(record.id), true);
+      if (!record) return;
+      setSelectedById(String(record.id), true);
+      getApi().emitScriptToggle?.(record, true);
     },
     deselectRecord: (index) => {
       const record = rows()[index];
-      if (record) setSelectedById(String(record.id), false);
+      if (!record) return;
+      setSelectedById(String(record.id), false);
+      getApi().emitScriptToggle?.(record, false);
     },
     selectSingleRecord: (record) => {
       getApi().handleClearSelections();
@@ -3728,9 +3754,14 @@ const WindowReferenceGrid = ({
     (selection: EntityData[]) => {
       const currentIds = new Set(selection.map((r) => String(r.id)));
       const byId = new Map(selection.map((r) => [String(r.id), r] as const));
+      const info = { bulk: countSelectionChanges(prevSelectionIdsRef.current, currentIds) > 1 };
       const fire = (record: EntityData, state: boolean) =>
-        fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
-          handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+        fireSelectionToggle(
+          selectionToggleSubsRef.current,
+          record,
+          state,
+          (row, writes) => handleRecordChangeRef.current?.(row, writes, { programmatic: true }),
+          info
         );
       for (const id of currentIds) {
         if (!prevSelectionIdsRef.current.has(id)) {
@@ -3750,6 +3781,24 @@ const WindowReferenceGrid = ({
     },
     [discardRowEdits]
   );
+
+  // A row a script selected or deselected: its toggle runs now, inside the script's call (Classic), and the baseline
+  // takes it so the later selection diff does not repeat it.
+  const emitScriptToggle = useCallback(
+    (record: EntityData, state: boolean) => {
+      const id = String(record.id);
+      if (!selectionChangedReadyRef.current || prevSelectionIdsRef.current.has(id) === state) return;
+      if (state) prevSelectionIdsRef.current.add(id);
+      else prevSelectionIdsRef.current.delete(id);
+      fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
+        handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+      );
+      if (!state) discardRowEdits(id);
+    },
+    [discardRowEdits]
+  );
+  // Declared after the grid handle is refreshed above, so the controller reaches the current callback.
+  gridApiRef.current.emitScriptToggle = emitScriptToggle;
 
   // The dictionary selection function (Classic `selectionFn(grid, record, state)`) takes part as one more toggle
   // subscriber, outside the ones an onGridLoad execution registers (those are replaced on every load).

@@ -270,8 +270,11 @@ export interface GridController {
   onSelectionChanged: (fn: (selection: EntityData[]) => void) => void;
   /** Per-cell edit callback (classic `realPaymentOnChange` family); fired on every cell edit. */
   onRecordChange: (fn: (record: EntityData, changes: Record<string, unknown>) => void) => void;
-  /** Per-toggle selection delta (classic `selectionChanged(record, state)` shape). */
-  onSelectionToggle: (fn: (record: EntityData, state: boolean) => void) => void;
+  /**
+   * Per-toggle selection delta (classic `selectionChanged(record, state)` shape). `info.bulk` tells a toggle that is
+   * part of a change of several rows (select all, clear all). A row a script selects is notified inside its call.
+   */
+  onSelectionToggle: (fn: (record: EntityData, state: boolean, info?: { bulk: boolean }) => void) => void;
   // Per-column field hooks (classic AD_FIELD `ONCHANGEFUNCTION` / `EM_OBUIAPP_VALIDATOR`)
   setColumnOnChange: (colName: string, fn: ColumnOnChange) => void;
   setColumnValidator: (colName: string, fn: ColumnValidator) => void;
@@ -507,7 +510,7 @@ export interface GridProxy extends Record<string, unknown> {
   /** Registers a per-cell edit subscriber; live only when a `GridController` backs the proxy. */
   onRecordChange?: (fn: (record: EntityData, changes: Record<string, unknown>) => void) => void;
   /** Registers a per-toggle selection-delta subscriber; live only with a controller. */
-  onSelectionToggle?: (fn: (record: EntityData, state: boolean) => void) => void;
+  onSelectionToggle?: (fn: (record: EntityData, state: boolean, info?: { bulk: boolean }) => void) => void;
   /** Registers a per-column onChange / validator (classic AD_FIELD hooks); live with a controller. */
   setColumnOnChange?: (colName: string, fn: ColumnOnChange) => void;
   setColumnValidator?: (colName: string, fn: ColumnValidator) => void;

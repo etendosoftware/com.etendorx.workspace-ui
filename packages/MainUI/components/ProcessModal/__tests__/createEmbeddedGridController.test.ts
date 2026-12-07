@@ -24,7 +24,7 @@ const ROWS: EntityData[] = [
   { id: "2", quantity: 5, amount: 50 } as unknown as EntityData,
 ];
 
-const makeController = (hasMoreRecords?: boolean) => {
+const makeController = (hasMoreRecords?: boolean, emitScriptToggle = jest.fn()) => {
   const recordChangeSubs: Array<(record: EntityData, changes: Record<string, unknown>) => void> = [];
   const selectionToggleSubs: Array<(record: EntityData, state: boolean) => void> = [];
   const columnOnChange = new Map<string, ColumnOnChange>();
@@ -41,6 +41,7 @@ const makeController = (hasMoreRecords?: boolean) => {
         handleClearSelections: jest.fn(),
         handleRecordChange: jest.fn(),
         setRowActions: jest.fn(),
+        emitScriptToggle,
       }) as never,
     () => [ROWS[1]],
     {
@@ -52,7 +53,7 @@ const makeController = (hasMoreRecords?: boolean) => {
       columnValidator,
     }
   );
-  return { controller, recordChangeSubs, selectionToggleSubs, columnOnChange, columnValidator };
+  return { controller, recordChangeSubs, selectionToggleSubs, columnOnChange, columnValidator, emitScriptToggle };
 };
 
 describe("createEmbeddedGridController", () => {
@@ -69,6 +70,18 @@ describe("createEmbeddedGridController", () => {
     controller.onSelectionToggle(toggleFn);
     expect(recordChangeSubs).toContain(recordFn);
     expect(selectionToggleSubs).toContain(toggleFn);
+  });
+
+  it("notifies a row a script selects or deselects inside the call, as Classic", () => {
+    const { controller, emitScriptToggle } = makeController();
+
+    controller.selectRecord(0);
+    controller.deselectRecord(1);
+
+    expect(emitScriptToggle.mock.calls).toEqual([
+      [ROWS[0], true],
+      [ROWS[1], false],
+    ]);
   });
 
   it("does not register the same subscriber twice", () => {
