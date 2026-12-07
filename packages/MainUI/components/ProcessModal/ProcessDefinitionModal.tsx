@@ -191,6 +191,7 @@ import {
 import { initialProcessParameters } from "@/utils/processes/definition/manualProcess";
 import { buildSourceView } from "@/utils/processes/definition/sourceView";
 import { windowMessageBar } from "@/utils/processes/definition/manualHandler";
+import { getOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
 import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { REFRESH_TYPES } from "@/utils/toolbar/constants";
 import { buildDefaultsRequestPayload } from "./utils/defaultsRequestPayload";
@@ -948,6 +949,7 @@ function ProcessDefinitionModalContent({
       setSectionExpanded: (groupId, expanded) =>
         setScriptSections((prev) => withSectionState(prev, groupId, { expanded })),
       isSectionDisplayed: (groupId) => scriptSectionsRef.current[groupId]?.displayed ?? true,
+      fetchOptions: (name) => getOptionsFetcher(form.control, name)?.(),
     }),
     [form]
   );

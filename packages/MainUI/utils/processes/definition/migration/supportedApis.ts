@@ -97,6 +97,7 @@ export const SUPPORTED_APIS = {
     "setDateParameterValue",
     "textBoxStyle",
     "visible",
+    "fetchData",
   ],
   grid: [
     "addSelectedIDsToCriteria",

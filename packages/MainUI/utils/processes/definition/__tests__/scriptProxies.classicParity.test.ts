@@ -380,3 +380,28 @@ describe("Classic grid.dataSource hold (Match Statement)", () => {
     expect(grid.dataSource).toBeTruthy();
   });
 });
+
+describe("Classic item.fetchData on a selector", () => {
+  it("asks the selector for its options again and calls back as Classic", async () => {
+    const options = [{ id: "PRD", _identifier: "Process Made Payment(s)" }];
+    const controller = { ...makeController(), fetchOptions: jest.fn(async () => options) };
+    const item = createItemProxy(makeFormHandle().handle, "document_action", {}, controller);
+    const callback = jest.fn();
+
+    call(item.fetchData)(callback);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(controller.fetchOptions).toHaveBeenCalledWith("document_action");
+    expect(callback).toHaveBeenCalledWith(item, { status: 0, totalRows: 1 }, options, {});
+  });
+
+  it("calls back with no options for a field that is not a selector", () => {
+    const item = createItemProxy(makeFormHandle().handle, "description", {}, makeController());
+    const callback = jest.fn();
+
+    call(item.fetchData)(callback);
+
+    expect(callback).toHaveBeenCalledWith(item, { status: 0, totalRows: 0 }, [], {});
+  });
+});

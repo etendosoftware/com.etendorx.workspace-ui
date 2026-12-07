@@ -110,6 +110,8 @@ export interface FieldController {
   setSectionExpanded?: (groupId: string, expanded: boolean) => void;
   /** Whether a section is shown. */
   isSectionDisplayed?: (groupId: string) => boolean;
+  /** Asks a selector for its options again, with the current form values (Classic `item.fetchData`). */
+  fetchOptions?: (name: string) => Promise<Record<string, unknown>[]> | undefined;
 }
 
 /**
@@ -643,6 +645,7 @@ const DEFERRED_FORM_METHODS = ["getField", "getFields", "addField", "removeField
  * grid).
  */
 const LIVE_ITEM_METHODS: readonly string[] = [
+  "fetchData",
   "setRequired",
   "setDisabled",
   "setTitle",
@@ -1059,8 +1062,28 @@ function assignLiveItemMethods(
   item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null, controller);
   item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date), controller);
   assignVisibleProperty(item, paramName, controller);
+  item.fetchData = (callback?: unknown) => fetchSelectorData(item, paramName, controller, callback);
   // Classic `textBoxStyle` (a CSS class name scripts append to): kept as a plain value, the New UI styles its fields.
   item.textBoxStyle = TEXT_BOX_STYLE;
+}
+
+/**
+ * Classic `item.fetchData(callback)` on a selector: asks it for its options again and calls
+ * `callback(item, dsResponse, data, dsRequest)` with them (`dsResponse.totalRows` is how many there are). A field
+ * that is not a selector calls back with no options.
+ */
+function fetchSelectorData(item: ItemProxy, paramName: string, controller: FieldController, callback: unknown): void {
+  const respond = (data: Record<string, unknown>[]) => {
+    if (typeof callback === "function") callback(item, { status: 0, totalRows: data.length }, data, {});
+  };
+  const request = controller.fetchOptions?.(paramName);
+  if (!request) {
+    respond([]);
+    return;
+  }
+  request.then(respond).catch(() => {
+    if (typeof callback === "function") callback(item, { status: -1, totalRows: 0 }, [], {});
+  });
 }
 
 /** The class name Classic gives a form text box, read by scripts that append a style to it. */

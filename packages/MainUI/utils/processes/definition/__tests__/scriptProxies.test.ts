@@ -835,10 +835,9 @@ describe("scriptProxies", () => {
       });
     });
 
-    it("keeps the grid-owned fetchData deferred even with a controller", () => {
-      const controller = makeController();
+    it("keeps fetchData deferred without a controller", () => {
       const { handle } = makeFormHandle();
-      const item = createItemProxy(handle, "amount", {}, controller);
+      const item = createItemProxy(handle, "amount");
 
       expect(() => call(item.fetchData)()).toThrow("item.fetchData is not implemented yet");
     });
