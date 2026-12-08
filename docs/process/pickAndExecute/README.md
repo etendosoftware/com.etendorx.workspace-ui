@@ -1049,6 +1049,11 @@ picked rows), and `refreshParent` applies when the dialog closes.
 | `false` | Closes | — |
 | `true` | Stays open | Kept; reloaded only by a `refreshGridParameter` action (`refreshGrid` reloads the launching tab) |
 
+`retryExecution: true` keeps the dialog open **whatever the message**, a success included, as Classic does: the
+message shows inside the dialog (§10.4) and the user can run it again. VAT Regularization's *Search* relies on it,
+since it answers with a success message and the actions that show and fill the Accounts grid. Until ETC-86 a
+success message closed the dialog (ETP-4648); Scaleway's *Create Server* now stays open too, as in Classic.
+
 ### 10.4 Success banner — server-gated rendering
 
 When the modal stays open after a retry-style response (`keepOpen && success`), `ProcessDefinitionModal` may paint an in-modal success banner via `<ToastContent>`. Whether it paints is decided by `buildSuccessBannerMessage(data, isHtmlHint)` in `utils/responseBanner.ts`:

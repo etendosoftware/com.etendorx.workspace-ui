@@ -46,7 +46,7 @@ import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
 import { normalizeGridValues } from "@/utils/process/gridNormalization";
 import { PRE_SUBMIT_OUTCOME, resolvePreSubmitOutcome } from "../utils/preSubmitOutcome";
-import { shouldKeepModalOpen } from "../utils/processResponseFlags";
+import { shouldRetryAfterProcess } from "../utils/processResponseFlags";
 import {
   type DispatchedAction,
   dispatchResponseActions,
@@ -648,16 +648,11 @@ export function useProcessExecution({
         getActionExecuteJSON(scriptContext)?.(dispatchableActions, null, undefined, processViewRef.current?.());
       }
 
-      // retryExecution keeps the popup open for the user to fix and re-run (errors/warnings).
-      // An explicit success message (`showMsgInProcessView` with msgType=success) always
-      // follows the normal toast+close flow below, even if the handler also set
-      // retryExecution=true (e.g. to let Classic offer "create another"). A "silent" response
-      // (no message at all — messageType defaults to "success" with no `data`) still retries.
-      const isExplicitSuccessMessage = parsedResult.messageType === "success" && Boolean(parsedResult.data);
-      // Report executions stay open even on success, like the classic popup.
-      // As Classic `handleResponse`, a retry only runs the response actions: the dialog's grids keep their rows and
-      // selection unless the handler asks for `refreshGridParameter`, and `refreshParent` applies when it closes.
-      if (shouldKeepModalOpen(resultData, isExplicitSuccessMessage, Boolean(reportId))) {
+      // As Classic `handleResponse`, retryExecution always keeps the dialog open: the message (success included)
+      // shows inside it and the user can run it again. A retry only runs the response actions: the dialog's grids
+      // keep their rows and selection unless the handler asks for `refreshGridParameter`, and `refreshParent`
+      // applies when it closes.
+      if (shouldRetryAfterProcess(resultData)) {
         setShouldTriggerSuccess(true);
         setResult({ ...parsedResult, keepOpen: true });
         return;
@@ -665,7 +660,7 @@ export function useProcessExecution({
 
       await handleJavaProcessResult(parsedResult);
     },
-    [reportId, scriptContext, parseProcessResponse, handleJavaProcessResult, setResult, setShouldTriggerSuccess]
+    [scriptContext, parseProcessResponse, handleJavaProcessResult, setResult, setShouldTriggerSuccess]
   );
 
   const executeJavaProcess = useCallback(

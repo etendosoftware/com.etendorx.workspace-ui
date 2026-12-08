@@ -93,18 +93,18 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
     expect(keepOpenCall).toBeUndefined();
   });
 
-  it("closes and toasts instead of keeping open when retryExecution=true but the message is success", async () => {
+  it("keeps the dialog open with the success message when retryExecution=true, as Classic", async () => {
     mockFetchJson({ retryExecution: true, refreshParent: true, ...SUCCESS_RESPONSE });
     const setResult = jest.fn();
     const onClose = jest.fn();
 
+    (toast.success as jest.Mock).mockClear();
+
     await runProcess({ setResult, onClose });
 
-    const keepOpenCall = setResult.mock.calls.find(
-      ([arg]) => arg && typeof arg === "object" && "keepOpen" in arg && arg.keepOpen === true
-    );
-    expect(keepOpenCall).toBeUndefined();
-    expect(onClose).toHaveBeenCalled();
+    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ success: true, keepOpen: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   describe("success toast (Classic shows a message only when the handler returns one)", () => {
