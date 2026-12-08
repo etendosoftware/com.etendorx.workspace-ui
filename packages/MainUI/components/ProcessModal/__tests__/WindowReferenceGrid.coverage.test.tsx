@@ -734,37 +734,38 @@ describe("decideDatasourceSync", () => {
 
 describe("findMatchingRecord", () => {
   it("returns undefined for an empty array", () => {
-    expect(findMatchingRecord([], "id1", undefined)).toBeUndefined();
+    expect(findMatchingRecord([], "id1")).toBeUndefined();
   });
 
   it("returns undefined for null/undefined rawRecords", () => {
-    expect(findMatchingRecord(null as unknown as never[], "id1", undefined)).toBeUndefined();
-    expect(findMatchingRecord(undefined as unknown as never[], "id1", undefined)).toBeUndefined();
+    expect(findMatchingRecord(null as unknown as never[], "id1")).toBeUndefined();
+    expect(findMatchingRecord(undefined as unknown as never[], "id1")).toBeUndefined();
   });
 
   it("matches by r.id", () => {
     const records = [{ id: "abc" }, { id: "xyz" }];
-    expect(findMatchingRecord(records, "abc", undefined)).toEqual({ id: "abc" });
+    expect(findMatchingRecord(records, "abc")).toEqual({ id: "abc" });
   });
 
   it("matches by r.order", () => {
     const records = [{ id: "1", order: "ORD-001" }];
-    expect(findMatchingRecord(records, "ORD-001", undefined)).toEqual({ id: "1", order: "ORD-001" });
+    expect(findMatchingRecord(records, "ORD-001")).toEqual({ id: "1", order: "ORD-001" });
   });
 
   it("matches by r.c_order_id._identifier (edge case)", () => {
     const records = [{ id: "1", c_order_id: { _identifier: "SO-999" } }];
-    expect(findMatchingRecord(records, "SO-999", undefined)).toBeDefined();
+    expect(findMatchingRecord(records, "SO-999")).toBeDefined();
   });
 
-  it("matches by r.documentNo when contextDocNo is provided", () => {
-    const records = [{ id: "1", documentNo: "DOC-42" }];
-    expect(findMatchingRecord(records, undefined, "DOC-42")).toEqual({ id: "1", documentNo: "DOC-42" });
+  it("never matches a row by its document number, which another document type may share (Classic selects by id)", () => {
+    const records = [{ id: "1", documentNo: "1000380", invoiceNo: "1000380", salesOrderNo: "1000380" }];
+    expect(findMatchingRecord(records, undefined)).toBeUndefined();
+    expect(findMatchingRecord(records, "1000380")).toBeUndefined();
   });
 
-  it("returns undefined when neither parentContextId nor contextDocNo match any record", () => {
+  it("returns undefined when no record matches the context id", () => {
     const records = [{ id: "1", documentNo: "DOC-1" }];
-    expect(findMatchingRecord(records, "NOPE", "NOPE")).toBeUndefined();
+    expect(findMatchingRecord(records, "NOPE")).toBeUndefined();
   });
 });
 

@@ -123,11 +123,9 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(result.parentContextId).toBe("12345678901234567890123456789012");
     });
 
-    it("resolves document number from context", () => {
-      const dbName = "Dummy";
-      const recordValues = { inpdocumentno: "DOC001" };
-      const result = resolveParentContextId(dbName, recordValues, {});
-      expect(result.contextDocNo).toBe("DOC001");
+    it("does not take the document number of the launching record as its context", () => {
+      const result = resolveParentContextId("Dummy", { inpdocumentno: "DOC001" }, {});
+      expect(result).toEqual({ parentContextId: undefined });
     });
   });
 

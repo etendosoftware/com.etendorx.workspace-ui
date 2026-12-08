@@ -691,7 +691,7 @@ export const resolveParentContextId = (
   dbName: string,
   effectiveRecordValues: any,
   currentValues: any
-): { parentContextId: string | undefined; contextDocNo: string | undefined } => {
+): { parentContextId: string | undefined } => {
   // Helper: convert DB_NAME to inpDbName (camelCase)
   const toCamel = (s: string) => {
     return s
@@ -729,11 +729,7 @@ export const resolveParentContextId = (
     }
   }
 
-  // Also retrieve Document No from context for fallback matching
-  // biome-ignore lint/complexity/useLiteralKeys: special case for inpdocumentno
-  const contextDocNo = effectiveRecordValues?.["inpdocumentno"] || currentValues?.["inpdocumentno"];
-
-  return { parentContextId, contextDocNo };
+  return { parentContextId };
 };
 
 /**
@@ -1513,27 +1509,23 @@ export const syncGridSelectionToLocalRecords = (
   }
 };
 
-// Helper to find valid matching record in grid
-export const findMatchingRecord = (
-  rawRecords: any[],
-  parentContextId: string | undefined,
-  contextDocNo: string | undefined
-) => {
-  if (!rawRecords || rawRecords.length === 0) return undefined;
+/**
+ * The grid row of the launching record, matched by id only, as Classic selects it (the datasource filters the
+ * launching document's id): a document number may repeat across document types (a payment and an invoice can share
+ * one), so matching by it selected an unrelated row.
+ */
+export const findMatchingRecord = (rawRecords: any[], parentContextId: string | undefined) => {
+  if (!parentContextId || !rawRecords || rawRecords.length === 0) return undefined;
 
   return rawRecords.find(
     (r: any) =>
-      (parentContextId &&
-        (r.id === parentContextId ||
-          r.order === parentContextId ||
-          r.c_order_id === parentContextId ||
-          r.salesOrder === parentContextId ||
-          r.invoice === parentContextId ||
-          r.c_invoice_id === parentContextId ||
-          r.c_order_id?._identifier === parentContextId)) || // Edge case
-      (contextDocNo &&
-        typeof contextDocNo === "string" &&
-        (r.salesOrderNo === contextDocNo || r.invoiceNo === contextDocNo || r.documentNo === contextDocNo))
+      r.id === parentContextId ||
+      r.order === parentContextId ||
+      r.c_order_id === parentContextId ||
+      r.salesOrder === parentContextId ||
+      r.invoice === parentContextId ||
+      r.c_invoice_id === parentContextId ||
+      r.c_order_id?._identifier === parentContextId // Edge case
   );
 };
 
@@ -2978,16 +2970,12 @@ const WindowReferenceGrid = ({
     // 2. Default/Parent Context Selection Logic (Initialization Only)
     // Only run this if we haven't successfully initialized selection yet
     if (!autoSelectInit.current) {
-      const { parentContextId, contextDocNo } = resolveParentContextId(
-        parameter.dBColumnName,
-        effectiveRecordValues,
-        currentValues
-      );
+      const { parentContextId } = resolveParentContextId(parameter.dBColumnName, effectiveRecordValues, currentValues);
 
-      if (parentContextId || contextDocNo) {
+      if (parentContextId) {
         // 3. Notify Parent & Select Visual Row
         // We MUST wait for records to load to match the context (Order) to the specific Grid Row (Schedule)
-        const fullRecord = findMatchingRecord(rawRecords, parentContextId, contextDocNo);
+        const fullRecord = findMatchingRecord(rawRecords, parentContextId);
 
         if (fullRecord) {
           const recordId = String(fullRecord.id);

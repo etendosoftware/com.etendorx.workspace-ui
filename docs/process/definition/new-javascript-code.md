@@ -833,7 +833,9 @@ This deferral is intentional: read-only data is always safe, and any unported ac
   - **The record of the launching context arrives selected.** When the dialog opens from a record the grid lists
     (Add Payment from an invoice), that row is selected before `onGridLoad` and is in `getSelectedRecords()` when the
     rows settle, like a row the datasource marks `obSelected` (`selectContextRecord`). The script then seeds it, as
-    Classic, instead of distributing a zero amount over the grid.
+    Classic, instead of distributing a zero amount over the grid. The row is matched by the id of the launching
+    record only (`findMatchingRecord`), never by document number: a payment and an invoice can share one, and a
+    Payment In opening Add Details selected the invoice with its number instead of distributing its amount.
   - **A filter keeps the selection.** Rows selected and then left out by a column filter stay selected and are
     submitted. Classic also keeps them on screen (`addSelectedIDsToCriteria` adds them to every request); the New UI
     hides them until the filter is removed (difference, pending).
