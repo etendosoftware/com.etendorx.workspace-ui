@@ -647,6 +647,10 @@ client's `/api` proxy, which injects the CSRF token server-side.
   no parameter values, only the record values by `inputName` plus the tab's standard properties
   (`inpTabId`, `inpwindowId`, `inpTableId`, `inpKeyName`, `keyColumnName`) and the key column under its
   DB column name (e.g. `Fin_Financial_Account_ID`), as Classic `OBStandardView.getContextInfo()` does.
+  Like Classic it leaves out the display data of the record (`_identifier`, `*$_identifier`, `*$_entries`, `$ref`):
+  scripts send this context in the request URL (Match Statement's `MatchStatementOnLoadActionHandler`), and with
+  that data it went over the server's header size limit ("Request header is too large", 400), so the matching
+  algorithm never ran.
 - **Action methods — live only when a controller is injected by the modal:** `view.refresh()`,
   `view.handleReadOnlyLogic()`, `view.handleButtonsStatus()`, `view.fireOnPause()`,
   `view.selectAllRecords()`, `view.getSelection()`, `view.openProcess(params)`,

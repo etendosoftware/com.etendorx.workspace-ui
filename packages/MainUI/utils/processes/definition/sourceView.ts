@@ -29,6 +29,10 @@ export type SourceView = Tab & { getContextInfo: () => Record<string, unknown> }
  * `inpKeyName`, …) and the key column by its DB column name (e.g.
  * `Fin_Financial_Account_ID`), which action handlers read from the
  * `context` request parameter. The context is computed on each call.
+ *
+ * Like Classic, it leaves out the display data of the record (identifiers, list entries, `$ref`): handlers never read
+ * it, and scripts send the context in the request URL (Match Statement), where it went over the server's header size
+ * limit and the request failed.
  */
 export function buildSourceView(
   tab: Tab | null | undefined,
@@ -37,5 +41,16 @@ export function buildSourceView(
   if (!tab) {
     return undefined;
   }
-  return { ...tab, getContextInfo: () => buildProcessPayload(record ?? {}, tab) };
+  return { ...tab, getContextInfo: () => withoutDisplayData(buildProcessPayload(record ?? {}, tab)) };
+}
+
+/** Record keys that only carry display data: never part of a Classic context. */
+const DISPLAY_KEYS = new Set(["_identifier", "_entityName", "$ref", "recordTime", "_computedColumns"]);
+
+/** Whether a context key holds display data: an identifier or the list entries of a field (`type$_entries`). */
+const isDisplayKey = (key: string) => DISPLAY_KEYS.has(key) || key.includes("$_");
+
+/** The context without the display data of the record, as Classic `getContextInfo()` returns it. */
+export function withoutDisplayData(context: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(context).filter(([key]) => !isDisplayKey(key)));
 }

@@ -16,7 +16,7 @@
  */
 
 import { createMockField, createMockTab } from "@/utils/tests/mockHelpers";
-import { buildSourceView } from "../sourceView";
+import { buildSourceView, withoutDisplayData } from "../sourceView";
 
 const RECORD_ID = "FA-1";
 const KEY_COLUMN = "Fin_Financial_Account_ID";
@@ -62,4 +62,55 @@ describe("buildSourceView", () => {
 
     expect(context).toEqual(expect.objectContaining({ inpTabId: tab.id, keyColumnName: KEY_COLUMN }));
   });
+
+  it("leaves out the display data of the record, as Classic: the context travels in the request URL", () => {
+    const record = {
+      id: RECORD_ID,
+      _identifier: "Cuenta de Banco - EUR",
+      _entityName: "FIN_Financial_Account",
+      $ref: `FIN_Financial_Account/${RECORD_ID}`,
+      recordTime: 1796750640488,
+      _computedColumns: RECORD_ID,
+      currency$_identifier: "EUR",
+      type$_entries: [{ id: "B", label: "Bank" }],
+      DRAFTRECONCILIATION: "R-1",
+      HasTransaction: 1262,
+    };
+
+    const context = buildSourceView(tab, record)?.getContextInfo() ?? {};
+
+    for (const key of [
+      "_identifier",
+      "_entityName",
+      "$ref",
+      "_computedColumns",
+      "currency$_identifier",
+      "type$_entries",
+    ]) {
+      expect(context).not.toHaveProperty([key]);
+    }
+    expect(context).not.toHaveProperty("recordTime");
+    expect(context).toEqual(
+      expect.objectContaining({ [KEY_COLUMN]: RECORD_ID, DRAFTRECONCILIATION: "R-1", HasTransaction: 1262 })
+    );
+  });
+});
+
+describe("withoutDisplayData", () => {
+  it.each([
+    ["an identifier", "businessPartner$_identifier"],
+    ["the list entries of a field", "type$_entries"],
+    ["the record identifier", "_identifier"],
+    ["the entity name", "_entityName"],
+    ["the record reference", "$ref"],
+  ])("drops %s", (_label, key) => {
+    expect(withoutDisplayData({ [key]: "x", inpname: "Bank" })).toEqual({ inpname: "Bank" });
+  });
+
+  it.each(["$Element_BP", "$IsAcctDimCentrally", "inpcCurrencyId", "HasTransaction"])(
+    "keeps the context value %s",
+    (key) => {
+      expect(withoutDisplayData({ [key]: "Y" })).toEqual({ [key]: "Y" });
+    }
+  );
 });
