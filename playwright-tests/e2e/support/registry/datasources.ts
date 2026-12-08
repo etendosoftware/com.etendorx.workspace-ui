@@ -58,6 +58,7 @@ export const DATASOURCE = {
   },
   SALES_INVOICE: { entity: "Invoice", windowId: WINDOW_IDS.SALES_INVOICE, tabId: TABS.SALES_INVOICE_HEADER },
   SALES_INVOICE_LINE: { entity: "InvoiceLine", windowId: WINDOW_IDS.SALES_INVOICE, tabId: TABS.SALES_INVOICE_LINES },
+  PAYMENT_IN: { entity: "FIN_Payment", windowId: WINDOW_IDS.PAYMENT_IN, tabId: TABS.PAYMENT_IN_HEADER },
   PRODUCT: { entity: "Product", windowId: WINDOW_IDS.PRODUCT, tabId: TABS.PRODUCT_HEADER },
   /** A value of a product characteristic, what the characteristics filter of the grid reads. */
   PRODUCT_CHARACTERISTIC_VALUE: {

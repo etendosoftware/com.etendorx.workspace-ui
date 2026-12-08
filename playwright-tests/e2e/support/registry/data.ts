@@ -92,6 +92,7 @@ export const CURRENCY_ID = {
 export const DOCUMENT_TYPE = {
   STANDARD_ORDER: { id: "FF8080812C2ABFC6012C2B3BDF4D005A", name: "Standard Order" },
   BANK_STATEMENT_FILE: { id: "FF8080812C2ABFC6012C2B6528F100D2", name: "Bank Statement File" },
+  AR_RECEIPT: { id: "FF8080812C2ABFC6012C2B3BE4970093", name: "AR Receipt" },
 } as const satisfies Record<string, SampleRecord>;
 
 export const ROLE = {

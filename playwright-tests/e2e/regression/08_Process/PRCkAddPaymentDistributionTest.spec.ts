@@ -59,13 +59,69 @@ function commonPrefix(a: string, b: string): string {
 /** An amount as the grid and the totals show it. */
 const shown = (amount: number) => amount.toFixed(2);
 
+/** The sample invoice and its first line, whose fields the invoices of the spec copy. */
+async function fetchSample(api: ApiData, documentNo: string): Promise<{ sample: RecordValues; line: RecordValues }> {
+  const sample = await fetchOne(api, DATASOURCE.SALES_INVOICE, "documentNo", documentNo);
+  const line = await fetchOne(api, DATASOURCE.SALES_INVOICE_LINE, "invoice", String(sample.id));
+  return { sample, line };
+}
+
+/** Today, as the datasource takes a date. */
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** A draft sales invoice of the sample's customer with one line of `quantity` units. */
+async function addInvoice(
+  api: ApiData,
+  { sample, line }: { sample: RecordValues; line: RecordValues },
+  documentNo: string,
+  quantity: number
+): Promise<SavedRecord> {
+  const invoice = await api.add(DATASOURCE.SALES_INVOICE, {
+    ...pick(sample, HEADER_FIELDS),
+    documentNo,
+    invoiceDate: today(),
+    accountingDate: today(),
+  });
+  await api.add(DATASOURCE.SALES_INVOICE_LINE, {
+    ...pick(line, LINE_FIELDS),
+    invoice: invoice.id,
+    lineNo: 10,
+    invoicedQuantity: quantity,
+    unitPrice: UNIT_PRICE,
+    listPrice: UNIT_PRICE,
+    standardPrice: UNIT_PRICE,
+    lineNetAmount: UNIT_PRICE * quantity,
+  });
+  return invoice;
+}
+
+/** Completes the invoices through the handler of Process Invoices. */
+async function completeInvoices(api: ApiData, processId: string, invoices: SavedRecord[]): Promise<void> {
+  await api.runProcessAction(processId, PROCESS_INVOICES_HANDLER, {
+    recordIds: invoices.map((invoice) => invoice.id),
+    _entityName: "Invoice",
+    _params: { DocAction: "CO", POReference: "", VoidDate: null, VoidAccountingDate: null },
+    _buttonValue: "DONE",
+  });
+}
+
+/** The grand total of a completed invoice. */
+async function totalOf(api: ApiData, invoice: SavedRecord): Promise<number> {
+  const completed = await fetchOne(api, DATASOURCE.SALES_INVOICE, "id", invoice.id);
+  expect(completed.documentStatus, `invoice ${invoice.documentNo} was not completed`).toBe("CO");
+  return Number(completed.grandTotalAmount);
+}
+
 /**
  * Add Payment of a sales invoice behaves as Classic when the Actual Payment changes: the amount is distributed over
  * the documents in the order of the grid, each one selected with what it takes, the Expected Payment follows the
  * selection and the totals leave no difference. The dialog only offers the actions of a received payment.
  *
- * The spec creates and completes two invoices of its own (through the handler of Process Invoices) and filters the
+ * The spec creates and completes three invoices of its own (through the handler of Process Invoices) and filters the
  * documents of the dialog to them, so the invoices of Customer A other specs create or pay never take part.
+ *
+ * Add Details of a Payment In distributes the amount of the payment when the documents load, as Classic, even when
+ * an invoice has the number of the payment: only the record that launches the dialog arrives selected, matched by id.
  */
 test.describe("Add Payment - distribution of the actual payment @regression @process", () => {
   test("selects the invoices the actual payment covers and follows them in the totals", async ({
@@ -74,51 +130,15 @@ test.describe("Add Payment - distribution of the actual payment @regression @pro
     data,
     page,
   }) => {
-    const sample = await fetchOne(
-      api,
-      DATASOURCE.SALES_INVOICE,
-      "documentNo",
-      data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING
-    );
-    const sampleLine = await fetchOne(api, DATASOURCE.SALES_INVOICE_LINE, "invoice", String(sample.id));
-    const today = new Date().toISOString().slice(0, 10);
-    const addInvoice = async (quantity: number): Promise<SavedRecord> => {
-      const invoice = await api.add(DATASOURCE.SALES_INVOICE, {
-        ...pick(sample, HEADER_FIELDS),
-        documentNo: data.uniqueValue("PRCk"),
-        invoiceDate: today,
-        accountingDate: today,
-      });
-      await api.add(DATASOURCE.SALES_INVOICE_LINE, {
-        ...pick(sampleLine, LINE_FIELDS),
-        invoice: invoice.id,
-        lineNo: 10,
-        invoicedQuantity: quantity,
-        unitPrice: UNIT_PRICE,
-        listPrice: UNIT_PRICE,
-        standardPrice: UNIT_PRICE,
-        lineNetAmount: UNIT_PRICE * quantity,
-      });
-      return invoice;
-    };
-    const first = await addInvoice(1);
-    const second = await addInvoice(2);
+    const source = await fetchSample(api, data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING);
+    const first = await addInvoice(api, source, data.uniqueValue("PRCk"), 1);
+    const second = await addInvoice(api, source, data.uniqueValue("PRCk"), 2);
     // Not reached by the amount: the distribution deselects it right after selecting the second one
-    const third = await addInvoice(3);
-    await api.runProcessAction(data.PROCESS.PROCESS_INVOICES, PROCESS_INVOICES_HANDLER, {
-      recordIds: [first.id, second.id, third.id],
-      _entityName: "Invoice",
-      _params: { DocAction: "CO", POReference: "", VoidDate: null, VoidAccountingDate: null },
-      _buttonValue: "DONE",
-    });
-    const totalOf = async (invoice: SavedRecord) => {
-      const completed = await fetchOne(api, DATASOURCE.SALES_INVOICE, "id", invoice.id);
-      expect(completed.documentStatus, `invoice ${invoice.documentNo} was not completed`).toBe("CO");
-      return Number(completed.grandTotalAmount);
-    };
-    const firstTotal = await totalOf(first);
-    const secondTotal = await totalOf(second);
-    await totalOf(third);
+    const third = await addInvoice(api, source, data.uniqueValue("PRCk"), 3);
+    await completeInvoices(api, data.PROCESS.PROCESS_INVOICES, [first, second, third]);
+    const firstTotal = await totalOf(api, first);
+    const secondTotal = await totalOf(api, second);
+    await totalOf(api, third);
     // All of the first invoice and part of the second one
     const secondPart = Math.round((secondTotal / 2) * 100) / 100;
     const actualPayment = Math.round((firstTotal + secondPart) * 100) / 100;
@@ -173,5 +193,45 @@ test.describe("Add Payment - distribution of the actual payment @regression @pro
       Number((await fetchOne(api, DATASOURCE.SALES_INVOICE, "id", invoice.id)).outstandingAmount);
     expect(await pendingOf(first)).toBe(0);
     expect(await pendingOf(second)).toBeCloseTo(secondTotal - secondPart, 2);
+  });
+
+  test("distributes the amount of a Payment In whose number an invoice also has", async ({ app, api, data, page }) => {
+    const sharedNumber = data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING;
+    const { sample } = await fetchSample(api, sharedNumber);
+    // A payment and an invoice can share a document number: the payment takes the one of an old pending invoice of
+    // Customer A, a row of the first page of documents, which must not be taken for the launching record. The amount
+    // goes beyond that invoice, so taking it would leave a difference instead of distributing the rest.
+    const amount = Number(sample.outstandingAmount) + 1;
+    const payment = await api.add(DATASOURCE.PAYMENT_IN, {
+      organization: sample.organization,
+      documentType: data.DOCUMENT_TYPE.AR_RECEIPT.id,
+      businessPartner: sample.businessPartner,
+      paymentDate: today(),
+      currency: sample.currency,
+      amount,
+      financialTransactionAmount: amount,
+      financialTransactionConvertRate: 1,
+      paymentMethod: data.PAYMENT_METHOD.SPAIN_1.id,
+      account: data.FINANCIAL_ACCOUNT.SPAIN_BANK.id,
+      receipt: true,
+      status: "RPAP",
+      documentNo: sharedNumber,
+    });
+    try {
+      await app.sidebar.navigateTo("paymentIn");
+      await app.grid.filter("Document No.", sharedNumber);
+      await app.grid.openRowForm(app.grid.rowWithCell(sharedNumber));
+      await runAndWaitForResponse(page, DEFAULTS_URL, () => app.toolbar.process("Add Details"));
+
+      // As Classic, the amount of the payment is distributed when the documents load: none arrives selected
+      const modal = app.processModal.root;
+      await expect(app.grid.rowWithCell(sharedNumber, modal)).toBeAttached();
+      const amountOnInvoices = modal.locator('input[aria-label="Amount on Invoices and/or Orders"]');
+      await expect.poll(async () => Number((await amountOnInvoices.inputValue()).replaceAll(",", ""))).toBe(amount);
+      await expect(modal.locator('input[aria-label="There is a difference of"]')).toHaveValue("0.00");
+      await app.processModal.close();
+    } finally {
+      await api.remove(DATASOURCE.PAYMENT_IN, payment.id);
+    }
   });
 });
