@@ -1994,6 +1994,33 @@ export function buildScriptGridFields(tabFields: Record<string, Field> | undefin
 }
 
 /**
+ * The selection a toggle leads to, given the selection as last applied. A script selects and deselects several rows
+ * in one run (Classic `selectRecord` applies each one at once): starting from the selection of the last render
+ * instead would drop every toggle of the run but the last one.
+ */
+export function resolveSelectionUpdate(
+  update: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState),
+  applied: MRT_RowSelectionState
+): MRT_RowSelectionState {
+  return typeof update === "function" ? update(applied) : update;
+}
+
+/**
+ * Selects the record of the launching context, the way a row the datasource flags `obSelected` arrives (Classic): it
+ * joins the selection cache that `grid.getSelectedRecords()` reads, so the grid's script finds it when the rows settle.
+ * Returns the update of the process grids selection.
+ */
+export function selectContextRecord(
+  selectionCache: Map<string, EntityData>,
+  record: EntityData,
+  rows: EntityData[],
+  columnName: string
+): (prev: GridSelectionStructure) => GridSelectionStructure {
+  selectionCache.set(String(record.id), record);
+  return (prev) => ({ ...prev, [columnName]: { _selection: [record], _allRows: rows } });
+}
+
+/**
  * Mutable registries the controller wires script callbacks into. They are shared
  * (by reference) with the grid component, so a script that subscribes here is
  * seen by the grid's lifecycle and vice-versa. Bundled into one argument to keep
@@ -2193,6 +2220,18 @@ const WindowReferenceGrid = ({
   const [columnFilters, setColumnFilters] = useState<MRT_ColumnFiltersState>([]);
   const [appliedTableFilters, setAppliedTableFilters] = useState<MRT_ColumnFiltersState>([]);
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
+  // The selection as last applied. A script selects and deselects several rows in one run (Classic
+  // `selectRecord` applies each one at once), so every toggle must start from the previous one, not from
+  // the selection of the last render. Every write goes through `applyRowSelection` to keep it current.
+  const rowSelectionRef = useRef(rowSelection);
+  const applyRowSelection = useCallback(
+    (update: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState)) => {
+      const next = resolveSelectionUpdate(update, rowSelectionRef.current);
+      rowSelectionRef.current = next;
+      setRowSelection(next);
+    },
+    []
+  );
   // Mandatory-empty columns for the active create-row. The set is non-empty only
   // when the user hit Save with required fields blank; emptied as the user edits
   // each cell or cancels the create-row.
@@ -2912,7 +2951,7 @@ const WindowReferenceGrid = ({
       // re-fire it on every parent render and a freshly-built `newRowSelection`
       // object — even with the same keys — would re-trigger another render via
       // React's reference comparison, producing an infinite render loop.
-      setRowSelection((prev) => {
+      applyRowSelection((prev) => {
         const prevKeys = Object.keys(prev);
         if (prevKeys.length === newIds.length && newIds.every((id) => prev[id] === true)) {
           return prev;
@@ -2942,25 +2981,20 @@ const WindowReferenceGrid = ({
         if (fullRecord) {
           const recordId = String(fullRecord.id);
           // CRITICAL: Select the ID of the record we FOUND, not the Context ID.
-          setRowSelection({ [recordId]: true });
-
-          setTimeout(() => {
-            if (onSelectionChange) {
-              // Use updater function to preserve other grids in gridSelection
-              onSelectionChange((prev: GridSelectionStructure) => ({
-                ...prev,
-                [parameter.dBColumnName]: {
-                  _selection: [fullRecord],
-                  _allRows: rawRecords, // Provide context
-                },
-              }));
-            }
-          }, 0);
+          const update = selectContextRecord(
+            persistentSelectionRef.current,
+            fullRecord,
+            rawRecords,
+            parameter.dBColumnName
+          );
+          applyRowSelection({ [recordId]: true });
+          onSelectionChange?.(update);
           autoSelectInit.current = true;
         }
       }
     }
   }, [
+    applyRowSelection,
     gridSelection,
     parameter.dBColumnName, // stable
     effectiveRecordValues,
@@ -3131,7 +3165,7 @@ const WindowReferenceGrid = ({
     const hasPersistentSelection = persistentSelectionRef.current.size > 0;
     if (Object.keys(initialSelection).length === 0 && !hasPersistentSelection) return;
 
-    setRowSelection(initialSelection);
+    applyRowSelection(initialSelection);
 
     // 3. Send ALL persistently selected rows (including off-page ones) to the parent.
     onSelectionChange((prev: GridSelectionStructure) => ({
@@ -3141,7 +3175,7 @@ const WindowReferenceGrid = ({
         _allRows: rawRecords,
       },
     }));
-  }, [rawRecords, onSelectionChange, parameter.dBColumnName]);
+  }, [rawRecords, onSelectionChange, parameter.dBColumnName, applyRowSelection]);
 
   // Ref to track last processed selection to prevent redundant updates
   const lastSelectionStringRef = useRef<string>("");
@@ -3203,7 +3237,7 @@ const WindowReferenceGrid = ({
       });
     }
 
-    setRowSelection({});
+    applyRowSelection({});
     setColumnFilters(initialFilters);
     setAppliedTableFilters(initialFilters);
 
@@ -3215,7 +3249,14 @@ const WindowReferenceGrid = ({
         _allRows: [],
       },
     }));
-  }, [onSelectionChange, entityName, parameter.dBColumnName, stableVisualFilterExpressions, rawColumns]);
+  }, [
+    onSelectionChange,
+    entityName,
+    parameter.dBColumnName,
+    stableVisualFilterExpressions,
+    rawColumns,
+    applyRowSelection,
+  ]);
 
   const handleMRTColumnFiltersChange = useCallback(
     (updaterOrValue: MRT_ColumnFiltersState | ((prev: MRT_ColumnFiltersState) => MRT_ColumnFiltersState)) => {
@@ -3228,12 +3269,13 @@ const WindowReferenceGrid = ({
 
   const handleRowSelection = useCallback(
     (updaterOrValue: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState)) => {
-      const rawSelection = typeof updaterOrValue === "function" ? updaterOrValue(rowSelection) : updaterOrValue;
+      const currentSelection = rowSelectionRef.current;
+      const rawSelection = resolveSelectionUpdate(updaterOrValue, currentSelection);
       // For single-select tabs (obuiappSelectionType="S") clamp the selection to at most one row.
       // The kept entry is the one the user just toggled on (i.e. the id missing from `rowSelection`).
       let newSelection = rawSelection;
       if (!tabAllowsMultipleSelection(windowReferenceTab)) {
-        const clamped = clampToSingleRecord(rawSelection, rowSelection);
+        const clamped = clampToSingleRecord(rawSelection, currentSelection);
         if (clamped !== rawSelection) {
           persistentSelectionRef.current.clear();
         }
@@ -3278,7 +3320,7 @@ const WindowReferenceGrid = ({
       if (recordsChanged) {
         setLocalRecords(newRecords);
       }
-      setRowSelection(newSelection);
+      applyRowSelection(newSelection);
 
       // 3. Update the persistent cache for rows on the current page.
       // Only rows currently in `records` are touched; off-page selections are preserved.
@@ -3293,12 +3335,12 @@ const WindowReferenceGrid = ({
         },
       }));
     },
-    [rowSelection, records, onSelectionChange, parameter.dBColumnName, processDefinition]
+    [records, onSelectionChange, parameter.dBColumnName, processDefinition, applyRowSelection]
   );
 
   const handleClearSelections = useCallback(() => {
     persistentSelectionRef.current.clear();
-    setRowSelection({});
+    applyRowSelection({});
     // Clear selections for this entityName
     onSelectionChange((prev: GridSelectionStructure) => ({
       ...prev,
@@ -3307,7 +3349,7 @@ const WindowReferenceGrid = ({
         _allRows: records,
       },
     }));
-  }, [onSelectionChange, parameter.dBColumnName, records]);
+  }, [onSelectionChange, parameter.dBColumnName, records, applyRowSelection]);
 
   const handleRowClick = useCallback(
     (row: MRT_Row<EntityData>, event?: React.MouseEvent) => {
@@ -3377,7 +3419,7 @@ const WindowReferenceGrid = ({
       // this, grid.getSelectedRecords() / onSelectionToggle stay empty for clicks.
       syncPersistentSelection(persistentSelectionRef.current, updatedRecords, newSelection);
 
-      setRowSelection(newSelection);
+      applyRowSelection(newSelection);
 
       // Update with the new structure, propagating from the same canonical cache
       // as handleRowSelection so both selection stores stay consistent.
@@ -3389,7 +3431,7 @@ const WindowReferenceGrid = ({
         },
       }));
     },
-    [records, onSelectionChange, parameter.dBColumnName, rowSelection, processDefinition]
+    [records, onSelectionChange, parameter.dBColumnName, rowSelection, processDefinition, applyRowSelection]
   );
 
   // Removes a row from the local grid buffer only — never hits the backend.
@@ -3402,7 +3444,7 @@ const WindowReferenceGrid = ({
       removeRecordLocally(idStr);
       setLocalRecords((prev) => prev.filter((r) => String(r.id) !== idStr));
       persistentSelectionRef.current.delete(idStr);
-      setRowSelection((prev) => {
+      applyRowSelection((prev) => {
         if (!(idStr in prev)) return prev;
         const next = { ...prev };
         delete next[idStr];
@@ -3420,7 +3462,7 @@ const WindowReferenceGrid = ({
         };
       });
     },
-    [removeRecordLocally, onSelectionChange, parameter.dBColumnName]
+    [removeRecordLocally, onSelectionChange, parameter.dBColumnName, applyRowSelection]
   );
 
   // Process id (used by field-interactions lookups in the handlers below).
@@ -3469,20 +3511,25 @@ const WindowReferenceGrid = ({
       setCreateRowErrors((prev) => (prev.size === 0 ? prev : new Set()));
       const { id, record } = buildLocalGridRecord(mergedWithDefaults, row?.original);
       addRecordLocally({ ...record, _locallyAdded: true });
-      setRowSelection((prev) => ({ ...prev, [id]: true }));
+      applyRowSelection((prev) => ({ ...prev, [id]: true }));
       table.setCreatingRow(null);
     },
-    [stableWindowReferenceTab, addRecordLocally, visibleFieldsFromTab, processId, parameter.dBColumnName]
+    [
+      stableWindowReferenceTab,
+      addRecordLocally,
+      visibleFieldsFromTab,
+      processId,
+      parameter.dBColumnName,
+      applyRowSelection,
+    ]
   );
 
   // Refs for state accessed in handlers to allow stable handler identity
   const localRecordsRef = useRef(localRecords);
-  const rowSelectionRef = useRef(rowSelection);
   // Ensure refs are always up to date
   useEffect(() => {
     localRecordsRef.current = localRecords;
-    rowSelectionRef.current = rowSelection;
-  }, [localRecords, rowSelection]);
+  }, [localRecords]);
 
   // Builds the {grid, view} script proxies used by the cell-edit hooks, reusing
   // the same construction as the onGridLoad effect (the grid reads live state via

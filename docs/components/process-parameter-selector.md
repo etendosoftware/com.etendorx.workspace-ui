@@ -160,6 +160,13 @@ Differences with Classic:
 (`writeCallerRecord`, `utils/form/selectors/utils.tsx`): the created record is written into the field and its
 callout runs, as Classic (e.g. a transaction's Payment takes the amount and business partner of the payment).
 
+**A selector reads the form when it asks for its options.** The parameter values a selector request carries
+(`buildProcessSelectorOverlay`) are read from the form when the request is built (`processContext.getValues`), as
+Classic `prepareDSRequest` reads the form, not from the values of the last render. A script that sets a value and
+makes a selector fetch in the same run (Add Payment's `onLoad` sets Sales Transaction and then re-fetches Action
+Regarding Document) gets the options for the new value: before, the request carried `issotrx: false` and the
+receipt dialog offered only the payment actions.
+
 **Typed numbers survive the defaults.** The modal re-applies the process defaults whenever they are recomputed
 (`useFormDefaultsSync`, `keepDirtyValues`), e.g. after a script changes a parameter's value map. A number the user
 types is marked as edited (`NumericSelector` `dirtyOnEdit`, set by `ProcessParameterSelector`), so it is kept:

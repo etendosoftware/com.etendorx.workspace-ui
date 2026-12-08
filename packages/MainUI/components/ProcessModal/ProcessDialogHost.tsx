@@ -54,9 +54,10 @@ function ProcessPrompt() {
         flexDirection: "column",
         gap: 2,
         color: (theme) => theme.palette.common.white,
-      }}>
-      <CircularProgress color="inherit" aria-hidden />
-      <Typography component="output" aria-live="polite">
+      }}
+      data-testid="Backdrop__e16b02">
+      <CircularProgress color="inherit" aria-hidden data-testid="CircularProgress__e16b02" />
+      <Typography component="output" aria-live="polite" data-testid="Typography__e16b02">
         {message}
       </Typography>
     </Backdrop>
@@ -78,8 +79,8 @@ export default function ProcessDialogHost() {
 
   return (
     <>
-      <ProcessPrompt />
-      {current && <ScriptDialog current={current} />}
+      <ProcessPrompt data-testid="ProcessPrompt__e16b02" />
+      {current && <ScriptDialog current={current} data-testid="ScriptDialog__e16b02" />}
     </>
   );
 }

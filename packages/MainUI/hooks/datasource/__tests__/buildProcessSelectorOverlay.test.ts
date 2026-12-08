@@ -122,4 +122,27 @@ describe("buildProcessSelectorOverlay", () => {
 
     expect(overlay._processDefinitionId).toBe(PROCESS_ID);
   });
+
+  it("reads the values when the request is built, not the render snapshot", () => {
+    // A script sets a value and asks for the options in the same run (Add Payment onLoad: the defaults set
+    // issotrx=true, then checkSingleActionAvailable fetches document_action before the next render).
+    const overlay = buildProcessSelectorOverlay(baseField, {
+      processId: PROCESS_ID,
+      values: { issotrx: false, ad_org_id: "OLD" },
+      getValues: () => ({ issotrx: true, ad_org_id: "NEW" }),
+    });
+
+    expect(overlay.issotrx).toBe(true);
+    expect(overlay._org).toBe("NEW");
+    expect(overlay.inpadOrgId).toBe("NEW");
+  });
+
+  it("falls back to the snapshot when no live reader is given", () => {
+    const overlay = buildProcessSelectorOverlay(baseField, {
+      processId: PROCESS_ID,
+      values: { issotrx: false },
+    });
+
+    expect(overlay.issotrx).toBe(false);
+  });
 });

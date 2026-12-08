@@ -18,6 +18,8 @@ import {
   mergeCurrentValuesIntoParams,
   resolveParentContextId,
   updateLocalRecordFromSelection,
+  resolveSelectionUpdate,
+  selectContextRecord,
   applyDynamicKeys,
   buildValidColumnNames,
   applyRecordValues,
@@ -126,6 +128,37 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       const record = { id: "1", amount: 2.07 };
       const selection = { id: "1", amount: 2.07 };
       expect(updateLocalRecordFromSelection(record as any, selection)).toBeNull();
+    });
+
+    it("resolveSelectionUpdate keeps every toggle a script makes in one run", () => {
+      // Add Payment distributes 300 over three invoices: it keeps the first, selects the second and deselects the
+      // third without a render in between. Each toggle starts from the selection the previous one applied.
+      const rendered = { inv1: true };
+      let applied = rendered;
+      applied = resolveSelectionUpdate((prev) => ({ ...prev, inv2: true }), applied);
+      applied = resolveSelectionUpdate((prev) => ({ ...prev, inv3: false }), applied);
+      expect(applied).toEqual({ inv1: true, inv2: true, inv3: false });
+      // Starting from the rendered selection, as before, loses the second invoice.
+      expect(resolveSelectionUpdate((prev) => ({ ...prev, inv3: false }), rendered)).toEqual({
+        inv1: true,
+        inv3: false,
+      });
+    });
+
+    it("resolveSelectionUpdate takes a plain selection as it is", () => {
+      expect(resolveSelectionUpdate({ inv9: true }, { inv1: true })).toEqual({ inv9: true });
+    });
+
+    it("selectContextRecord puts the record of the context where getSelectedRecords reads it", () => {
+      const cache = new Map<string, any>();
+      const invoice = { id: "INV1", outstandingAmount: 24.64 };
+      const rows = [invoice, { id: "INV2" }];
+      const update = selectContextRecord(cache, invoice as any, rows as any, "order_invoice");
+      expect(Array.from(cache.values())).toEqual([invoice]);
+      expect(update({ credit_to_use: { _selection: [], _allRows: [] } } as any)).toEqual({
+        credit_to_use: { _selection: [], _allRows: [] },
+        order_invoice: { _selection: [invoice], _allRows: rows },
+      });
     });
 
     it("applyDynamicKeys should apply org and client keys", () => {

@@ -116,7 +116,7 @@ const ProcessParameterSelectorImpl = ({
   onOpenProcess,
 }: ProcessParameterSelectorProps) => {
   const session = useUserStore((s) => s.session);
-  const { watch, register } = useFormContext();
+  const { watch, register, getValues } = useFormContext();
 
   // Map ProcessParameter to Field interface for FormView selector compatibility
   const mappedField = useMemo(() => {
@@ -192,8 +192,12 @@ const ProcessParameterSelectorImpl = ({
   // `dBColumnName`.
   const processContext = useMemo<ProcessSelectorContext | undefined>(() => {
     if (!processId) return undefined;
-    return { processId, values: mapValuesByDBColumnName(values, parameters) };
-  }, [processId, values, parameters]);
+    return {
+      processId,
+      values: mapValuesByDBColumnName(values, parameters),
+      getValues: () => mapValuesByDBColumnName(getValues(), parameters),
+    };
+  }, [processId, values, parameters, getValues]);
 
   // Don't render if display logic evaluates to false
   // EXCEPT for auxiliary logic fields (*_readonly_logic, *_display_logic) which need to be in the form

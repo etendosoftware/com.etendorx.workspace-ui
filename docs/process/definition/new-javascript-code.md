@@ -825,6 +825,18 @@ This deferral is intentional: read-only data is always safe, and any unported ac
     grid updates. Each toggle receives a third argument `{ bulk }`, `true` when several rows changed at once
     (select all, clear all), so a script can recompute once, as Classic scripts do from their
     `userSelectAllRecords` override.
+  - **Every toggle of a run counts.** Each `selectRecord` / `deselectRecord` applies at once, as Classic: the next
+    toggle of the same run starts from it, not from the selection the grid last rendered (every selection write
+    goes through `applyRowSelection`, which keeps `rowSelectionRef` current). Before, only the last toggle of a run
+    survived: Add Payment's distribution of the actual payment over several documents selected none of them, and
+    Expected Payment did not follow.
+  - **The record of the launching context arrives selected.** When the dialog opens from a record the grid lists
+    (Add Payment from an invoice), that row is selected before `onGridLoad` and is in `getSelectedRecords()` when the
+    rows settle, like a row the datasource marks `obSelected` (`selectContextRecord`). The script then seeds it, as
+    Classic, instead of distributing a zero amount over the grid.
+  - **A filter keeps the selection.** Rows selected and then left out by a column filter stay selected and are
+    submitted. Classic also keeps them on screen (`addSelectedIDsToCriteria` adds them to every request); the New UI
+    hides them until the filter is removed (difference, pending).
   - **Writes and validators, as Classic.** A script's `setEditValue` writes the value without running the column's
     change function (Classic `setEditValue` never runs it); the `onRecordChange` subscribers are still notified. A
     value a column validator rejects is kept, its cell is marked as an error and Done stays disabled while a

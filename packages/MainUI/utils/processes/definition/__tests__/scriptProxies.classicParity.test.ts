@@ -430,7 +430,7 @@ describe("Classic grid Super", () => {
 
     call(grid.Super)("removeRecordClick", 2, { id: "R" });
     (function (this: unknown, ..._args: unknown[]) {
-      // biome-ignore lint/complexity/noArguments: Classic overrides pass their own arguments object
+      // biome-ignore lint/style/noArguments: Classic overrides pass their own arguments object
       call(grid.Super)("removeRecordClick", arguments);
     })(3, { id: "S" });
 

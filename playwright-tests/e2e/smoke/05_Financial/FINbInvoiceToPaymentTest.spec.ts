@@ -143,12 +143,18 @@ test.describe("Financial Test 2 - Sales Invoice to Payment In @smoke", () => {
     const modal = app.processModal.root;
     await modal.locator("tbody tr").first().waitFor({ state: "attached", timeout: 30_000 });
 
+    // Like Classic, the payment amount is distributed over the oldest pending invoices of the customer
+    // when the grid loads (it always covers some invoice: ours is pending too). Pay only ours: clear that
+    // distribution first; a filter keeps the selected rows, it does not deselect them.
+    const clearSelection = modal.getByRole("button", { name: "Clear Selection" });
+    await clearSelection.click({ timeout: 30_000 });
+    await expect(clearSelection).toBeHidden();
+
     // Filter by the full invoice reference
     const fullInvoiceNo = `I/${invoiceNumber}`;
     await app.grid.filter("Invoice No.", fullInvoiceNo);
 
-    // Select the matching row. The invoice is NOT auto-selected for a manually created Payment
-    // In (the backend does not pre-flag it), so select it, guarding against toggling it off.
+    // Select the matching row, guarding against toggling it off.
     // Rows of the Add Details grid are virtualized: wait for the row to be attached, not visible
     const targetRow = modal.locator("tbody tr").filter({ hasText: fullInvoiceNo }).first();
     await targetRow.waitFor({ state: "attached", timeout: 30_000 });

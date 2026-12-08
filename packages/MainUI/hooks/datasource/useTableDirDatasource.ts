@@ -95,7 +95,9 @@ export const buildProcessSelectorOverlay = (
   field: Field,
   processContext: ProcessSelectorContext
 ): Record<string, unknown> => {
-  const { processId, values } = processContext;
+  const { processId } = processContext;
+  // The values when the request is built, like Classic reads the form in `prepareDSRequest`.
+  const values = processContext.getValues?.() ?? processContext.values;
   // ProcessParameterMapper sets `field.hqlName = parameter.name` (display
   // name) and `field.columnName = parameter.dBColumnName`. Classic's payload
   // sends the raw dBColumnName, so prefer `columnName` first.
