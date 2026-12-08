@@ -1088,6 +1088,9 @@ export function useProcessExecution({
             setShouldTriggerSuccess(true);
             handleSuccessClose(true);
           } else {
+            // Classic has a single message bar: the returned error replaces what the script showed while it ran
+            // (such as a "Processing" message), so the two never stack.
+            messageBar.hide();
             setResult({ success: false, data: responseMessage, error: responseMessage.msgText });
           }
         } catch (error) {

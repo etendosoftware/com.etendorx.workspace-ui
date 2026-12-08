@@ -62,6 +62,7 @@ import {
   isBooleanColumn,
   resolveYesNoLabel,
   shouldRenderCellEditor,
+  isLoadedRowCellReadOnly,
   renderActionsCell,
   CreateRowActionButtons,
   collectEditInputValues,
@@ -602,6 +603,31 @@ describe("WindowReferenceGrid Utilities", () => {
       ],
     ])("%s", (_label, args, expected) => {
       expect(shouldRenderCellEditor(args.isSelected, args.isFieldReadOnly, args.isLocallyAdded)).toBe(expected);
+    });
+  });
+
+  // As Classic, a column that cannot be updated is only editable in a new record.
+  describe("isLoadedRowCellReadOnly", () => {
+    it.each<
+      [string, { columnName: string; accessorKey: string; isUpdatable?: boolean }, Record<string, boolean>, boolean]
+    >([
+      [
+        "an updatable column is editable",
+        { columnName: "amount", accessorKey: "amount", isUpdatable: true },
+        {},
+        false,
+      ],
+      ["a column without the flag is editable", { columnName: "amount", accessorKey: "amount" }, {}, false],
+      [
+        "a column that cannot be updated is read-only",
+        { columnName: "amount", accessorKey: "amount", isUpdatable: false },
+        {},
+        true,
+      ],
+      ["a read-only logic by column name wins", { columnName: "amount", accessorKey: "amt" }, { amount: true }, true],
+      ["a read-only logic by accessor wins", { columnName: "amount", accessorKey: "amt" }, { amt: true }, true],
+    ])("%s", (_label, column, readOnlyMap, expected) => {
+      expect(isLoadedRowCellReadOnly(column, readOnlyMap)).toBe(expected);
     });
   });
 

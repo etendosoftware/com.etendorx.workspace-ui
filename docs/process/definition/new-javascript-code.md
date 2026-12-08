@@ -837,6 +837,12 @@ This deferral is intentional: read-only data is always safe, and any unported ac
   - **A filter keeps the selection.** Rows selected and then left out by a column filter stay selected and are
     submitted. Classic also keeps them on screen (`addSelectedIDsToCriteria` adds them to every request); the New UI
     hides them until the filter is removed (difference, pending).
+  - **A column that cannot be updated is only editable in a new record.** As Classic (`FormItem.isDisabled` with
+    `updatable: false`), a selected row the grid loaded shows such a column as plain text
+    (`isLoadedRowCellReadOnly`); the create row still edits it. Remittance's Select Payments, Match Statement and
+    the Picking List grid have columns like these.
+  - **One message bar.** An `onProcess` that shows a message while it runs (a "Processing" warning) and then
+    returns an error leaves only the error, as Classic's single bar, where each message replaces the previous one.
   - **Writes and validators, as Classic.** A script's `setEditValue` writes the value without running the column's
     change function (Classic `setEditValue` never runs it); the `onRecordChange` subscribers are still notified. A
     value a column validator rejects is kept, its cell is marked as an error and Done stays disabled while a

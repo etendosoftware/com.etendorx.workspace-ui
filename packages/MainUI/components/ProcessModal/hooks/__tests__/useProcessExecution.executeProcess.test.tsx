@@ -18,6 +18,7 @@ import { renderHook } from "@testing-library/react";
 import type { ViewData } from "@/utils/processes/definition/scriptProxies";
 import { useProcessExecution } from "../useProcessExecution";
 import { makeParams } from "../testUtils/makeProcessExecutionParams";
+import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
 
 // The onProcess body is driven through executeStringFunction: each test supplies
 // an implementation that exercises `view.executeProcess()` (the actionHandlerCall
@@ -249,5 +250,20 @@ describe("useProcessExecution — the server message drives the toast", () => {
         data: expect.objectContaining({ msgTitle: "Recalculation failed" }),
       })
     );
+  });
+
+  it("replaces the message the script showed while it ran with the returned error, as Classic's single bar", async () => {
+    executeStringFunction.mockImplementation(async () => {
+      messageBar.setMessage("warning", "Processing", "Creating payment, please wait...");
+      return { message: { msgType: "error", msgTitle: "ERROR", msgText: "Can't init cipher" } };
+    });
+
+    const setResult = jest.fn();
+    const { result } = renderHook(() => useProcessExecution(makeOnProcessParams({ setResult }) as never));
+    await result.current.handleExecute("DONE");
+    await flushPromises();
+
+    expect(getMessageBarState()).toBeNull();
+    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: "Can't init cipher" }));
   });
 });

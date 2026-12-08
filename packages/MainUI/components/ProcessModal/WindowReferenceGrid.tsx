@@ -747,6 +747,18 @@ export const resolveParentContextId = (
 export const isPersistedRow = (row: any): boolean => Boolean(row?.original?.id);
 
 /**
+ * Whether a column stays inert in the rows the grid loaded (the selected rows mount an editor otherwise). As Classic
+ * (`FormItem.isDisabled`), a column that cannot be updated is only editable in a new record, so it is read-only in
+ * every loaded row; the create row has its own rule (`isColumnEditable`).
+ */
+export const isLoadedRowCellReadOnly = (
+  column: { columnName?: string; accessorKey?: unknown; isUpdatable?: boolean },
+  fieldReadOnlyMap: Record<string, boolean>
+): boolean =>
+  column.isUpdatable === false ||
+  Boolean(fieldReadOnlyMap[column.columnName ?? ""] || fieldReadOnlyMap[String(column.accessorKey ?? "")]);
+
+/**
  * Pure decision for whether a grid cell should mount the inline editor.
  * `isSelected` is the legacy selection-based gate (grids with a checkbox).
  * Read-only fields and rows confirmed via the "+" toolbar (`isLocallyAdded`)
@@ -2865,8 +2877,7 @@ const WindowReferenceGrid = ({
         typeof upstreamCell === "function" && upstreamCell !== GridCellRenderer ? upstreamCell : undefined;
       return {
         ...columnConfig,
-        isFieldReadOnly:
-          fieldReadOnlyMap[columnConfig.columnName] || fieldReadOnlyMap[columnConfig.accessorKey as string] || false,
+        isFieldReadOnly: isLoadedRowCellReadOnly(columnConfig, fieldReadOnlyMap),
         enableEditing: () => {
           // Basic read-only check based on field definition
           // Ideally this should use field.readOnly or similar prop if available
