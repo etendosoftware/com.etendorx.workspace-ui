@@ -98,7 +98,11 @@ function boundName(name: string | null | undefined, ob: unknown): string | undef
   return trimmed && bindsClassicName(trimmed, ob) ? trimmed : undefined;
 }
 
-/** The column functions of one kind, by the property name of their column. */
+/**
+ * The column functions of one kind, by the property name of their column. The grid names a column by the key of
+ * its field in the tab metadata, which can differ from `hqlName` (an HQL-based table names the property after its
+ * alias, `realpayment`, while `hqlName` says `realPayment`), so each function is found by both names.
+ */
 function columnFunctions<T>(
   tab: GridTab | null | undefined,
   read: (field: Tab["fields"][string]) => string | null | undefined,
@@ -107,10 +111,14 @@ function columnFunctions<T>(
   runner: ClassicHookRunner
 ): Map<string, T> {
   const functions = new Map<string, T>();
-  for (const field of Object.values(tab?.fields ?? {})) {
+  for (const [key, field] of Object.entries(tab?.fields ?? {})) {
     const name = boundName(read(field), ob);
     if (name) {
-      functions.set(field.hqlName, boundTo<T>(kind, name, runner));
+      const bound = boundTo<T>(kind, name, runner);
+      functions.set(key, bound);
+      if (field.hqlName && !functions.has(field.hqlName)) {
+        functions.set(field.hqlName, bound);
+      }
     }
   }
   return functions;

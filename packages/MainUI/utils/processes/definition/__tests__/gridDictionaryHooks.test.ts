@@ -102,6 +102,20 @@ describe("resolveGridDictionaryHooks", () => {
     );
   });
 
+  it("finds a column function by its metadata key too, which an HQL table names apart from hqlName", () => {
+    const tab = { fields: { realpayment: field("realPayment", { onChangeFunction: ON_CHANGE }) } };
+    const { hooks, runner } = resolve({ tab });
+
+    expect([...hooks.onChange.keys()]).toEqual(["realpayment", "realPayment"]);
+    hooks.onChange.get("realpayment")?.("item", "view", "form", "grid");
+    expect(runner).toHaveBeenCalledWith(
+      "onCellChange",
+      ON_CHANGE,
+      ["item", "view", "form", "grid"],
+      HOOK_CONVENTION.CLASSIC
+    );
+  });
+
   it("binds nothing when the process binds no module scripts, but keeps the registry identity", () => {
     const registry = createOnChangeRegistry();
     const { hooks } = resolve({ ob: undefined, registry });

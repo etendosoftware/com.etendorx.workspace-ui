@@ -1060,6 +1060,9 @@ function moves unchanged and needs no `onGridLoad` registration:
 - The column change functions run in the `OB.OnChangeRegistry` chain (Section 8.6) of the grid: its registry id is
   the grid's `grid.ID` and each column is keyed `<grid parameter>$<column>`, as Classic. The dictionary function
   takes part as the `'default'` entry.
+- A column function is found by the key of its field in the tab metadata as well as by its `hqlName`: the grid
+  names its columns by that key, which differs from `hqlName` in an HQL-based table (`realpayment` vs
+  `realPayment` in Select Invoices and Orders).
 - A name binds only when a module file defines it: the field code path (`EM_ETMETA_*`) and the registrations from
   `onGridLoad` are unchanged.
 - Do not also register the same behavior from `onGridLoad` (`grid.onSelectionToggle(...)`) when the dictionary
