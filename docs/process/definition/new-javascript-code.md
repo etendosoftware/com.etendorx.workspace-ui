@@ -1013,7 +1013,11 @@ and does not replace, the full-array `selectionChanged` subscriber. A `setColumn
 `grid.setEditValue(...)`; the platform guards against re-entrancy so a recompute that writes sibling
 columns does not loop. There is **no** new DB column for the per-column hooks — they are registered at
 runtime from the existing `onGridLoad` body. `grid.getEditedCell(...)` accepts either a row index or a
-record, and either a column name (string) or a Classic field object.
+record, and either a column name (string) or a Classic field object. `grid.getFieldByColumnName(column)` returns
+the grid field as Classic does: `name` is the record property and `title` the label, so
+`grid.getEditedCell(row, grid.getFieldByColumnName('discountsAmt'))` reads the value even on an HQL table, whose
+property (`discountsAmount`) differs from the column name. The grid of a form item
+(`form.getItem('<param>').canvas.viewGrid`) has `view`, the view of its form, as the grid `onGridLoad` receives.
 
 **The dictionary functions of the grid, by Classic name.** Classic binds three more functions of a grid
 parameter from the Application Dictionary. The New UI binds them by the same names, to the functions a module file
@@ -1045,14 +1049,12 @@ which committed the cell value before invoking the change handler.) So a recompu
 `amountChange` — which re-sums `settlementAmount` over the selected rows on every edit — is correct on
 every keystroke-commit, with no stale-by-one lag. No script change is required.
 
-**Read-only amount columns survive selection changes.** When the selection changes, the substrate zeroes
-the editable amount field of every **unselected** row (correct for payment grids, where an unselected row
-pays nothing). It now skips any `amount`/`paymentAmount` column that is **read-only** for the grid (per the
-grid's read-only logic), on **both** paths that reset a row: the initial-load sync *and* an explicit
-deselect. So a migrated validation that reads `record.amount` as a read-only cap (e.g. *Add Invoices*,
-where `amount` is the invoice amount and `settlementAmount` is the editable field) keeps seeing the real
-value on every row — it is not forced to `0` on open, nor when the user deselects and reselects a row.
-No script change is required to opt in; it follows the field's read-only metadata.
+**Amount columns keep the delivered values.** As Classic, the platform never zeroes the `amount` /
+`paymentAmount` of a row: an unselected row keeps the value the datasource delivered, and a deselected row gets it
+back with its other edits (Classic `discardEdits`). A payment grid's datasource delivers `0` for the unselected rows
+and its selection script writes the paid amount; a grid whose `amount` is a value of the row (a read-only invoice
+amount in *Add Invoices*, the line amount in *Service Order Line Relation*) shows it on every row. No script change is
+required.
 
 **Row-click selection registers in the canonical store.** A user can select a grid row either by ticking
 its checkbox or by clicking the row body. Both paths now feed the same canonical selection store, so
@@ -1336,6 +1338,8 @@ both.
 | `unitPrice.multiply(qty)` / `.setScale(2, BigDecimal.prototype.ROUND_HALF_UP)` | identical — `multiply` is exact; `setScale` accepts the rounding mode (Section 8.11) |
 | `view.parentWindow.activeView.getContextInfo(...)` (+ `.parentView` fallback) | identical — both alias the single context, which carries `inpTabId` (Section 7.2) |
 | `grid.getEditedCell(record, fieldObject)` / `(rowIndex, fieldObject)` | identical — `getEditedCell` accepts a record or index, and a column name or field object |
+| `grid.getEditedCell(row, grid.getFieldByColumnName('<column>'))` | identical — the field's `name` is the record property, also on HQL tables |
+| `form.getItem('<param>').canvas.viewGrid.view.parentWindow…` | identical — the item's grid has the view of its form |
 | backend custom popup action (`isc.DynamicForm` in `isc.OBPopup`) | register a builder via `OB.Utilities.Action.set('<key>', …)` calling `openDynamicForm({ fields })` (Section 8.12) |
 | `function onRefresh(view) { … }` | `em_etmeta_on_refresh`: `(view) => { … }`; call via `view.onRefreshFunction(view)` |
 | `onchangefunction(item, view, form, grid)` | `em_etmeta_on_parameter_change`: `(item, view, form, grid) => { … }` |

@@ -540,21 +540,6 @@ export function computeScalarStableKey(values: Record<string, unknown> | null | 
     .join("|");
 }
 
-// Predicate telling whether a record field is read-only (and therefore must not
-// be zeroed). When omitted, every field is treated as editable (legacy behavior).
-type IsFieldReadOnly = (fieldName: string) => boolean;
-
-// True when an amount-like field holds a non-zero value safe to zero (not read-only).
-// Shared by the load-time reset (resetAmountField) and the deselect path
-// (buildDeselectedRecord) so both honor the same read-only guard (e.g. the invoice
-// `amount` cap in Add Invoices).
-const shouldZeroAmountField = (record: EntityData, fieldName: string, isFieldReadOnly?: IsFieldReadOnly): boolean => {
-  if (record[fieldName] === undefined || record[fieldName] === 0) {
-    return false;
-  }
-  return !isFieldReadOnly?.(fieldName);
-};
-
 /**
  * Mirrors Classic SmartClient: marks a record as selected and applies the
  * default payment amount in a single pass. Reused by the initial sync (so
@@ -575,17 +560,11 @@ export function buildSelectedRecord(record: EntityData): EntityData {
 }
 
 /**
- * Resets payment-related fields on a deselected record.
+ * Resets the selection fields of a deselected record. Its other values, `amount` included, go back to what the
+ * datasource delivered (`buildDiscardedEdits`), as Classic `discardEdits` does: the platform never zeroes them.
  * Extracted to reduce cognitive complexity of handleRowSelection.
- *
- * Read-only-aware: a field flagged read-only (e.g. the invoice `amount` cap in
- * Add Invoices) is left untouched, so migrated validations that read it keep
- * working. Without a predicate it zeroes both amount fields (legacy behavior).
  */
-export function buildDeselectedRecord(
-  record: EntityData,
-  isFieldReadOnly?: IsFieldReadOnly
-): { updated: EntityData; changed: boolean } {
+export function buildDeselectedRecord(record: EntityData): { updated: EntityData; changed: boolean } {
   let updated = record;
   let changed = false;
   if (updated.obSelected) {
@@ -594,14 +573,6 @@ export function buildDeselectedRecord(
   }
   if (updated.payment !== undefined && updated.payment !== 0) {
     updated = { ...updated, payment: 0 };
-    changed = true;
-  }
-  if (shouldZeroAmountField(updated, AMOUNT_FIELD, isFieldReadOnly)) {
-    updated = { ...updated, [AMOUNT_FIELD]: 0 };
-    changed = true;
-  }
-  if (shouldZeroAmountField(updated, PAYMENT_AMOUNT_FIELD, isFieldReadOnly)) {
-    updated = { ...updated, [PAYMENT_AMOUNT_FIELD]: 0 };
     changed = true;
   }
   return { updated, changed };
@@ -624,13 +595,13 @@ export function rememberDeliveredRows(delivered: Map<string, EntityData>, rows: 
   }
 }
 
-// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
-const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
+// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its reset.
+const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment"]);
 
 /**
  * Values that give a deselected row back the values the datasource delivered, as Classic
  * `OBPickAndExecuteGrid.selectionChanged` does with `discardEdits`: the user edits and the values the selection
- * script wrote (with their `$_identifier` labels) are dropped. The amount fields are left to the deselect reset.
+ * script wrote (with their `$_identifier` labels) are dropped, the amount fields too.
  *
  * @param current - The row as the grid holds it now
  * @param delivered - The row as the datasource delivered it; without it nothing is restored
@@ -1286,25 +1257,6 @@ export const updateLocalRecordFromSelection = (record: EntityData, selectionItem
   return null;
 };
 
-// Zeroes a single editable amount field in place. A read-only field (e.g. the
-// invoice `amount` cap in Add Invoices) is left untouched so migrated validations
-// that read it keep working. Returns whether the record was changed.
-const resetAmountField = (record: EntityData, fieldName: string, isFieldReadOnly?: IsFieldReadOnly): boolean => {
-  if (!shouldZeroAmountField(record, fieldName, isFieldReadOnly)) {
-    return false;
-  }
-  record[fieldName] = 0;
-  return true;
-};
-
-export const resetLocalRecordFields = (record: EntityData, isFieldReadOnly?: IsFieldReadOnly): EntityData | null => {
-  const newRecord = { ...record };
-  const amountChanged = resetAmountField(newRecord, AMOUNT_FIELD, isFieldReadOnly);
-  const paymentChanged = resetAmountField(newRecord, PAYMENT_AMOUNT_FIELD, isFieldReadOnly);
-
-  return amountChanged || paymentChanged ? newRecord : null;
-};
-
 // Sync the canonical selection cache with an MRT row-selection map: set selected
 // rows, delete the rest. Single source of truth for both selection entry points
 // (checkbox via handleRowSelection and row-body click via handleRowClick), so
@@ -1526,8 +1478,7 @@ export const runWithScopedSubscriptions = (
 export const syncGridSelectionToLocalRecords = (
   externalSelection: any[],
   localRecords: EntityData[],
-  setLocalRecords: (records: EntityData[]) => void,
-  isFieldReadOnly?: IsFieldReadOnly
+  setLocalRecords: (records: EntityData[]) => void
 ) => {
   let hasChanges = false;
   const newRecords = [...localRecords];
@@ -1537,52 +1488,17 @@ export const syncGridSelectionToLocalRecords = (
     const record = newRecords[i];
     const selectionItem = selectionMap.get(String(record.id));
 
-    if (selectionItem) {
-      const updated = updateLocalRecordFromSelection(record, selectionItem);
-      if (updated) {
-        newRecords[i] = updated;
-        hasChanges = true;
-      }
-    } else {
-      const reset = resetLocalRecordFields(record, isFieldReadOnly);
-      if (reset) {
-        newRecords[i] = reset;
-        hasChanges = true;
-      }
+    // A row out of the selection keeps its values: the platform never zeroes them (Classic).
+    const updated = selectionItem ? updateLocalRecordFromSelection(record, selectionItem) : null;
+    if (updated) {
+      newRecords[i] = updated;
+      hasChanges = true;
     }
   }
 
   if (hasChanges) {
     setLocalRecords(newRecords);
   }
-};
-
-// Load-time race guard for the external-selection sync. The modal seeds
-// `_selection: []` (from filterExpressions) before the backend pre-selection has
-// propagated; the zeroing pass would then wipe a pre-selected row's editable
-// `amount`. Defer the pass ONLY while this initial empty pass coincides with rows
-// the backend pre-flagged (`obSelected`) and reconciliation hasn't happened yet.
-// Once a real selection arrives, `reconciled` is set and this never guards again,
-// so later engine/user-driven updates behave exactly as before (non-regressive).
-export const shouldDeferInitialZeroing = (
-  localRecords: EntityData[],
-  externalSelection: unknown[],
-  reconciled: boolean
-): boolean => {
-  if (reconciled || externalSelection.length > 0) {
-    return false;
-  }
-  return localRecords.some((record) => record.obSelected === true);
-};
-
-// Builds an `isFieldReadOnly` predicate from the grid's computed read-only map.
-// A missing/empty map yields a predicate that treats every field as editable,
-// preserving the legacy zeroing behavior for grids without field metadata.
-export const buildIsFieldReadOnly = (fieldReadOnlyMap: Record<string, boolean> | undefined): IsFieldReadOnly => {
-  if (!fieldReadOnlyMap) {
-    return () => false;
-  }
-  return (fieldName: string) => Boolean(fieldReadOnlyMap[fieldName]);
 };
 
 // Helper to find valid matching record in grid
@@ -2056,10 +1972,25 @@ export interface EmbeddedGridApi {
  * edit and refetch all reuse the grid's existing handlers, so script mutations
  * follow the exact same path as user interactions.
  */
-/** Resolves a column name from either a string or a classic field object. */
-function resolveColName(col: string | Record<string, unknown>): string {
+/**
+ * Resolves the record key of a column given as a name or as a Classic field object. A field object is read like
+ * Classic reads it, by the record property its `name` holds; the other identifiers of the field are tried next, and
+ * the first one the record has wins (an HQL table's `hqlName` or `columnName` can differ from its property).
+ */
+export function resolveColName(col: string | Record<string, unknown>, record?: Record<string, unknown>): string {
   if (typeof col === "string") return col;
-  return String(col?.columnName ?? col?.hqlName ?? col?.inputName ?? col?.name ?? "");
+  const candidates = [col?.name, col?.hqlName, col?.columnName, col?.inputName].filter(
+    (candidate): candidate is string => typeof candidate === "string" && candidate.length > 0
+  );
+  return candidates.find((candidate) => record && candidate in record) ?? candidates[0] ?? "";
+}
+
+/**
+ * The fields a script reads through `grid.getFieldByColumnName`, as Classic grid fields: `name` is the record
+ * property (the key of the tab's fields) and `title` the label.
+ */
+export function buildScriptGridFields(tabFields: Record<string, Field> | undefined): Array<Field & { title: string }> {
+  return Object.entries(tabFields ?? {}).map(([property, field]) => ({ ...field, name: property, title: field.name }));
 }
 
 /**
@@ -2177,7 +2108,8 @@ export function createEmbeddedGridController(
     getEditedCell: (row, col) => {
       const index =
         typeof row === "number" ? row : rows().findIndex((r) => String(r.id) === String((row as EntityData)?.id));
-      return (rows()[index] as Record<string, unknown>)?.[resolveColName(col)];
+      const record = rows()[index] as Record<string, unknown> | undefined;
+      return record?.[resolveColName(col, record)];
     },
     invalidateCache: () => {
       getApi().refetch?.();
@@ -2413,11 +2345,6 @@ const WindowReferenceGrid = ({
 
     return map;
   }, [stableWindowReferenceTab?.fields, stableWindowReferenceTab?.window, fieldReadOnlyContext]);
-
-  // Mirror the read-only map into a ref so the selection-sync effect can read it
-  // without adding it to the effect deps (keeps the existing run timing intact).
-  const fieldReadOnlyMapRef = useRef(fieldReadOnlyMap);
-  fieldReadOnlyMapRef.current = fieldReadOnlyMap;
 
   useEffect(() => {
     if (!processConfigLoading && processConfig) {
@@ -3218,9 +3145,6 @@ const WindowReferenceGrid = ({
 
   // Ref to track last processed selection to prevent redundant updates
   const lastSelectionStringRef = useRef<string>("");
-  // Armed once the first real (non-empty) external selection has been reconciled;
-  // gates `shouldDeferInitialZeroing` so the deferral only applies during initial load.
-  const initialSelectionReconciledRef = useRef<boolean>(false);
 
   // Sync with external updates via gridSelection (e.g. Callouts modifying data)
   useEffect(() => {
@@ -3230,13 +3154,6 @@ const WindowReferenceGrid = ({
     if (!gridData || !gridData._selection || !localRecords.length) return;
 
     const externalSelection = gridData._selection;
-
-    // Don't let the initial empty-selection pass zero a row the backend pre-selected
-    // before its real selection has propagated (fixes pre-selected Amount → 0 at load).
-    if (shouldDeferInitialZeroing(localRecords, externalSelection, initialSelectionReconciledRef.current)) {
-      return;
-    }
-    initialSelectionReconciledRef.current = true;
 
     // OPTIMIZATION: Check if selection actually changed for THIS grid
     // We include amounts in the check because engine updates amounts. Also check paymentAmount.
@@ -3248,12 +3165,7 @@ const WindowReferenceGrid = ({
     }
     lastSelectionStringRef.current = selectionString;
 
-    syncGridSelectionToLocalRecords(
-      externalSelection,
-      localRecords,
-      setLocalRecords,
-      buildIsFieldReadOnly(fieldReadOnlyMapRef.current)
-    );
+    syncGridSelectionToLocalRecords(externalSelection, localRecords, setLocalRecords);
   }, [gridSelection, parameter.dBColumnName]); // localRecords omitted to prevent cycle
 
   const records = localRecords;
@@ -3332,9 +3244,6 @@ const WindowReferenceGrid = ({
       // Reuse the same `records` array reference when nothing changed — prevents
       // downstream parents from re-rendering on no-op selection toggles.
       let recordsChanged = false;
-      // Built once: skips zeroing read-only amount fields (e.g. the invoice `amount`
-      // cap in Add Invoices) on deselect, matching the load-time reset.
-      const isFieldReadOnly = buildIsFieldReadOnly(fieldReadOnlyMapRef.current);
       // Base the selection snapshot on the READ STORE, not the closure `records`
       // (lagging `localRecords`). A programmatic `setEditValue` updates the read
       // store synchronously (see handleRecordChange); a `selectRecord` fired right
@@ -3354,9 +3263,8 @@ const WindowReferenceGrid = ({
             return updated;
           }
         } else {
-          // Aggressively reset amount to 0 if deselected, regardless of current value
-          // Also handle 'paymentAmount' field which is used by Credit grid in Classic
-          const { updated, changed } = buildDeselectedRecord(record, isFieldReadOnly);
+          // The amounts go back to the delivered values with the other edits (buildDiscardedEdits).
+          const { updated, changed } = buildDeselectedRecord(record);
           if (changed) {
             record = updated;
             recordsChanged = true;
@@ -3836,6 +3744,11 @@ const WindowReferenceGrid = ({
   // Live handles the controller reads at call time, refreshed every render so the
   // controller identity stays stable (the modal keeps it in a registry) while it
   // always operates on the current rows / selection / datasource handles.
+  // A process grid gets no `fields`: the script reads the tab's fields (`grid.getFieldByColumnName`).
+  const scriptGridFields = useMemo(
+    () => buildScriptGridFields(stableWindowReferenceTab?.fields),
+    [stableWindowReferenceTab?.fields]
+  );
   const gridApiRef = useRef<EmbeddedGridApi>({
     rows: localRecords,
     refetch,
@@ -3854,7 +3767,7 @@ const WindowReferenceGrid = ({
     setScriptDisabled,
     refetch,
     criteria: datasourceOptions?.criteria,
-    fields,
+    fields: fields ?? scriptGridFields,
     handleRowSelection,
     handleClearSelections,
     handleRecordChange,

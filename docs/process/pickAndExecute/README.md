@@ -841,8 +841,14 @@ of showing a stale one. Scripts can also call `grid.setEditValue`.
 
 **Deselecting discards the row edits.** As Classic `selectionChanged` (`discardEdits`), a deselected row gets back the
 values the datasource delivered, once the selection scripts ran: the user edits and the script writes are dropped,
-labels included (`buildDiscardedEdits`, from the rows kept on each delivery). The amount fields (`payment`, `amount`,
-`paymentAmount`) stay with the deselect reset of `buildDeselectedRecord`. No validator or cell hook runs, as in Classic.
+labels included (`buildDiscardedEdits`, from the rows kept on each delivery). `amount` and `paymentAmount` go back to
+the delivered value too; only the selection fields (`obSelected`, `payment`) stay with the deselect reset of
+`buildDeselectedRecord`. No validator or cell hook runs, as in Classic.
+
+**The platform never zeroes an amount.** As Classic, a row out of the selection keeps the `amount` / `paymentAmount`
+the datasource delivered, on load and on deselect. A payment grid gets `0` for its unselected rows from its own
+datasource (Add Payment, credit to use) and its selection script writes the paid amount. A grid whose `amount` is a
+value of the row (Service Order Line Relation, the line amount) shows it whether the row is selected or not.
 
 **Selection scripts ported (com.etendoerp.metadata.template).** The values a selected row gets come from each
 process's Classic selection function, ported as `EM_ETMETA_PAYSCRIPT_LOGIC` + the grid parameter's

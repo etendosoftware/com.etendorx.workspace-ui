@@ -1320,6 +1320,18 @@ export function createSectionProxy(groupId: string, controller: FieldController)
   };
 }
 
+/**
+ * Classic `item.canvas.viewGrid.view`: the grid of a form item knows the view of its form (the parameter window),
+ * as the grid `onGridLoad` receives does. `item.canvas` is only read when it is a plain value: without a grid
+ * resolver it is a getter that throws.
+ */
+function linkGridToView(item: ItemProxy, view: unknown): void {
+  if (!view) return;
+  const canvas = Object.getOwnPropertyDescriptor(item, "canvas")?.value as CanvasProxy | undefined;
+  const grid = canvas?.viewGrid;
+  if (grid && !grid.view) grid.view = view;
+}
+
 export function createFormProxy(
   form: FormHandle,
   parameters: ParametersMap | undefined,
@@ -1334,7 +1346,9 @@ export function createFormProxy(
         return createSectionProxy(name, controller);
       }
       const key = parameter?.name ?? name;
-      return createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
+      const item = createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
+      linkGridToView(item, formProxy.paramWindow);
+      return item;
     },
     getValues: () => valuesWithColumnNames(form.getValues() as Record<string, unknown>, parameters),
     redraw: () => {

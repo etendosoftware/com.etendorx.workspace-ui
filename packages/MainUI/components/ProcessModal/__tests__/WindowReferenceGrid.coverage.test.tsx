@@ -18,7 +18,6 @@ import {
   mergeCurrentValuesIntoParams,
   resolveParentContextId,
   updateLocalRecordFromSelection,
-  resetLocalRecordFields,
   applyDynamicKeys,
   buildValidColumnNames,
   applyRecordValues,
@@ -55,9 +54,7 @@ import {
   decideDatasourceSync,
   publishDeliveredRows,
   syncGridSelectionToLocalRecords,
-  shouldDeferInitialZeroing,
   syncPersistentSelection,
-  buildIsFieldReadOnly,
   findMatchingRecord,
   isFieldVisibleForContext,
 } from "../WindowReferenceGrid";
@@ -129,27 +126,6 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       const record = { id: "1", amount: 2.07 };
       const selection = { id: "1", amount: 2.07 };
       expect(updateLocalRecordFromSelection(record as any, selection)).toBeNull();
-    });
-
-    it("resetLocalRecordFields should reset specific fields", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const reset = resetLocalRecordFields(record as any);
-      expect(reset?.amount).toBe(0);
-      expect(reset?.paymentAmount).toBe(0);
-    });
-
-    it("resetLocalRecordFields should preserve a read-only amount and still zero an editable field", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const isFieldReadOnly = (fieldName: string) => fieldName === "amount";
-      const reset = resetLocalRecordFields(record as any, isFieldReadOnly);
-      expect(reset?.amount).toBe(10); // read-only invoice amount is kept
-      expect(reset?.paymentAmount).toBe(0); // editable field still zeroed
-    });
-
-    it("resetLocalRecordFields should return null when every resettable field is read-only", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const reset = resetLocalRecordFields(record as any, () => true);
-      expect(reset).toBeNull();
     });
 
     it("applyDynamicKeys should apply org and client keys", () => {
@@ -378,18 +354,12 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       expect(changed).toBe(true);
     });
 
-    it("resets amount to 0 when non-zero", () => {
-      const record = { id: "1", amount: 50 } as EntityData;
+    it("keeps amount and paymentAmount: they go back to the delivered values, as Classic discardEdits", () => {
+      const record = { id: "1", amount: 50, paymentAmount: 75 } as EntityData;
       const { updated, changed } = buildDeselectedRecord(record);
-      expect(updated.amount).toBe(0);
-      expect(changed).toBe(true);
-    });
-
-    it("resets paymentAmount to 0 when non-zero", () => {
-      const record = { id: "1", paymentAmount: 75 } as EntityData;
-      const { updated, changed } = buildDeselectedRecord(record);
-      expect(updated.paymentAmount).toBe(0);
-      expect(changed).toBe(true);
+      expect(changed).toBe(false);
+      expect(updated.amount).toBe(50);
+      expect(updated.paymentAmount).toBe(75);
     });
 
     it("does not mutate record when all fields are already reset", () => {
@@ -399,31 +369,12 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       expect(updated).toEqual(record);
     });
 
-    it("resets all payment fields at once", () => {
+    it("resets the selection fields at once and leaves the amounts", () => {
       const record = { id: "1", obSelected: true, payment: 10, amount: 20, paymentAmount: 30 } as EntityData;
       const { updated, changed } = buildDeselectedRecord(record);
       expect(changed).toBe(true);
       expect(updated.obSelected).toBe(false);
       expect(updated.payment).toBe(0);
-      expect(updated.amount).toBe(0);
-      expect(updated.paymentAmount).toBe(0);
-    });
-
-    it("preserves a read-only amount and still zeroes an editable paymentAmount", () => {
-      const record = { id: "1", obSelected: true, amount: 20, paymentAmount: 30 } as EntityData;
-      const isFieldReadOnly = (field: string) => field === "amount";
-      const { updated, changed } = buildDeselectedRecord(record, isFieldReadOnly);
-      expect(changed).toBe(true);
-      expect(updated.obSelected).toBe(false);
-      expect(updated.amount).toBe(20);
-      expect(updated.paymentAmount).toBe(0);
-    });
-
-    it("does not zero any amount field when every field is read-only (obSelected still clears)", () => {
-      const record = { id: "1", obSelected: true, amount: 20, paymentAmount: 30 } as EntityData;
-      const { updated, changed } = buildDeselectedRecord(record, () => true);
-      expect(changed).toBe(true);
-      expect(updated.obSelected).toBe(false);
       expect(updated.amount).toBe(20);
       expect(updated.paymentAmount).toBe(30);
     });
@@ -508,19 +459,15 @@ describe("syncGridSelectionToLocalRecords", () => {
     expect(updated[0].amount).toBe(50);
   });
 
-  it("resets amount and paymentAmount for records not present in externalSelection", () => {
+  it("keeps the amounts of records not present in externalSelection, as Classic", () => {
     const setLocalRecords = jest.fn();
     const localRecords = [makeRecord({ id: "2", amount: 100, paymentAmount: 20 })];
     syncGridSelectionToLocalRecords([], localRecords, setLocalRecords);
-    expect(setLocalRecords).toHaveBeenCalledTimes(1);
-    const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
-    expect(updated[0].amount).toBe(0);
-    expect(updated[0].paymentAmount).toBe(0);
+    expect(setLocalRecords).not.toHaveBeenCalled();
   });
 
   it("does not call setLocalRecords when nothing changed", () => {
     const setLocalRecords = jest.fn();
-    // Record already at default zeroed values — resetLocalRecordFields returns null (no change)
     const localRecords = [makeRecord({ id: "1", amount: 0, paymentAmount: 0, obSelected: false })];
     syncGridSelectionToLocalRecords([], localRecords, setLocalRecords);
     expect(setLocalRecords).not.toHaveBeenCalled();
@@ -543,41 +490,9 @@ describe("syncGridSelectionToLocalRecords", () => {
     expect(setLocalRecords).toHaveBeenCalledTimes(1);
     const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
     expect(updated[0].amount).toBe(30);
-    // record id=2 not in selection → reset amount/paymentAmount
-    expect(updated[1].amount).toBe(0);
-    expect(updated[1].paymentAmount).toBe(0);
-  });
-
-  it("keeps a read-only amount on unselected rows while zeroing the editable field", () => {
-    const setLocalRecords = jest.fn();
-    const localRecords = [makeRecord({ id: "2", amount: 100, paymentAmount: 20 })];
-    const isFieldReadOnly = (fieldName: string) => fieldName === "amount";
-    syncGridSelectionToLocalRecords([], localRecords, setLocalRecords, isFieldReadOnly);
-    expect(setLocalRecords).toHaveBeenCalledTimes(1);
-    const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
-    expect(updated[0].amount).toBe(100); // read-only invoice amount preserved
-    expect(updated[0].paymentAmount).toBe(0); // editable field still zeroed
-  });
-});
-
-describe("shouldDeferInitialZeroing", () => {
-  const preSelected = [{ id: "1", amount: 100, obSelected: true }] as EntityData[];
-  const notSelected = [{ id: "1", amount: 100, obSelected: false }] as EntityData[];
-
-  it("defers the initial empty pass while a backend pre-selected row is pending", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [], false)).toBe(true);
-  });
-
-  it("does not defer once a real (non-empty) selection has arrived", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [{ id: "1" }], false)).toBe(false);
-  });
-
-  it("does not defer after reconciliation (later updates behave normally)", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [], true)).toBe(false);
-  });
-
-  it("does not defer when no row is pre-selected (no regression for plain grids)", () => {
-    expect(shouldDeferInitialZeroing(notSelected, [], false)).toBe(false);
+    // record id=2 not in selection keeps its values
+    expect(updated[1].amount).toBe(99);
+    expect(updated[1].paymentAmount).toBe(5);
   });
 });
 
@@ -644,9 +559,9 @@ describe("buildDiscardedEdits", () => {
     });
   });
 
-  it("leaves the amount fields and the selection flag to the deselect reset", () => {
+  it("gives back the delivered amount and leaves the selection fields to the deselect reset", () => {
     const current: EntityData = { ...delivered, amount: 5, payment: 5, obSelected: false };
-    expect(buildDiscardedEdits(current, delivered)).toBeNull();
+    expect(buildDiscardedEdits(current, delivered)).toEqual({ amount: 0 });
   });
 
   it("restores nothing for an unedited row or a row that was never delivered", () => {
@@ -781,20 +696,6 @@ describe("decideDatasourceSync", () => {
     const decision = decideDatasourceSync(undefined, true, "");
     expect(decision.shouldSync).toBe(true);
     expect(decision.signature).toBe("[]");
-  });
-});
-
-describe("buildIsFieldReadOnly", () => {
-  it("returns true only for fields flagged read-only in the map", () => {
-    const isFieldReadOnly = buildIsFieldReadOnly({ amount: true, paymentAmount: false });
-    expect(isFieldReadOnly("amount")).toBe(true);
-    expect(isFieldReadOnly("paymentAmount")).toBe(false);
-    expect(isFieldReadOnly("unknown")).toBe(false);
-  });
-
-  it("treats every field as editable when the map is missing or empty", () => {
-    expect(buildIsFieldReadOnly(undefined)("amount")).toBe(false);
-    expect(buildIsFieldReadOnly({})("amount")).toBe(false);
   });
 });
 

@@ -15,9 +15,9 @@
  *************************************************************************
  */
 
-import type { EntityData } from "@workspaceui/api-client/src/api/types";
+import type { EntityData, Field } from "@workspaceui/api-client/src/api/types";
 import type { ColumnOnChange, ColumnValidator } from "@/utils/processes/definition/scriptProxies";
-import { createEmbeddedGridController } from "../WindowReferenceGrid";
+import { buildScriptGridFields, createEmbeddedGridController, resolveColName } from "../WindowReferenceGrid";
 
 const ROWS: EntityData[] = [
   { id: "1", quantity: 2, amount: 20 } as unknown as EntityData,
@@ -176,5 +176,68 @@ describe("createEmbeddedGridController", () => {
     // hqlName / inputName variants resolve too.
     expect(controller.getEditedCell(0, { hqlName: "quantity" })).toBe(2);
     expect(controller.getEditedCell(0, { inputName: "amount" })).toBe(20);
+  });
+});
+
+describe("resolveColName", () => {
+  const record = { discountsAmount: 3, amount: 20 };
+
+  it("returns a column given as a name", () => {
+    expect(resolveColName("amount", record)).toBe("amount");
+  });
+
+  it("reads a field object by the record property in its name, as Classic", () => {
+    // An HQL table field: its hqlName and columnName differ from the property the rows carry.
+    const field = { name: "discountsAmount", hqlName: "discountAmount", columnName: "discountsAmt" };
+    expect(resolveColName(field, record)).toBe("discountsAmount");
+  });
+
+  it("falls back to the identifier the record has", () => {
+    expect(resolveColName({ name: "Amount", hqlName: "amount", columnName: "amount" }, record)).toBe("amount");
+  });
+
+  it("takes the first identifier when the record has none of them or there is no record", () => {
+    expect(resolveColName({ hqlName: "missing", columnName: "other" }, record)).toBe("missing");
+    expect(resolveColName({ columnName: "amount" })).toBe("amount");
+    expect(resolveColName({})).toBe("");
+  });
+});
+
+describe("buildScriptGridFields", () => {
+  it("builds Classic grid fields: the property as name and the label as title", () => {
+    const tabFields = {
+      discountsAmount: { name: "Discount Amount", columnName: "discountsAmt", hqlName: "discountAmount" },
+    } as unknown as Record<string, Field>;
+    expect(buildScriptGridFields(tabFields)).toEqual([
+      { name: "discountsAmount", title: "Discount Amount", columnName: "discountsAmt", hqlName: "discountAmount" },
+    ]);
+  });
+
+  it("returns no fields for a tab without fields", () => {
+    expect(buildScriptGridFields(undefined)).toEqual([]);
+  });
+});
+
+describe("getFieldByColumnName + getEditedCell over an HQL table", () => {
+  it("finds the field by column name and reads the row by its property", () => {
+    const rows = [{ id: "1", discountsAmount: 3 }] as unknown as EntityData[];
+    const fields = buildScriptGridFields({
+      discountsAmount: { name: "Discount Amount", columnName: "discountsAmt", hqlName: "discountAmount" },
+    } as unknown as Record<string, Field>);
+    const controller = createEmbeddedGridController(
+      () => ({ rows, fields }) as never,
+      () => [],
+      {
+        dataArrived: [],
+        selectionChanged: [],
+        recordChange: [],
+        selectionToggle: [],
+        columnOnChange: new Map(),
+        columnValidator: new Map(),
+      }
+    );
+    const field = controller.getFieldByColumnName("discountsAmt") as Record<string, unknown>;
+    expect(field.name).toBe("discountsAmount");
+    expect(controller.getEditedCell(0, field)).toBe(3);
   });
 });

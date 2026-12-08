@@ -23,6 +23,7 @@ import {
   type GridResolver,
   type MessageBarHandle,
   type ViewData,
+  type ViewProxy,
 } from "../scriptProxies";
 import { compileParameterHook } from "../compileParameterHook";
 
@@ -1370,6 +1371,33 @@ describe("scriptProxies", () => {
 
       const viewGrid = view.theForm.getItem("amount").canvas?.viewGrid;
       expect(viewGrid?.getSelectedRecords()).toEqual([row("9")]);
+    });
+
+    it("gives the grid of a form item the view of its form (Classic canvas.viewGrid.view)", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
+      const resolver: GridResolver = jest.fn(() => makeGridController());
+      const view = createViewProxy(handle, PARAMETERS, { messageBar, gridResolver: resolver });
+
+      const viewGrid = view.theForm.getItem("amount").canvas?.viewGrid;
+      expect(viewGrid?.view).toBe(view);
+      expect((viewGrid?.view as ViewProxy).theForm).toBe(view.theForm);
+    });
+
+    it("leaves the item grid without a view when the form belongs to no view", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const resolver: GridResolver = jest.fn(() => makeGridController());
+      const form = createFormProxy(handle, PARAMETERS, undefined, resolver);
+
+      expect(form.getItem("amount").canvas?.viewGrid?.view).toBeUndefined();
+    });
+
+    it("does not read the canvas of an item without a grid resolver", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
+      const view = createViewProxy(handle, PARAMETERS, { messageBar });
+
+      expect(() => view.theForm.getItem("amount")).not.toThrow();
     });
   });
 
