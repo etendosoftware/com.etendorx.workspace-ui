@@ -82,6 +82,19 @@ describe("buildManualHandlerCall", () => {
     expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
   });
 
+  it("gives the window Classic getView(tabId), refresh() and the launching tabId", () => {
+    const executeJSON = jest.fn();
+    const { standardWindow } = buildManualHandlerCall(view(), jest.fn(), { Utilities: { Action: { executeJSON } } });
+    const tabView = (standardWindow.getView as (tabId: string) => Record<string, unknown>)("263");
+
+    expect(tabView).toBe(standardWindow.view);
+    expect((standardWindow.activeView as Record<string, unknown>).tabId).toBe("263");
+    (tabView.refresh as () => void)();
+    (standardWindow.refresh as () => void)();
+    expect(executeJSON).toHaveBeenCalledTimes(2);
+    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
+  });
+
   it("shows the handler's window messages as a window notification", () => {
     const executeJSON = jest.fn();
     const { params } = buildManualHandlerCall(view(), jest.fn(), { Utilities: { Action: { executeJSON } } });

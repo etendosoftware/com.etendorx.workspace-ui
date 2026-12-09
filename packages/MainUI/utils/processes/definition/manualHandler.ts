@@ -94,13 +94,19 @@ export function windowMessageBar(ob: unknown) {
  */
 export function buildManualHandlerCall(view: ManualProcessView, handler: unknown, ob: unknown): ManualHandlerCall {
   const processDefinition = view.processDefinition;
+  const sourceView = view.sourceView as Record<string, unknown> | undefined;
+  const refreshGrid = () => runWindowActions(ob, [{ [REFRESH_GRID]: {} }]);
   const contextView = {
-    ...(view.sourceView as Record<string, unknown> | undefined),
+    ...sourceView,
+    // Classic `view.activeView.tabId`: the tab the process was launched from.
+    tabId: sourceView?.tabId ?? sourceView?.id,
     viewGrid: {
       getSelectedRecords: () => view.hookData?.selectedRecords ?? [],
-      refreshGrid: () => runWindowActions(ob, [{ [REFRESH_GRID]: {} }]),
+      refreshGrid,
     },
     messageBar: windowMessageBar(ob),
+    // Classic `view.view.refresh()`: reloads the launching tab.
+    refresh: refreshGrid,
   };
   const params = {
     paramWindow: true,
@@ -118,6 +124,9 @@ export function buildManualHandlerCall(view: ManualProcessView, handler: unknown
     activeView: contextView,
     // Classic `standardWindow.getProcessOwnerView(processId)`: the view whose button launched the process.
     getProcessOwnerView: () => contextView,
+    // Classic `standardWindow.getView(tabId)`: the only tab reachable from the dialog is the launching one.
+    getView: () => contextView,
+    refresh: refreshGrid,
   };
   return { params, standardWindow };
 }
