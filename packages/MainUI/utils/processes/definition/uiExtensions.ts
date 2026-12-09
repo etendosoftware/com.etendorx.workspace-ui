@@ -44,9 +44,45 @@ const NO_MODULES: UiExtensionModule[] = [];
 let pending: Promise<UiExtensionModule[]> | null = null;
 
 /** Forgets the scripts and failures of the session, so the next consumer requests them again. */
+/** Attribute that marks the `<style>` elements of the module style sheets (its value names the sheet). */
+export const MODULE_STYLE_ATTRIBUTE = "data-newui-module-style";
+
+function styleElements(): HTMLStyleElement[] {
+  if (typeof document === "undefined") return [];
+  return [...document.head.querySelectorAll<HTMLStyleElement>(`style[${MODULE_STYLE_ATTRIBUTE}]`)];
+}
+
+/**
+ * Adds the style sheets the modules declare (manifest `styles`) to the page, once each: a sheet already present is
+ * replaced with the deployed code. Classic loads the style sheets of its modules the same way, once for the session.
+ *
+ * @param modules the modules of the extension API, in load order
+ */
+export function applyUiExtensionStyles(modules: UiExtensionModule[]): void {
+  if (typeof document === "undefined") return;
+  const present = new Map(styleElements().map((element) => [element.getAttribute(MODULE_STYLE_ATTRIBUTE), element]));
+  for (const module of modules) {
+    for (const style of module.styles ?? []) {
+      const name = sourceName(module, style.path);
+      const element = present.get(name) ?? document.createElement("style");
+      element.setAttribute(MODULE_STYLE_ATTRIBUTE, name);
+      element.textContent = style.code;
+      if (!element.isConnected) document.head.appendChild(element);
+    }
+  }
+}
+
+/** Removes the module style sheets from the page (the session ended). */
+export function removeUiExtensionStyles(): void {
+  for (const element of styleElements()) {
+    element.remove();
+  }
+}
+
 export function resetUiExtensions(): void {
   pending = null;
   clearUiExtensionFailures();
+  removeUiExtensionStyles();
 }
 
 registerSessionReset(resetUiExtensions);
@@ -101,6 +137,10 @@ export function loadUiExtensions(): Promise<UiExtensionModule[]> {
     pending = fetchUiExtensions()
       .then(keepSupported)
       .then(keepValidSyntax)
+      .then((modules) => {
+        applyUiExtensionStyles(modules);
+        return modules;
+      })
       .catch((error) => {
         logger.error("[uiExtensions] Failed to load the module extension scripts", error);
         pending = null;

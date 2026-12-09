@@ -42,6 +42,8 @@ export default {
     "^@workspaceui/componentlibrary(.*)$": "<rootDir>/../ComponentLibrary/src$1",
     "^react-markdown$": "<rootDir>/__mocks__/react-markdown.js",
     "^remark-gfm$": "<rootDir>/__mocks__/remark-gfm.js",
+    // htm resolves to its ES module build under jsdom's "browser" condition; Jest runs the CommonJS one.
+    "^htm$": "<rootDir>/../../node_modules/htm/dist/htm.js",
     "\\.svg\\?url$": "<rootDir>/__mocks__/svgUrlMock.js",
     "\\.svg$": "<rootDir>/__mocks__/svgMock.js",
     "\\.(css|less|scss|sass)$": "<rootDir>/__mocks__/cssMock.js",

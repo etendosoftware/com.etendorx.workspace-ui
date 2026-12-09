@@ -1,6 +1,12 @@
 import { fetchUiExtensions } from "@workspaceui/api-client/src/api/uiExtensions";
 import { renderHook, waitFor } from "@testing-library/react";
-import { applyUiExtensions, loadUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
+import {
+  MODULE_STYLE_ATTRIBUTE,
+  applyUiExtensionStyles,
+  applyUiExtensions,
+  loadUiExtensions,
+  useUiExtensions,
+} from "@/utils/processes/definition/uiExtensions";
 import { resetSessionState } from "@/utils/session/resetSessionState";
 import { logger } from "@/utils/logger";
 import { getUiExtensionFailures } from "@/utils/processes/definition/uiExtensionFailures";
@@ -96,6 +102,45 @@ describe("loadUiExtensions", () => {
 
     resetSessionState();
     expect(getUiExtensionFailures()).toEqual([]);
+  });
+});
+
+describe("module style sheets", () => {
+  const moduleStyles = (javaPackage: string, css: string) => ({
+    ...moduleWith(javaPackage, ""),
+    styles: [{ path: "main.css", code: css }],
+  });
+  const injected = () => [...document.head.querySelectorAll(`style[${MODULE_STYLE_ATTRIBUTE}]`)];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetSessionState();
+  });
+
+  it("adds the declared style sheets once the modules load, one <style> per sheet", async () => {
+    mockedFetch.mockResolvedValue([moduleStyles("com.acme", ".acme { color: red; }"), moduleWith("plain", "")]);
+
+    await loadUiExtensions();
+
+    expect(injected()).toHaveLength(1);
+    expect(injected()[0].getAttribute(MODULE_STYLE_ATTRIBUTE)).toBe("newui/com.acme/main.css");
+    expect(injected()[0].textContent).toBe(".acme { color: red; }");
+  });
+
+  it("replaces a sheet already present instead of adding it twice", () => {
+    applyUiExtensionStyles([moduleStyles("com.acme", ".a {}")]);
+    applyUiExtensionStyles([moduleStyles("com.acme", ".b {}")]);
+
+    expect(injected()).toHaveLength(1);
+    expect(injected()[0].textContent).toBe(".b {}");
+  });
+
+  it("removes the sheets when the session ends", () => {
+    applyUiExtensionStyles([moduleStyles("com.acme", ".a {}")]);
+
+    resetSessionState();
+
+    expect(injected()).toHaveLength(0);
   });
 });
 

@@ -32,6 +32,8 @@ export interface UiExtensionModule {
   /** Version of the extension API the module was written against. */
   apiVersion: number;
   files: UiExtensionFile[];
+  /** Style sheets the module's components need (manifest `styles`); absent from older servers. */
+  styles?: UiExtensionFile[];
 }
 
 export interface UiExtensionsResponse {

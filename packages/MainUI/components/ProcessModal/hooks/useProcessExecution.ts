@@ -38,7 +38,7 @@ import {
 } from "@/utils/processes/definition/constants";
 import { logger } from "@/utils/logger";
 import { useTranslation } from "@/hooks/useTranslation";
-import { parseSmartClientMessage } from "../Custom/shared/processModalUtils";
+import { parseSmartClientMessage } from "../moduleComponents/processModalUtils";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { setWindowInUrl } from "@/utils/url/utils";
 import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";

@@ -44,9 +44,6 @@ import {
   useSelected,
   useTranslation,
   useProcessCallouts,
-  useWarehousePlugin,
-  usesCustomComponent,
-  getCustomComponent,
   // Next.js
   useRouter,
   useSearchParams,
@@ -112,6 +109,8 @@ import { ToastContent } from "../ToastContent";
 import WindowReferenceGrid from "./WindowReferenceGrid";
 import ProcessDialogHost from "./ProcessDialogHost";
 import ParameterDialogHost from "./ParameterDialogHost";
+import ModuleComponentHost, { useModuleComponentRequest } from "./moduleComponents/ModuleComponentHost";
+import { clearModuleComponents } from "@/utils/processes/definition/moduleComponentStore";
 import ProcessMessageBar from "./ProcessMessageBar";
 import ProcessParameterSelector from "./selectors/ProcessParameterSelector";
 import { useProcessPayload, isDateReference, convertParameterDateFields } from "./hooks/useProcessPayload";
@@ -432,13 +431,11 @@ function ProcessDefinitionModalContent({
   }, [open, processDefinition.etmetaPayscriptLogic, processScriptContext]);
 
   // Module extension scripts (web/<javaPackage>/newui/ of each module) register their functions on this
-  // opening's OB, under the names the dictionary references. Custom-component processes keep their current path,
-  // and so does a manual process unless its Classic handler is bound (see manualHandler.ts). The files run after
+  // opening's OB, under the names the dictionary references. A manual process keeps its current path unless its
+  // Classic handler is bound (see manualHandler.ts). The files run after
   // the module scope (they never re-evaluate it nor reset its state) and synchronously, so the hooks below bind to
   // them in the same render the scripts arrive.
-  const bindsModuleScripts =
-    !usesCustomComponent(processDefinition) &&
-    (!isManualProcess(processDefinition) || bindsManualHandler(processDefinition));
+  const bindsModuleScripts = !isManualProcess(processDefinition) || bindsManualHandler(processDefinition);
   const uiExtensions = useUiExtensions(open && bindsModuleScripts);
   const classicHookRunner = useMemo(() => {
     if (!uiExtensions.ready) {
@@ -481,30 +478,6 @@ function ProcessDefinitionModalContent({
 
   const [gridRefreshKey, setGridRefreshKey] = useState(0);
 
-  // Custom-component processes (em_etmeta_custom_component) provide their own UI
-  // built from the schema their onLoad returns. The flag is declarative, so a
-  // standard process never runs its onLoad just to be classified.
-  const isCustomComponent = usesCustomComponent(processDefinition);
-
-  // Warehouse plugin — evaluated only for custom-component processes; its onLoad
-  // returns the schema (type: 'warehouseProcess') used to render GenericWarehouseProcess.
-  const selectedRecordsForPlugin = useMemo(() => (tab && graph ? graph.getSelectedMultiple(tab) : []), [graph, tab]);
-
-  const {
-    schema: warehouseSchema,
-    payscriptPlugin: warehousePayscriptPlugin,
-    effectiveOnProcess: warehouseOnProcess,
-    loading: warehousePluginLoading,
-  } = useWarehousePlugin({
-    processId,
-    isCustomComponent,
-    onLoadCode: etmetaOnload ?? undefined,
-    onProcessCode: typeof etmetaOnprocess === "string" ? etmetaOnprocess : undefined,
-    processDefinition: processDefinition as Record<string, unknown>,
-    selectedRecords: selectedRecordsForPlugin as { id: string }[],
-    token: token ?? "",
-  });
-
   const [parameters, setParameters] = useState(initialProcessParameters(button.processDefinition));
   const [result, setResult] = useState<ExecuteProcessResult | null>(null);
   const isFinalSuccess = result?.success === true && !result?.keepOpen;
@@ -520,6 +493,13 @@ function ProcessDefinitionModalContent({
   // has to know when a message exists to give the chrome (and the bar) back.
   const processStack = useSyncExternalStore(subscribeProcessStack, getProcessStack, getProcessStack);
   const isTopmostModal = isTopmostProcessModal(processStack, stackEntryId);
+
+  // A component a module script opened (openComponent) replaces the dialog content while it is open, where the New UI
+  // rendered its own process components. Closing the topmost dialog closes a component left open.
+  const moduleComponentRequest = useModuleComponentRequest();
+  useEffect(() => {
+    if (!open && isTopmostModal) clearModuleComponents();
+  }, [open, isTopmostModal]);
   const hasMessageBarMessage = useSyncExternalStore(
     subscribeMessageBar,
     () => getMessageBarState() !== null,
@@ -1645,18 +1625,12 @@ function ProcessDefinitionModalContent({
 
     const fetchOptions = async () => {
       if (!open) return;
-      if (warehousePluginLoading) return;
-      if (warehouseSchema) {
-        setLoading(false);
-        return;
-      }
       // Run onLoad (and the field validation it can trigger) only AFTER the async
       // process-defaults / FIC seed completes. Classic seeds synchronously before
       // onLoad; running it on an unseeded form leaves all context undefined, so
       // imperative show/hide (e.g. the multicurrency fields) no-ops and mandatory
       // fields flag on open. The effect re-runs once initializationLoading flips to
-      // false (it is a dependency below). Warehouse-plugin processes return earlier
-      // and never reach this gate.
+      // false (it is a dependency below).
       if (initializationLoading) return;
       // Wait for the module extension scripts, as Classic has its global JavaScript loaded before any process
       // opens: an onLoad bound to a module script must not run (or be skipped) before the scripts arrive.
@@ -1697,8 +1671,6 @@ function ProcessDefinitionModalContent({
     tab,
     onLoadScripts,
     scriptHookContext,
-    warehousePluginLoading,
-    warehouseSchema,
     handleOnLoadResult,
     form,
     parameters,
@@ -2137,8 +2109,14 @@ function ProcessDefinitionModalContent({
   );
 
   const renderModalContent = () => {
-    if (warehousePluginLoading && isCustomComponent) {
-      return renderBareOverlay();
+    if (moduleComponentRequest && isTopmostModal) {
+      return (
+        <ModuleComponentHost
+          request={moduleComponentRequest}
+          openTab={handleNavigateToTab}
+          data-testid="ModuleComponentHost__761503"
+        />
+      );
     }
 
     // Direct-execute: no dialog at all while onProcess runs. Once a result lands
@@ -2151,23 +2129,6 @@ function ProcessDefinitionModalContent({
       })
     ) {
       return renderBareOverlay();
-    }
-
-    // Custom-component processes render the component registered for their schema type. The lookup
-    // replaces what used to be a direct branch on the single warehouse component.
-    const CustomComponent = getCustomComponent(warehouseSchema?.type);
-    if (warehouseSchema && CustomComponent) {
-      return (
-        <CustomComponent
-          schema={warehouseSchema}
-          payscriptPlugin={warehousePayscriptPlugin}
-          onProcessCode={warehouseOnProcess}
-          processId={processId}
-          onClose={handleClose}
-          onSuccess={onSuccess}
-          data-testid="GenericWarehouseProcess__761503"
-        />
-      );
     }
 
     // Classic parity: Report and Process popups show the process Help text in

@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import type { ModuleComponentRegistry } from "@/utils/processes/definition/moduleComponentStore";
 import type { OB_CONSTANTS } from "./constants";
 import type { OBOnChangeRegistry } from "./onChangeRegistry";
 
@@ -250,6 +251,13 @@ export interface OBDatasource {
 export interface OBNewUI extends Record<string, unknown> {
   /** Marks a hook bound by its Classic name as written with the New UI signature; returns the same function. */
   newUiSignature: <T>(fn: T) => T;
+  /** The React components the module files register by name (`OB.NewUI.components.register(name, Component)`). */
+  components: ModuleComponentRegistry;
+  /**
+   * Shows a registered component and resolves with the value it passes to `onClose`. Set on the `OB` of a process
+   * script context; the same function is the script-scope `openComponent`.
+   */
+  openComponent?: (name: string, props?: Record<string, unknown>) => Promise<unknown>;
 }
 
 export interface OBShim {

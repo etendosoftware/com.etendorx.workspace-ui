@@ -29,8 +29,6 @@ export { useProcessInitializationState } from "@/hooks/useProcessInitialState";
 export { useSelected } from "@/hooks/useSelected";
 export { useTranslation } from "@/hooks/useTranslation";
 export { useProcessCallouts } from "./callouts/useProcessCallouts";
-export { useWarehousePlugin, usesCustomComponent } from "./Custom/GenericWarehouseProcess";
-export { getCustomComponent, isRegisteredCustomSchema } from "./Custom/registry";
 
 // --- Next.js navigation ---
 export { useRouter, useSearchParams } from "next/navigation";
@@ -78,7 +76,7 @@ export {
 export { registerPayScriptDSL } from "./callouts/genericPayScriptCallout";
 export { createOBShim } from "@/utils/ob/obShim";
 export { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
-export { parseSmartClientMessage } from "./Custom/shared/processModalUtils";
+export { parseSmartClientMessage } from "./moduleComponents/processModalUtils";
 
 // --- Constants ---
 export {
@@ -100,7 +98,6 @@ export {
 } from "@/utils/processes/definition/pickAndExecute";
 
 // --- Components ---
-export { GenericWarehouseProcess } from "./Custom/GenericWarehouseProcess";
 export { ToastContent } from "@/components/ToastContent";
 
 // --- Types ---

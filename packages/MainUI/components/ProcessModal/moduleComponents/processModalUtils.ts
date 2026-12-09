@@ -15,8 +15,8 @@
  */
 
 /**
- * @fileoverview Shared utilities and types for custom process modal components
- * (PackingProcess, PickValidateProcess, and future custom processes).
+ * @fileoverview Shared utilities and types of the module components (`kit.utils`, see ./kit.ts) and of the process
+ * result handling.
  */
 
 // ---------------------------------------------------------------------------

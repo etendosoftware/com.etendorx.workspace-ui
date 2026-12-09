@@ -24,6 +24,7 @@ import type { OBShim } from "@/utils/ob/types";
 import { dispatchBuiltinAction } from "@/utils/processes/definition/actionDispatcherStore";
 import { dialogScriptApi, type DialogScriptApi } from "@/utils/processes/definition/dialogs";
 import { openParameterDialog } from "@/utils/processes/definition/parameterDialogStore";
+import { createOpenComponent } from "@/utils/processes/definition/moduleComponentStore";
 import { messageBar } from "@/utils/processes/definition/messageBarStore";
 import type {
   FooterButtonAction,
@@ -195,6 +196,13 @@ export interface ProcessScriptContext {
    * `OB.Utilities.Action.set(<name>, ...)` for a data-only custom response action.
    */
   openDynamicForm: typeof openParameterDialog;
+
+  /**
+   * Shows a React component a module registered with `OB.NewUI.components.register(name, Component)` and resolves
+   * with the value the component passes to `onClose`. The module equivalent of a Classic module opening its own
+   * `isc.OBPopup`. See `moduleComponentStore.ts`.
+   */
+  openComponent: (name: string, props?: Record<string, unknown>) => Promise<unknown>;
 }
 
 /**
@@ -323,6 +331,10 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     classicHost,
   });
 
+  // Module components open through the registry of this dialog's OB and use this dialog's kernel call.
+  const openComponent = createOpenComponent(OB.NewUI.components, { callAction, OB });
+  OB.NewUI.openComponent = openComponent;
+
   return {
     callAction,
     callDatasource,
@@ -332,6 +344,7 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     messageBar,
     BigDecimal,
     openDynamicForm: openParameterDialog,
+    openComponent,
   };
 }
 

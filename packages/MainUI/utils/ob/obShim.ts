@@ -23,6 +23,7 @@ import {
 } from "@/utils/processes/definition/registryNames";
 import { buildPreferenceKey, getStoredPreference, setStoredPreference } from "@/utils/propertyStore";
 import { persistPreference } from "@/utils/preferences/persistPreference";
+import { createModuleComponentRegistry } from "@/utils/processes/definition/moduleComponentStore";
 import { createAction } from "./action";
 import { createDatasourceManager } from "./datasource";
 import { createFormat } from "./format";
@@ -114,6 +115,9 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),
     User: createUser(deps.user),
     OnChangeRegistry: createOnChangeRegistry(),
-    [NEW_UI_REGISTRY]: { [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature },
+    [NEW_UI_REGISTRY]: {
+      [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature,
+      components: createModuleComponentRegistry(),
+    },
   };
 }
