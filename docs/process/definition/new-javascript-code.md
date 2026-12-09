@@ -653,7 +653,9 @@ client's `/api` proxy, which injects the CSRF token server-side.
   Like Classic it leaves out the display data of the record (`_identifier`, `*$_identifier`, `*$_entries`, `$ref`):
   scripts send this context in the request URL (Match Statement's `MatchStatementOnLoadActionHandler`), and with
   that data it went over the server's header size limit ("Request header is too large", 400), so the matching
-  algorithm never ran.
+  algorithm never ran. It also carries the **auxiliary inputs** the tab computed for the record (Classic adds the
+  view form's `auxInputs` by name, e.g. `ReturnLocator`, which RM Receipt's selection function reads), taken from the
+  tab context of the form or from the selection context of the grid row.
 - **Action methods — live only when a controller is injected by the modal:** `view.refresh()`,
   `view.handleReadOnlyLogic()`, `view.handleButtonsStatus()`, `view.fireOnPause()`,
   `view.selectAllRecords()`, `view.getSelection()`, `view.openProcess(params)`,
