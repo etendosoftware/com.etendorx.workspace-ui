@@ -19,6 +19,9 @@ import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Labels } from "@workspaceui/api-client/src/api/types";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 
+/** Next route with the texts of the login screen, readable before the user logs in. */
+export const LOGIN_LABELS_PATH = "/api/auth/login-labels";
+
 /**
  * Loads the backend message dictionary (AD_MESSAGE labels) for the current
  * language so that label keys (e.g. the ones used by migrated process scripts
@@ -34,6 +37,10 @@ import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
  * requests. On failure the dictionary is left untouched, degrading to the
  * raw-key fallback rather than breaking the render.
  *
+ * Without a token (the login screen) only the texts of the login screen are loaded, from a public route, in the
+ * language of the page or the default one. They are replaced by the whole dictionary once the user logs in, and
+ * again by the login ones when the session ends.
+ *
  * Returns the dictionary together with its setter so the language context can
  * keep exposing `setLabels`.
  */
@@ -44,11 +51,29 @@ export function useBackendLabels(
   const [labels, setLabels] = useState<Labels>({});
 
   useEffect(() => {
-    if (!language || !token) {
+    let cancelled = false;
+
+    if (!token) {
+      fetch(`${LOGIN_LABELS_PATH}?language=${encodeURIComponent(language ?? "")}`)
+        .then((response) => (response.ok ? response.json() : {}))
+        .then((data: Labels) => {
+          if (!cancelled) {
+            setLabels(data);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load the login labels", error);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!language) {
       return;
     }
 
-    let cancelled = false;
     Metadata.getLabels()
       .then((data) => {
         if (!cancelled) {
