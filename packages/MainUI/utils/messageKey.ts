@@ -18,12 +18,31 @@
 /** Prefix of the search key of the interface messages in `AD_MESSAGE` (module `com.etendoerp.metadata`). */
 const MESSAGE_PREFIX = "ETMETA_";
 
+/** Language whose texts are the base messages (`ETMETA_<key>`); every other language has its own messages. */
+const BASE_LANGUAGE_CODE = "EN";
+
 /** Keys whose search key would pass the 60 characters of `AD_MESSAGE.VALUE`: they have a shorter name. */
 const SHORT_NAMES: Record<string, string> = {
   "processModal.gridToolbar.openLegacyReport.popupBlockedTitle": "processModal_openLegacyReport_popupBlockedTitle",
   "processModal.gridToolbar.openLegacyReport.openManually": "processModal_openLegacyReport_openManually",
   "processModal.middlewareToken.errors.unreadableResponse": "processModal_middlewareToken_unreadable",
+  "processModal.middlewareToken.errors.noRecordSelected": "processModal_middlewareToken_noRecordSelected",
+  "processModal.middlewareToken.errors.providerNotFound": "processModal_middlewareToken_providerNotFound",
+  "copilot.assistantSelector.errorNoAssistantsAvailable": "copilot_assistantSelector_errorNoAssistants",
 };
 
-/** Search key of the `AD_MESSAGE` that holds the text of a translation key: `login.title` is `ETMETA_login_title`. */
-export const toMessageKey = (key: string): string => MESSAGE_PREFIX + (SHORT_NAMES[key] ?? key.replace(/\./g, "_"));
+const nameOf = (key: string): string => SHORT_NAMES[key] ?? key.replace(/\./g, "_");
+
+/** Search key of the `AD_MESSAGE` that holds the English text of a translation key: `login.title` is `ETMETA_login_title`. */
+export const toMessageKey = (key: string): string => MESSAGE_PREFIX + nameOf(key);
+
+/**
+ * Search key of the message with the text of a translation key in a language other than English: the language code
+ * goes after the prefix, so `login.title` in `es_ES` is `ETMETA_ES_login_title`. English, or no language, has no
+ * message of its own: its text is the base one. A new language needs only its own messages, not a change here.
+ */
+export const toLocalizedMessageKey = (key: string, language?: string): string | undefined => {
+  const code = language?.split("_")[0]?.toUpperCase();
+  if (!code || code === BASE_LANGUAGE_CODE) return undefined;
+  return `${MESSAGE_PREFIX}${code}_${nameOf(key)}`;
+};

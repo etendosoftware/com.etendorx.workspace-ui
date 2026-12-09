@@ -19,20 +19,27 @@ import type { TranslateFunction } from "./types";
 import { useCallback } from "react";
 import translations, { DEFAULT_LANGUAGE } from "@workspaceui/componentlibrary/src/locales";
 import { useLanguage } from "../contexts/language";
-import { toMessageKey } from "../utils/messageKey";
+import { toLocalizedMessageKey, toMessageKey } from "../utils/messageKey";
 
 export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
   const { language, getLabel } = useLanguage();
 
   const t = useCallback<TranslateFunction>(
     (key) => {
-      // The text of the backend (AD_MESSAGE) comes first; the catalogs of the code are the fallback while
-      // the texts are being moved and while the backend ones are not loaded
-      const messageKey = toMessageKey(key);
+      // The text of the backend (AD_MESSAGE) comes first: the message of the language of the user, then the base
+      // one; the catalogs of the code are the fallback while the backend texts are not loaded
       // Without a language provider (isolated renders) there is no backend dictionary
-      const backendText = getLabel ? getLabel(messageKey) : messageKey;
-      if (backendText !== messageKey) {
-        return backendText;
+      if (getLabel) {
+        const localizedKey = toLocalizedMessageKey(key, language ?? undefined);
+        const localizedText = localizedKey ? getLabel(localizedKey) : undefined;
+        if (localizedKey && localizedText !== localizedKey) {
+          return localizedText as string;
+        }
+        const messageKey = toMessageKey(key);
+        const backendText = getLabel(messageKey);
+        if (backendText !== messageKey) {
+          return backendText;
+        }
       }
 
       const keys = key.split(".");
