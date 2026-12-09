@@ -106,8 +106,18 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
     );
 
   if (isEditing) {
-    const saveButtonAttrs = generateAriaAttributes.actionButton("Save", String(row.original.id), isSaving || hasErrors);
-    const cancelButtonAttrs = generateAriaAttributes.actionButton("Cancel", String(row.original.id), isSaving);
+    const saveButtonAttrs = generateAriaAttributes.actionButton(
+      t("common.save"),
+      String(row.original.id),
+      isSaving || hasErrors,
+      t("table.actions.rowActionLabel")
+    );
+    const cancelButtonAttrs = generateAriaAttributes.actionButton(
+      t("common.cancel"),
+      String(row.original.id),
+      isSaving,
+      t("table.actions.rowActionLabel")
+    );
 
     return (
       <fieldset
@@ -155,8 +165,18 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
     );
   }
 
-  const editButtonAttrs = generateAriaAttributes.actionButton("Edit in grid", String(row.original.id));
-  const formButtonAttrs = generateAriaAttributes.actionButton("Open form view", String(row.original.id));
+  const editButtonAttrs = generateAriaAttributes.actionButton(
+    t("table.actions.editInGrid"),
+    String(row.original.id),
+    false,
+    t("table.actions.rowActionLabel")
+  );
+  const formButtonAttrs = generateAriaAttributes.actionButton(
+    t("table.actions.openFormView"),
+    String(row.original.id),
+    false,
+    t("table.actions.rowActionLabel")
+  );
 
   return (
     <fieldset

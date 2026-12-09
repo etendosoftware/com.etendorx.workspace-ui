@@ -3468,8 +3468,9 @@ const DynamicTable = ({
   const editingRowsCount = Object.keys(editingRows).length;
 
   const tableAriaAttributes = useMemo(
-    () => generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount),
-    [effectiveRecords.length, editingRowsCount]
+    () =>
+      generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount, t("table.actions.tableLabel")),
+    [effectiveRecords.length, editingRowsCount, t]
   );
 
   const muiTablePaperProps = useMemo(

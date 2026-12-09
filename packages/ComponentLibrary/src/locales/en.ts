@@ -18,6 +18,8 @@
 const en = {
   plural_suffix: "s",
   common: {
+    switchToLightMode: "Switch to light mode",
+    switchToDarkMode: "Switch to dark mode",
     etendo: "Etendo",
     cancel: "Cancel",
     confirm: "Confirm",
@@ -342,6 +344,8 @@ const en = {
       fixValidationErrorsBeforeSaving: "Fix validation errors before saving",
       editDisabledReadOnly: "Edit disabled (Read Only)",
       editInGrid: "Edit in grid",
+      rowActionLabel: "%0 row %1",
+      tableLabel: "Data table with %0 rows, %1 currently being edited",
       openDatePickerFor: "Open date picker for %0",
       rowValidationErrors: "Validation errors for row %0",
       serverErrorBadge: "SERVER",

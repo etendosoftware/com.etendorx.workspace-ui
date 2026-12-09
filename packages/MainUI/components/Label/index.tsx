@@ -16,6 +16,7 @@
  */
 
 import { NOT_TABBABLE } from "@/utils/form/focus";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface LabelProps {
   htmlFor: string;
@@ -26,6 +27,7 @@ interface LabelProps {
 }
 
 export default function Label({ htmlFor, name, onClick, onKeyDown, link }: LabelProps) {
+  const { t } = useTranslation();
   return (
     <label
       htmlFor={htmlFor}
@@ -35,7 +37,7 @@ export default function Label({ htmlFor, name, onClick, onKeyDown, link }: Label
       {...(link
         ? // Out of the tab sequence, as in Classic: a field is a single tab stop and its
           // label never takes the keyboard. The click still navigates.
-          { role: "button", tabIndex: NOT_TABBABLE, "aria-label": "Navigate to referenced window" }
+          { role: "button", tabIndex: NOT_TABBABLE, "aria-label": t("table.columns.navigateToWindow") }
         : {})}>
       {name}
     </label>

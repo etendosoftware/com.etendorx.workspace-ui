@@ -17,6 +17,8 @@
 
 const es = {
   common: {
+    switchToLightMode: "Cambiar a modo claro",
+    switchToDarkMode: "Cambiar a modo oscuro",
     etendo: "Etendo",
     cancel: "Cancelar",
     confirm: "Confirmar",
@@ -344,6 +346,8 @@ const es = {
       fixValidationErrorsBeforeSaving: "Corrige los errores de validación antes de guardar",
       editDisabledReadOnly: "Edición deshabilitada (solo lectura)",
       editInGrid: "Editar en la grilla",
+      rowActionLabel: "%0 fila %1",
+      tableLabel: "Tabla de datos con %0 filas, %1 en edición",
       openDatePickerFor: "Abrir selector de fecha para %0",
       rowValidationErrors: "Errores de validación de la fila %0",
       serverErrorBadge: "SERVIDOR",
