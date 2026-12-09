@@ -54,6 +54,10 @@ import {
   gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
+  classicColumnName,
+  withDbColumnKeys,
+  seedDeliveredSelection,
+  rowIndexOf,
   publishDeliveredRows,
   syncGridSelectionToLocalRecords,
   syncPersistentSelection,
@@ -1095,5 +1099,43 @@ describe("isFieldVisibleForContext", () => {
     it("skips validation during a column-onChange re-entry", () => {
       expect(shouldRunColumnValidators(false, true, 1)).toBe(false);
     });
+  });
+});
+
+describe("Classic grid edit item (columnName, rowNum)", () => {
+  const fields = {
+    receivedIn: { hqlName: "receivedIn", columnName: "received_in" },
+    realpayment: { hqlName: "realPayment", columnName: "realpayment" },
+  } as never;
+
+  it("names the column by its DB column, from the field key or its hqlName", () => {
+    expect(classicColumnName(fields, "receivedIn")).toBe("received_in");
+    expect(classicColumnName(fields, "realPayment")).toBe("realpayment");
+    expect(classicColumnName(fields, "other")).toBe("other");
+    expect(classicColumnName(undefined, "other")).toBe("other");
+  });
+
+  it("gives the index of the edited row, or undefined for a row the grid does not hold", () => {
+    const rows = [{ id: "A" }, { id: "B" }] as never;
+    expect(rowIndexOf(rows, { id: "B" })).toBe(1);
+    expect(rowIndexOf(rows, { id: "mrt-row-create" })).toBeUndefined();
+  });
+});
+
+describe("seedDeliveredSelection", () => {
+  it("adds only the rows delivered selected, keeping the rest of the selection", () => {
+    const selection = new Map([["X", { id: "X" } as never]]);
+    seedDeliveredSelection(selection, [
+      { id: "A", obSelected: true },
+      { id: "B", obSelected: false },
+    ] as never);
+    expect([...selection.keys()]).toEqual(["X", "A"]);
+  });
+});
+
+describe("withDbColumnKeys", () => {
+  it("adds the DB column key of each written property, as the cell editor writes both", () => {
+    const fields = { paidOut: { hqlName: "paidOut", columnName: "paid_out" } } as never;
+    expect(withDbColumnKeys(fields, { paidOut: 0, other: 1 })).toEqual({ paidOut: 0, paid_out: 0, other: 1 });
   });
 });

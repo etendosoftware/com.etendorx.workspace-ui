@@ -1455,6 +1455,13 @@ export const decideDatasourceSync = (
 // write the PREVIOUS rows — and its `setLocalRecords` would put them back over the
 // new ones (a filtered refetch would keep showing the unfiltered rows). Classic
 // fires dataArrived once the grid already holds the new data.
+/** Adds the rows delivered selected (`obSelected`) to the grid's selection cache, keyed by id. */
+export const seedDeliveredSelection = (selection: Map<string, EntityData>, rows: EntityData[]): void => {
+  for (const record of rows) {
+    if (record?.obSelected) selection.set(String(record.id), record);
+  }
+};
+
 export const publishDeliveredRows = (
   readStore: { current: { rows: EntityData[] } },
   localRecordsRef: { current: EntityData[] },
@@ -1939,6 +1946,13 @@ const deepMergeFilterExpressions = (
 /** Live grid handles the embedded-grid controller reads at call time. */
 export interface EmbeddedGridApi {
   rows: EntityData[];
+  /**
+   * The row the user is adding and has not confirmed yet (MRT creating row), while its edit hooks run. Scripts see it
+   * after the delivered rows, at index `rows.length`, as Classic shows a new row in the grid.
+   */
+  creatingRow?: { original: Record<string, unknown> } | null;
+  /** Writes values on the row being added (a script's `setEditValue` on it). */
+  writeCreatingRow?: (changes: Record<string, unknown>) => void;
   /** The grid still has records to load (it pages its datasource while scrolling). */
   hasMoreRecords?: boolean;
   /** Loads the next page of records, as scrolling to the bottom does. */
@@ -1990,6 +2004,35 @@ export interface EmbeddedGridApi {
  * Classic reads it, by the record property its `name` holds; the other identifiers of the field are tried next, and
  * the first one the record has wins (an HQL table's `hqlName` or `columnName` can differ from its property).
  */
+/** The DB column name of a grid column (Classic `item.columnName`), or the column itself when the tab has no field. */
+export function classicColumnName(tabFields: Record<string, Field> | undefined, colName: string): string {
+  const field =
+    tabFields?.[colName] ?? Object.values(tabFields ?? {}).find((candidate) => candidate.hqlName === colName);
+  return field?.columnName || colName;
+}
+
+/** The index of a row in the grid's rows (Classic `item.rowNum`), or undefined when it is not there (a new row). */
+/**
+ * The values to write on a row under both keys a cell reads (`GridCellEditor` writes the property and the DB
+ * column): `{ paidOut: 0 }` gives `{ paidOut: 0, paid_out: 0 }`.
+ */
+export function withDbColumnKeys(
+  tabFields: Record<string, Field> | undefined,
+  changes: Record<string, unknown>
+): Record<string, unknown> {
+  const result: Record<string, unknown> = { ...changes };
+  for (const [key, value] of Object.entries(changes)) {
+    const dbColumn = classicColumnName(tabFields, key);
+    if (dbColumn !== key) result[dbColumn] = value;
+  }
+  return result;
+}
+
+export function rowIndexOf(rows: EntityData[], rowData: Record<string, unknown> | undefined): number | undefined {
+  const index = rows.findIndex((row) => String(row.id) === String(rowData?.id));
+  return index >= 0 ? index : undefined;
+}
+
 export function resolveColName(col: string | Record<string, unknown>, record?: Record<string, unknown>): string {
   if (typeof col === "string") return col;
   const candidates = [col?.name, col?.hqlName, col?.columnName, col?.inputName].filter(
@@ -2085,6 +2128,10 @@ export function createEmbeddedGridController(
     columnValidator,
   } = subscriptions;
   const rows = () => getApi().rows;
+  // The row being added sits after the delivered rows while its edit hooks run (see EmbeddedGridApi.creatingRow).
+  const isCreatingRowIndex = (index: number) => index === rows().length && Boolean(getApi().creatingRow);
+  const rowAt = (index: number): Record<string, unknown> | undefined =>
+    isCreatingRowIndex(index) ? getApi().creatingRow?.original : (rows()[index] as Record<string, unknown> | undefined);
   // Values a script put in the filter editor (`setFilterEditorCriteria`), applied by `filterByEditor`.
   let pendingFilterValues: Record<string, unknown> | undefined;
   const setSelectedById = (id: string, isSelected: boolean) =>
@@ -2139,16 +2186,20 @@ export function createEmbeddedGridController(
     },
     setDisabled: (disabled) => getApi().setScriptDisabled?.(disabled),
     setEditValue: (rowIndex, colName, value) => {
+      if (isCreatingRowIndex(rowIndex)) {
+        getApi().writeCreatingRow?.({ [colName]: value });
+        return;
+      }
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
       // skips the cell validator gate (Classic never validates programmatic writes).
       if (record) getApi().handleRecordChange(record, { [colName]: value }, { programmatic: true });
     },
-    getEditValues: (rowIndex) => (rows()[rowIndex] as Record<string, unknown>) ?? {},
+    getEditValues: (rowIndex) => rowAt(rowIndex) ?? {},
     getEditedCell: (row, col) => {
       const index =
         typeof row === "number" ? row : rows().findIndex((r) => String(r.id) === String((row as EntityData)?.id));
-      const record = rows()[index] as Record<string, unknown> | undefined;
+      const record = rowAt(index);
       return record?.[resolveColName(col, record)];
     },
     invalidateCache: () => {
@@ -3085,6 +3136,9 @@ const WindowReferenceGrid = ({
     const prepared = delivered.map((record: EntityData) => (record?.obSelected ? buildSelectedRecord(record) : record));
     setLocalRecords(prepared);
     publishDeliveredRows(gridApiRef, localRecordsRef, prepared);
+    // The rows the datasource delivers selected are the grid's selection before `dataArrived` and `onGridLoad` run,
+    // as in Classic (Add Payment expands its G/L items section when the grid opens with selected rows).
+    seedDeliveredSelection(persistentSelectionRef.current, prepared);
 
     // Notify any script-registered `grid.dataArrived` subscribers (mirrors the
     // classic grid lifecycle hook), independently of whether an onGridLoad body
@@ -3580,9 +3634,27 @@ const WindowReferenceGrid = ({
 
   // Grid-cell variant of the item proxy passed to a per-column onChange / validator:
   // `getValue`/`record` point at the edited row's cell, `grid`/`view` are wired.
+  // As the Classic grid edit item: `columnName` is the DB column of the field (e.g. `received_in` for the
+  // `receivedIn` column) and `rowNum` the index of the edited row.
+  const tabFieldsRef = useRef(stableWindowReferenceTab?.fields);
+  tabFieldsRef.current = stableWindowReferenceTab?.fields;
+  // The row being added (not confirmed yet) while its edit hooks run: scripts read and write it at `rows.length`.
+  // biome-ignore lint/suspicious/noExplicitAny: MRT row of the creating row
+  const creatingRowRef = useRef<any>(null);
   const buildColumnItemProxy = useCallback(
     (formHandle: FormHandle, rowData: Record<string, unknown>, colName: string, grid: GridProxy, view: ViewProxy) => {
-      const item = createItemProxy(formHandle, colName, { columnName: colName }, fieldController, gridResolver);
+      const item = createItemProxy(
+        formHandle,
+        colName,
+        {
+          columnName: classicColumnName(tabFieldsRef.current, colName),
+          rowNum:
+            rowIndexOf(gridApiRef.current.rows, rowData) ??
+            (creatingRowRef.current ? gridApiRef.current.rows.length : undefined),
+        },
+        fieldController,
+        gridResolver
+      );
       item.getValue = () => rowData?.[colName];
       item.record = rowData;
       item.grid = grid;
@@ -3696,6 +3768,7 @@ const WindowReferenceGrid = ({
 
       if (!hasColumnOnChange) return;
       inColumnOnChangeRef.current = true;
+      creatingRowRef.current = rowIndexOf(gridApiRef.current.rows, rowData) === undefined ? row : null;
       try {
         for (const { colName, chain } of columnChains) {
           const item = buildColumnItemProxy(gridLoadFormHandle, rowData, colName, grid, view);
@@ -3707,6 +3780,7 @@ const WindowReferenceGrid = ({
         }
       } finally {
         inColumnOnChangeRef.current = false;
+        creatingRowRef.current = null;
       }
     },
     [buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]
@@ -3818,6 +3892,15 @@ const WindowReferenceGrid = ({
   });
   gridApiRef.current = {
     rows: localRecords,
+    get creatingRow() {
+      return creatingRowRef.current;
+    },
+    writeCreatingRow: (changes) => {
+      const row = creatingRowRef.current;
+      if (!row?.original) return;
+      Object.assign(row.original, withDbColumnKeys(tabFieldsRef.current, changes));
+      setSiblingPatchVersion((version) => version + 1);
+    },
     hasMoreRecords,
     fetchMore,
     setScriptCriteria: (criteria) => setScriptCriteria(normalizeScriptCriteria(criteria)),

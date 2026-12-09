@@ -1036,6 +1036,33 @@ describe("WindowReferenceGrid Utilities", () => {
       columnValidator: new Map(),
     });
 
+    it("reads and writes the row being added after the delivered rows, as Classic shows a new row", () => {
+      const creating = { original: { receivedIn: 30, paidOut: 20 } };
+      const writeCreatingRow = jest.fn();
+      const handleRecordChange = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ creatingRow: creating, writeCreatingRow, handleRecordChange }),
+        () => [],
+        emptySubs()
+      );
+
+      expect(controller.getEditedCell(2, "receivedIn")).toBe(30);
+      expect(controller.getEditValues(2)).toEqual({ receivedIn: 30, paidOut: 20 });
+      controller.setEditValue(2, "receivedIn", 0);
+      expect(writeCreatingRow).toHaveBeenCalledWith({ receivedIn: 0 });
+      expect(handleRecordChange).not.toHaveBeenCalled();
+    });
+
+    it("has no row after the delivered ones when nothing is being added", () => {
+      const controller = createEmbeddedGridController(
+        () => makeApi(),
+        () => [],
+        emptySubs()
+      );
+      expect(controller.getEditedCell(2, "amount")).toBeUndefined();
+      expect(controller.getEditValues(2)).toEqual({});
+    });
+
     it("sets the script criteria and disables the grid through the api", () => {
       const setScriptCriteria = jest.fn();
       const setScriptDisabled = jest.fn();

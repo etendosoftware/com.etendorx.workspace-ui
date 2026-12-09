@@ -1066,6 +1066,15 @@ function moves unchanged and needs no `onGridLoad` registration:
 - A column function is found by the key of its field in the tab metadata as well as by its `hqlName`: the grid
   names its columns by that key, which differs from `hqlName` in an HQL-based table (`realpayment` vs
   `realPayment` in Select Invoices and Orders).
+- The `item` of a column function is the Classic grid edit item: `item.columnName` is the DB column of the field
+  (`received_in` for the `receivedIn` column), `item.name` the column of the grid and `item.rowNum` the index of
+  the edited row. Read a cell by its DB column through the field, as Classic:
+  `grid.getEditedCell(item.rowNum, grid.getFieldByColumnName('received_in'))`.
+- A row the user is adding and has not confirmed yet is, for its column functions, the row after the delivered
+  ones (`item.rowNum` is `grid.getData().getLength()`): `getEditedCell`, `getEditValues` and `setEditValue` read and
+  write it there. It joins the grid's rows when the user confirms it.
+- The rows the datasource delivers selected (`obSelected`) are already the grid's selection when `onGridLoad` and
+  `dataArrived` run (`grid.getSelectedRecords()`), as Classic.
 - A name binds only when a module file defines it: the field code path (`EM_ETMETA_*`) and the registrations from
   `onGridLoad` are unchanged.
 - Do not also register the same behavior from `onGridLoad` (`grid.onSelectionToggle(...)`) when the dictionary
