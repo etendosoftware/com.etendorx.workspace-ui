@@ -336,9 +336,10 @@ Rules for this case (`runPreSubmitValidation` + `resolvePreSubmitOutcome`,
 ### 5.7 `em_etmeta_custom_component` — rendering flag
 
 - **JS key:** `etmetaCustomComponent` · **Entity:** process · **Type:** boolean.
-- **Behavior:** when `true`, the dialog renders a **custom component** built from the schema returned by
-  `onLoad`, instead of the standard parameter form. When `false`/absent, the standard form renders. See
-  Section 9.
+- **No longer read (2026-12-09).** It selected the components the New UI used to carry. Process components now live
+  in the JavaScript of their modules and are opened by the process code itself (`openComponent`); see Section 9 and
+  [module-components.md](./module-components.md). The column stays until the pending decision on the
+  `EM_ETMETA_*` fields.
 
 ---
 
@@ -1271,8 +1272,11 @@ global namespace — each process owns its module scope (see the cloning rule in
 - **New UI:** `openDynamicForm({ title?, fields })` opens a dialog hosting a parameter form built from
   the server field descriptors, reusing the standard parameter selectors (no SmartClient primitives). It
   returns a `Promise<CollectedValue[] | null>` — the collected values, or `null` when the user cancels.
-  `fields` are `{ name, inputType: 'TEXT' | 'CHECK', defaultText?, defaultCheck?, id? }`. It is injected
-  as a top-level global (Section 7.1) and also exposed as `view.openDynamicForm(...)`.
+  `fields` are `{ name, label?, inputType: 'TEXT' | 'CHECK' | 'LIST', defaultText?, defaultCheck?, refList?,
+  defaultValue?, id? }` (`LIST` is a combo of `refList` `{ value, label }` options with `defaultValue`
+  preselected; `name` is the form key, so use an id there and the text in `label`). It is injected as a
+  top-level global (Section 7.1) and also exposed as `view.openDynamicForm(...)`. For a popup that is more than a
+  list of fields, write a module component (Section 9).
 - **Data-only custom response actions.** A backend `responseActions` entry with a custom key (e.g.
   `EAPM_Popup`) carrying field descriptors is dispatched **registry-first** through
   `OB.Utilities.Action.executeJSON` (Section 8.9). Register a builder for it from
@@ -1318,13 +1322,32 @@ global namespace — each process owns its module scope (see the cloning rule in
 
 ---
 
-## 9. Custom UI component path
+## 9. Custom UI: module components
 
-When `etmetaCustomComponent` is `true`, the process does **not** render the standard parameter form.
-Instead, `onLoad` returns a schema describing a bespoke UI, and the new UI renders a custom component
-from that schema. This is the rendering path for processes whose dialog is not a flat list of fields
-(e.g. a specialized picker). When the flag is `false`/absent, the standard metadata-driven parameter
-form renders. The flag is read uniformly from the process JSON — there is no per-process gating.
+A process whose UI is not a list of parameters (a barcode scanner, a provider chooser, a grid with its own logic)
+renders a **module component**: a React function component written in the module's `newui/` JavaScript, as a
+Classic module writes its own `isc.OBPopup`. The module registers it by name and the process code opens it:
+
+```js
+OB.NewUI.components.register('ACME_Scanner', function (props) {
+  const { html, ui } = props.kit;
+  return html`<${ui.Button} variant="filled" onClick=${() => props.onClose({ ok: true })}>OK</${ui.Button}>`;
+});
+
+OB.ACME.Process.scan = async function (params, view) {           // the Classic handler of a manual process
+  const result = await openComponent('ACME_Scanner', { recordId: params.button.contextView.viewGrid.getSelectedRecords()[0].id });
+  if (result && result.ok) params.button.contextView.refresh();
+};
+```
+
+`openComponent(name, props)` (a script-scope global, also `OB.NewUI.openComponent`) resolves with the value the
+component passes to `props.onClose`. The component receives `props.kit`: React and its hooks, `html` (JSX-like
+templates without a build), the New UI building blocks (`kit.ui`), `callAction`, `OB`, `labels`, `notify` and
+`openTab`. Styles, the kit reference and a complete example: [module-components.md](./module-components.md).
+
+The New UI used to carry its own components for Validate Picking List, Create Packing, Create Packing Header and
+GetMiddlewareToken, selected by `em_etmeta_custom_component` and a schema returned by `onLoad`. They moved to their
+modules (2026-12-09) and that path was removed.
 
 ---
 
@@ -1474,7 +1497,7 @@ been retired** and Add Payment runs on the generic, metadata-driven path like ev
 | 1 | `packages/MainUI/utils/processes/definition/constants.ts` | `ADD_PAYMENT_ORDER_PROCESS_ID` + its `PROCESS_DEFINITION_DATA` entry | **Removed.** Other entries (Copy-From-Order, etc.) are untouched. |
 | 2 | `packages/MainUI/components/ProcessModal/hooks/useProcessPayload.ts` | `if (processId === ADD_PAYMENT_ORDER_PROCESS_ID)` bypassed parameter-name mapping | **Removed.** Add Payment uses the standard `getMappedFormValues` + `resolveDocAction` path. |
 | 3 | `packages/MainUI/hooks/Toolbar/useToolbar.ts` | `SINGLE_RECORD_ONLY_PROCESSES` hardcoded `"EM_APRM_AddPayment"` | **Entry removed** (the generic guard remains, now empty, for any future backend-misconfigured `isMultiRecord` process). |
-| 4 | `packages/MainUI/components/ProcessModal/callouts/processCallouts.ts` | `PROCESS_CALLOUTS` static registry whose only entry was Add Payment | **Registry emptied** + dead `@deprecated calculateAddPayment` removed. The generic PayScript-DSL fallback (`getPayScriptRules` → `genericPayScriptCallout`) is **kept** — it is shared (e.g. `GenericWarehouseProcess`). |
+| 4 | `packages/MainUI/components/ProcessModal/callouts/processCallouts.ts` | `PROCESS_CALLOUTS` static registry whose only entry was Add Payment | **Registry emptied** + dead `@deprecated calculateAddPayment` removed. The generic PayScript-DSL fallback (`getPayScriptRules` → `genericPayScriptCallout`) is **kept** — it is shared (e.g. `GenericWarehouseProcess`, removed on 2026-12-09 when the component moved to its module). |
 
 **Capabilities added to unblock the migration** (all additive, non-regressive — Sections 7.3 & 8.11):
 `BigDecimal.divide`/`signum`/`negate`/`abs`/`prototype.ONE`; `item.setTitle(title)` (runtime relabeling).

@@ -86,7 +86,7 @@ Functions bound by their Classic name are called as Classic calls them:
 | Grid selection function | `fn(grid, record, state)` per row selected or deselected |
 | Column validator | `fn(item, validator, value, record)`; return `false` to reject the value |
 | Column On Change Function | `fn(item, view, form, grid)`; `item.record` is the row |
-| Manual process Handler | `handler(params, standardWindow)`, `this = params`; no dialog. `params.button.contextView` / `params.processOwnerView`: the launching tab (`getContextInfo()`, `viewGrid.getSelectedRecords()`, `viewGrid.refreshGrid()`, `messageBar.setMessage(type, title, text)`); `standardWindow`: `openProcess`, `view`, `activeView`, `getProcessOwnerView(processId)`. An `async` handler is awaited |
+| Manual process Handler | `handler(params, standardWindow)`, `this = params`; no dialog. `params.button.contextView` / `params.processOwnerView`: the launching tab (`tabId`, `getContextInfo()`, `viewGrid.getSelectedRecords()`, `viewGrid.refreshGrid()`, `refresh()`, `parentView.refresh()`, `messageBar.setMessage(type, title, text)`); `params.button.closeProcessPopup()` reloads the tab; `standardWindow`: `openProcess`, `view`, `activeView`, `getProcessOwnerView(processId)`, `getView(tabId)`, `refresh()`. An `async` handler is awaited: a handler that answers later (confirm, server call) must return a promise that settles when it is done, or its messages are lost |
 
 `OB.OnChangeRegistry.register(processId, '<column name>', fn, id)` adds change functions to a parameter
 (ascending `fn.sort`, default 100; the dictionary function is `'default'` with sort 50; returning `false` stops
@@ -136,7 +136,8 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 | Classic | New UI |
 |---|---|
 | `isc.ClassFactory.defineClass(...)` cell component for grid rows (`clientclass`) | `grid.setRowActions((record) => ({ buttons: [...] }))` from On Grid Load, if the component is buttons; otherwise unsupported: report it |
-| Popup form (`isc.OBPopup` + `isc.DynamicForm`) | `await openDynamicForm({ title, fields: [{ name, inputType: 'TEXT' \| 'CHECK', defaultText?, defaultCheck? }] })` → values or `null`. Other field types: unsupported, report |
+| Popup form (`isc.OBPopup` + `isc.DynamicForm`) of plain fields | `await openDynamicForm({ title, fields: [{ name, label?, inputType: 'TEXT' \| 'CHECK' \| 'LIST', defaultText?, defaultCheck?, refList?, defaultValue? }] })` → values or `null` (`name` is the form key: an id; the text goes in `label`) |
+| Popup with its own layout or behaviour (`isc.OBPopup` subclass, scanner, custom grid, chooser) | a module component: `OB.NewUI.components.register('<PREFIX>_Name', function (props) { ... })` (a React function component that returns a `props.kit.html` template built with `props.kit.ui`) and `await openComponent('<PREFIX>_Name', props)` from the handler; New UI classes, and its CSS generated with `client/scripts/ui-extensions/module-css.mjs` and declared in the manifest `styles` (see the New UI docs, module-components.md) |
 | `isc.confirm(msg, cb)`, `isc.ask`, `isc.warn`, `isc.say` | supported as is (callback or promise) |
 | `isc.showPrompt(msg)` / `isc.clearPrompt()` | supported as is |
 | `grid.selectionChanged = fn` (per row, `this = grid`, `this.Super(...)`) | from On Grid Load: `grid.onSelectionToggle((record, state) => fn.call(grid, record, state))` (`grid.Super` exists and does nothing for this name) |
@@ -207,7 +208,7 @@ Anything not listed throws `"<api> is not implemented yet"` when used (or is `un
 - **isc**: `confirm`, `ask`, `warn`, `say`, `OBMessageBar.TYPE_*`, `isA`, `addProperties`, `clone`,
   `shallowClone`, `showPrompt`, `clearPrompt`, `OBRestDataSource.getDummyCriterion()`, `OBTextItem.create(props)`.
 - **Globals**: `BigDecimal` (Classic API: `add`, `subtract`, `multiply`, `divide(d, scale, mode)`, `compareTo`,
-  `signum`, `negate`, `abs`, `setScale`, `prototype.ZERO/ONE/ROUND_HALF_UP`), `openDynamicForm`, `callAction`,
+  `signum`, `negate`, `abs`, `setScale`, `prototype.ZERO/ONE/ROUND_HALF_UP`), `openDynamicForm`, `openComponent`, `callAction`,
   `callDatasource`, `callServlet`, `confirm`, `warn`, `say`, `messageBar`.
 
 ## Example
@@ -247,6 +248,5 @@ OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidati
 
 - Window customizations (window field changes, toolbar buttons, form displays, standard view extensions): this
   skill covers the JavaScript of Defined Processes only.
-- Processes whose dialog is a custom component of the New UI: they need code in the New UI itself.
 - Changing the New UI, the Classic file or the Application Dictionary: you only write the `newui/` file and its
   manifest.

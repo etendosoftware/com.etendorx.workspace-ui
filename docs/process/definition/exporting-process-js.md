@@ -11,7 +11,8 @@ database. Other environments receive it only through the `com.etendoerp.metadata
 The scripts live in metadata columns added by `com.etendoerp.metadata`:
 
 - `OBUIAPP_PROCESS`: `EM_ETMETA_ONLOAD`, `EM_ETMETA_ONPROCESS`, `EM_ETMETA_ON_REFRESH`,
-  `EM_ETMETA_PAYSCRIPT_LOGIC`, `EM_ETMETA_CUSTOM_COMPONENT`;
+  `EM_ETMETA_PAYSCRIPT_LOGIC`, `EM_ETMETA_CUSTOM_COMPONENT` (no longer read: components live in their modules, see
+  [module-components.md](./module-components.md));
 - `OBUIAPP_PARAMETER`: `EM_ETMETA_ON_PARAMETER_CHANGE`, `EM_ETMETA_ON_GRID_LOAD`.
 
 The process and parameter rows belong to other modules (core, APRM, …), so the values are delivered as

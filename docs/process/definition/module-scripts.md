@@ -16,14 +16,18 @@ and bound.
 <module>/web/<module java package>/newui/
   manifest.json
   <one or more .js files>
+  <optional .css files of the module's components>
 ```
 
 ```json
-{ "apiVersion": 1, "files": ["add-payment.js", "match-statement.js"] }
+{ "apiVersion": 1, "files": ["add-payment.js", "match-statement.js"], "styles": ["match-statement.css"] }
 ```
 
 - `files` lists the scripts in load order. Only relative `.js` names are accepted: names with `..`, absolute
   paths or other extensions are rejected and logged.
+- `styles` (optional) lists the style sheets the module's components need, with the same name rules (`.css`). They
+  are added to the page once per session, as Classic loads the style sheets of its modules
+  ([module-components.md › Styles](./module-components.md#styles)).
 - The folder is deployed like any other Classic web resource (`smartbuild`, module JARs). Classic does not load it.
 - `apiVersion` is the extension API version the module was written for (default `1`). The New UI skips, and
   logs, a module that needs a newer version than it supports.
@@ -165,11 +169,20 @@ The handler of a manual process is called as Classic calls it, `handler(params, 
 
 | Argument | Contents |
 |---|---|
-| `params` | `paramWindow: true`, `processId`, `windowId`, `windowTitle`, `uiPattern: 'M'`, `actionHandler` (the handler), `button: { contextView, realTitle }`, `processOwnerView` |
-| `params.button.contextView` / `processOwnerView` | the launching tab (its metadata and `getContextInfo()`), with `viewGrid.getSelectedRecords()` (the selected records), `viewGrid.refreshGrid()` (fetches the tab's records again) and `messageBar.setMessage(type, title, text)` (shown as a window notification) |
-| `standardWindow` | `openProcess(...)`, `view` / `activeView` (the launching tab, as above) and `getProcessOwnerView(processId)` |
+| `params` | `paramWindow: true`, `processId`, `windowId`, `windowTitle`, `uiPattern: 'M'`, `actionHandler` (the handler), `button: { contextView, realTitle, closeProcessPopup() }`, `processOwnerView` |
+| `params.button.contextView` / `processOwnerView` | the launching tab (its metadata, `tabId` and `getContextInfo()`), with `viewGrid.getSelectedRecords()` (the selected records), `viewGrid.refreshGrid()` and `refresh()` (fetch the tab's records again), `parentView.refresh()` (reloads the tabs above) and `messageBar.setMessage(type, title, text)` (shown as a window notification) |
+| `params.button.closeProcessPopup()` | Classic closes the process popup and reloads the tab; a manual process has no popup of its own, so it reloads the tab |
+| `standardWindow` | `openProcess(...)`, `view` / `activeView` (the launching tab, as above), `getProcessOwnerView(processId)`, `getView(tabId)` and `refresh()` |
 
 An error the handler throws is shown in the dialog. Classic `params` members not listed here are not offered.
+
+**Asynchronous handlers.** The dialog stays open (as a processing overlay) until the handler finished, and closes
+afterwards. A handler that answers later (a confirmation, a server call, a popup it opens) **returns a promise that
+settles when it is done**, so its messages still reach the window: a message shown after the dialog closed is lost.
+The reloads of the launching tab (`refresh()`, `viewGrid.refreshGrid()`, `parentView.refresh()`) keep working after
+the dialog closed, so a handler may reload the tab later (for example when a popup it opened is closed). A handler
+that shows its own UI opens a module component and awaits it
+([module-components.md](./module-components.md)).
 
 ## Writing a module file
 
@@ -183,7 +196,9 @@ not run:
    leaving every process of the file without its functions. Keep them in the Classic file only. The `isc` members
    the New UI offers are listed in
    [new-javascript-code.md › 8.13](./new-javascript-code.md#813-isc-utilities-and-the-processing-prompt); for a
-   form, use `openDynamicForm` (8.12); for buttons in a grid row, `grid.setRowActions` (8.4).
+   simple form, use `openDynamicForm` (8.12); for buttons in a grid row, `grid.setRowActions` (8.4); for a popup of
+   its own (a scanner, a chooser, a custom grid), write a module component and open it with `openComponent`
+   ([module-components.md](./module-components.md)).
 3. **Replace the SmartClient methods of arrays and strings with the native ones.** SmartClient adds methods to every
    array and string, and Classic code uses them without noticing. In the New UI they throw — or, worse, `find` and
    `findIndex` exist natively with another meaning and return `undefined` without an error:
@@ -231,6 +246,8 @@ not run:
 - Every opening of a dialog gets its own `OB`, so no state leaks between openings or processes. The files run
   after the process module scope, so registering never re-runs or resets it.
 - A dialog that opens before the scripts arrive waits for them before running its `onLoad`.
+- The style sheets of the manifests (`styles`) are added to the page when the scripts arrive, one `<style>` per
+  sheet (`data-newui-module-style="newui/<javaPackage>/<file>"`), and removed on logout.
 
 **Testing locally:** change the file under `web/<javaPackage>/newui/`, run `smartbuild` and reload the page.
 
@@ -254,7 +271,7 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
 | Area | Classic | New UI |
 |---|---|---|
 | Loading | the files of `web/<package>/js/` load once in the page, on one global `OB` | the `newui/` files run once per dialog opening, on that dialog's `OB`: no state survives between openings, and one dialog cannot affect another |
-| SmartClient | classes, popups, forms and cell components (`clientclass`) | not available: `openDynamicForm`, `grid.setRowActions` and the declarative capabilities of [new-javascript-code.md](./new-javascript-code.md) cover the common cases |
+| SmartClient | classes, popups, forms and cell components (`clientclass`) | not available: `openDynamicForm`, `grid.setRowActions`, module components ([module-components.md](./module-components.md)) and the declarative capabilities of [new-javascript-code.md](./new-javascript-code.md) cover them |
 | Arrays and strings | SmartClient methods on every array and string | native methods only ([Writing a module file](#writing-a-module-file)) |
 | Messages | HTML, inline `onclick` | sanitized HTML; links as message actions |
 | Text parameter change | fires when the field loses the focus | fires while typing, after a 250 ms pause: a change function that shows a message shows it sooner |
@@ -266,15 +283,20 @@ seen on the next reload ([labels catalog](../../features/labels-catalog/README.m
 
 ## Main files
 
-- Backend (`com.etendoerp.metadata`): `service/UiExtensionsService.java`; `builders/ProcessDefinitionBuilder.java`
+- Backend (`com.etendoerp.metadata`): `service/UiExtensionsService.java` (scripts and style sheets); `builders/ProcessDefinitionBuilder.java`
   and `builders/ParameterBuilder.java` (Classic names in the process JSON); `AD_MESSAGE.xml`.
 - Client: `utils/processes/definition/uiExtensions.ts` (loader), `uiExtensionFailures.ts`,
   `classicFunctionNames.ts` (precedence, delegating bodies, runner), `hookConventions.ts` (calling conventions),
   `manualHandler.ts` (manual processes), `gridDictionaryHooks.ts` (grid dictionary functions),
-  `registryNames.ts` (`OB.NewUI` names and the `newUiSignature` marker); `components/UiExtensionsPreloader.tsx`;
+  `registryNames.ts` (`OB.NewUI` names and the `newUiSignature` marker), `moduleComponentStore.ts` (module
+  components); `components/ProcessModal/moduleComponents/` (component host and kit);
+  `components/UiExtensionsPreloader.tsx`;
   `components/ProcessModal/ProcessDefinitionModal.tsx`, `hooks/useParameterChangeHooks.ts` and
   `WindowReferenceGrid.tsx` (binding);
   `app/api/erp/[...slug]/route.ts` (revalidation); `packages/api-client/src/api/uiExtensions.ts`.
-- Example module: `com.etendoerp.reportvaluationstock` (`web/com.etendoerp.reportvaluationstock/newui/`).
+- Example modules: `com.etendoerp.reportvaluationstock` (`web/com.etendoerp.reportvaluationstock/newui/`);
+  module components in `org.openbravo.warehouse.pickinglist`, `org.openbravo.warehouse.packing` and
+  `com.etendoerp.etendorx`.
 - Tooling to adapt Classic code (lint, API inventory, migration skill):
-  [module-scripts-migration.md](./module-scripts-migration.md).
+  [module-scripts-migration.md](./module-scripts-migration.md); style sheets of module components:
+  `scripts/ui-extensions/module-css.mjs`.
