@@ -95,6 +95,24 @@ describe("buildManualHandlerCall", () => {
     expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
   });
 
+  it("reloads through the launching tab's own refresh when it has one", () => {
+    const executeJSON = jest.fn();
+    const tabRefresh = jest.fn();
+    const { params, standardWindow } = buildManualHandlerCall(
+      { ...view(), sourceView: { ...sourceView, refresh: tabRefresh } },
+      jest.fn(),
+      { Utilities: { Action: { executeJSON } } }
+    );
+    const contextView = (params.button as { contextView: Record<string, unknown> }).contextView;
+
+    (contextView.refresh as () => void)();
+    (contextView.viewGrid as { refreshGrid: () => void }).refreshGrid();
+    (standardWindow.refresh as () => void)();
+
+    expect(tabRefresh).toHaveBeenCalledTimes(3);
+    expect(executeJSON).not.toHaveBeenCalled();
+  });
+
   it("shows the handler's window messages as a window notification", () => {
     const executeJSON = jest.fn();
     const { params } = buildManualHandlerCall(view(), jest.fn(), { Utilities: { Action: { executeJSON } } });

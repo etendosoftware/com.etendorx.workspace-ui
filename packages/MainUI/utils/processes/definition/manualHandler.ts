@@ -95,7 +95,12 @@ export function windowMessageBar(ob: unknown) {
 export function buildManualHandlerCall(view: ManualProcessView, handler: unknown, ob: unknown): ManualHandlerCall {
   const processDefinition = view.processDefinition;
   const sourceView = view.sourceView as Record<string, unknown> | undefined;
-  const refreshGrid = () => runWindowActions(ob, [{ [REFRESH_GRID]: {} }]);
+  // The launching tab's own reload keeps working after the dialog closed (a handler may reload it later, when a
+  // popup it opened is closed); the window action is the fallback without a launching tab.
+  const refreshGrid =
+    typeof sourceView?.refresh === "function"
+      ? (sourceView.refresh as () => unknown)
+      : () => runWindowActions(ob, [{ [REFRESH_GRID]: {} }]);
   const contextView = {
     ...sourceView,
     // Classic `view.activeView.tabId`: the tab the process was launched from.
