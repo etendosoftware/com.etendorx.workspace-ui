@@ -51,6 +51,7 @@ import {
   hasSelectedValidatorErrors,
   isValidatorError,
   updateValidatorErrors,
+  withoutRowErrors,
   gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
@@ -1000,6 +1001,22 @@ describe("isFieldVisibleForContext", () => {
       const errors = new Map([["R-1", new Set(["amount"])]]);
       expect(updateValidatorErrors(errors, "R-1", { amount: false })).toBe(errors);
       expect(updateValidatorErrors(errors, "R-2", { amount: true })).toBe(errors);
+    });
+
+    it("drops the marks of a discarded row, as Classic discardEdits drops its errors", () => {
+      const errors = new Map([
+        ["R-1", new Set(["amount"])],
+        ["R-2", new Set(["quantity"])],
+      ]);
+      const remaining = withoutRowErrors(errors, "R-1");
+      expect(remaining.has("R-1")).toBe(false);
+      expect(isValidatorError(remaining, "R-2", "quantity")).toBe(true);
+      expect(errors.has("R-1")).toBe(true);
+    });
+
+    it("returns the same map when the discarded row has no marks", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(withoutRowErrors(errors, "R-9")).toBe(errors);
     });
 
     it("blocks Done only for an error in a selected row", () => {

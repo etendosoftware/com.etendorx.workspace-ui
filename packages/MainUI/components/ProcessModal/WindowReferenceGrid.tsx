@@ -392,6 +392,20 @@ export const updateValidatorErrors = (
   return updated;
 };
 
+/**
+ * The validator marks without those of a row, as Classic `discardEdits` drops the errors of the row it discards.
+ *
+ * @param errors - The rejected columns, by row id
+ * @param rowId - The discarded row
+ * @returns The same map when the row had no marks
+ */
+export const withoutRowErrors = (errors: Map<string, Set<string>>, rowId: string): Map<string, Set<string>> => {
+  if (!errors.has(rowId)) return errors;
+  const updated = new Map(errors);
+  updated.delete(rowId);
+  return updated;
+};
+
 /** Whether a column validator rejected the value of a cell. */
 export const isValidatorError = (
   errors: Map<string, Set<string>> | undefined,
@@ -3994,8 +4008,10 @@ const WindowReferenceGrid = ({
   // may be off the current page, so it is resolved from the persistent cache then
   // from localRecords. Updates the baseline for the next diff.
   // Classic `discardEdits` on deselect: once the selection scripts ran, the row gets the delivered values back.
-  // It is not an edit, so no validator or cell hook runs (Classic discards without change events).
+  // It is not an edit, so no validator or cell hook runs (Classic discards without change events). The marks of the
+  // validators that rejected a value of the row go too, as Classic `discardEdits` drops the row's errors.
   const discardRowEdits = useCallback((id: string) => {
+    setValidatorErrors((errors) => withoutRowErrors(errors, id));
     const rows = gridApiRef.current?.rows ?? localRecordsRef.current;
     const current = rows.find((r) => String(r.id) === id);
     const restored = current ? buildDiscardedEdits(current, deliveredRowsRef.current.get(id)) : null;
@@ -4093,10 +4109,9 @@ const WindowReferenceGrid = ({
 
     // Additive per-toggle delta (classic `selectionChanged(record, state)`): diff
     // the previous vs current selection and emit one toggle per added/removed id.
-    // Gated so it stays a pure no-op unless a script subscribed via onSelectionToggle.
-    if (selectionToggleSubsRef.current.length > 0) {
-      emitSelectionToggles(selection);
-    }
+    // Runs without subscribers too: a deselected row gets its delivered values back in every grid, as Classic
+    // `discardEdits` does, and with no subscriber the toggles themselves do nothing.
+    emitSelectionToggles(selection);
   }, [rowSelection]);
 
   // Context value for GridCellEditor components (defined here to capture handleRecordChangeRef)
