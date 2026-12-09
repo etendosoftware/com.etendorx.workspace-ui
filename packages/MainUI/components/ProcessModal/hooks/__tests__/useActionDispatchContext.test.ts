@@ -20,6 +20,7 @@ import { getActionDispatchContext } from "@/utils/processes/definition/actionDis
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import { browseReport, downloadReport } from "@/utils/processes/definition/reportActions";
 import { messageBar } from "@/utils/processes/definition/messageBarStore";
+import { toast } from "sonner";
 
 jest.mock("@/hooks/useTranslation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -30,6 +31,9 @@ jest.mock("@/contexts/RuntimeConfigContext", () => ({
 jest.mock("@/utils/processes/definition/reportActions", () => ({
   browseReport: jest.fn(),
   downloadReport: jest.fn(),
+}));
+jest.mock("sonner", () => ({
+  toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() },
 }));
 jest.mock("@/utils/processes/definition/messageBarStore", () => ({
   messageBar: { setMessage: jest.fn() },
@@ -187,5 +191,21 @@ describe("useActionDispatchContext — openUrl", () => {
 
     expect(params.refreshParentGrid).not.toHaveBeenCalled();
     open.mockRestore();
+  });
+});
+
+describe("useActionDispatchContext — window messages", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("shows the title of a message whose text is empty, as Classic setMessage(type, title, '')", () => {
+    mountContext().showMessageInView({ msgType: "success", msgTitle: "File approved", msgText: "" });
+
+    expect(toast.success).toHaveBeenCalledWith("File approved");
+  });
+
+  it("shows the text of a message that has one", () => {
+    mountContext().showMessageInView({ msgType: "error", msgTitle: "Error", msgText: "Token not found" });
+
+    expect(toast.error).toHaveBeenCalledWith("Token not found");
   });
 });

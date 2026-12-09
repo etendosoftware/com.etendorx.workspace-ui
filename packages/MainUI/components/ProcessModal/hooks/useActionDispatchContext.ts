@@ -82,7 +82,8 @@ const TOAST_BY_TYPE: Record<string, (message: string) => void> = {
 };
 
 function showViewToast(payload: ProcessActionMessage): void {
-  const text = payload.msgText ?? payload.msgTitle ?? "";
+  // A message with a title and an empty text (Classic `setMessage(type, title, '')`) shows its title.
+  const text = payload.msgText || payload.msgTitle || "";
   if (!text) return;
   const show = TOAST_BY_TYPE[payload.msgType ?? "info"] ?? ((m: string) => toast.info(m));
   show(text);
