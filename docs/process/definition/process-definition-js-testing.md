@@ -636,7 +636,7 @@ work in Classic either, so no migration is planned (no code emitted, and none wi
 | 48 | EC673C215BAD4B13875323085B07F95D | Open Swagger | AR-2 | `OB.ETAPI.swagger.openSwagger` | `…/com.etendoerp.openapi/js/etapi-swagger.js` | migrated |
 | 49 | DDADF2E25EEF444A80208E681EFF24CD | Get Token | AR-2 | `OB.ETRX.oAuthToken.getToken` | `…/etendorx/js/oAuthToken/ETRX_GetToken.js` | migrated ² |
 | 50 | 3B85498FECA646F19AD0E5D416C36776 | GetMiddlewareToken | AR-2 | `OB.ETRX.middlewareToken.getMiddlewareToken` | `…/etendorx/js/oAuthToken/ETRX_GetMiddlewareToken.js` | **migrated** ³ |
-| 51 | F355D9A73F554AF5860A532D92C167EC | ApproveGoogleDoc | AR-2 | `OB.ETRX.approveGoogleDoc` | `…/etendorx/js/approveGoogleDoc-picker.js` → `google-picker.js` | **wont-migrate** ⁴ |
+| 51 | F355D9A73F554AF5860A532D92C167EC | ApproveGoogleDoc | AR-2 | `OB.ETRX.approveGoogleDoc` | `…/etendorx/js/approveGoogleDoc-picker.js` → `google-picker.js` | **migrated** (2026-12-09, `newui/ETRX_ApproveGoogleDoc.js`; superseded ⁴) |
 | 52 | A832A5DA28FB4BB391BDE883E928DFC5 | Open Close Periods | AR-3 | `OB.OpenClose.openClose` | `web/js/periodControlStatus.js` | migrated ⁵ |
 | 53 | 7DC2C8DC186B4C1DB18E147911950861 | UpdateInvariants | AR-3 | `OB.ProductCharacteristics.updateInvariants` | `web/js/productCharacteristicsProcess.js` | migrated ⁶ |
 | 54 | C4043A216BD7429BB4D77469E7886BAA | Create Packing | AR-4 | `OB.OBWPACK.Process.create` | `…/warehouse.packing/js/OBWPACK_Process.js` | migrated ⁷ |
@@ -1297,3 +1297,22 @@ lives in `newui/` files of its own module. Besides the grid and parameter functi
 sales orders `ETC86-PL-*`) and its processes were run with real data. The four components were captured before the
 move and after it in fixed states and compared pixel by pixel: the dialogs are identical. GetMiddlewareToken now
 shows the reason the server gives when the providers cannot be loaded (the previous `onLoad` dropped it).
+
+### 2026-12-09 — ApproveGoogleDoc migrated (last bundle process)
+
+The `wont-migrate` decision of note ⁴ is superseded: with module files, opening the picker window, writing into it
+and listening to its `postMessage` are plain browser code, so no platform primitive is needed.
+`newui/ETRX_ApproveGoogleDoc.js` (EtendoRX) adapts `google-picker.js` with three differences, each documented in
+the file:
+
+- the access token comes from the kernel action `GetOAuthTokenActionHandler` (new, same answer as the
+  `GetOAuthToken` servlet, which shares its code): the New UI reaches Classic through kernel actions, not through
+  plain servlets;
+- Classic runs the picker with `this = OB.ETRX`, so its window messages never show and the success path throws a
+  `TypeError`; the New UI runs it on the process parameters, so the errors and "file approved" reach the window
+  (decided 2026-12-09: fix);
+- the handler returns a promise that settles when the picker answers or its window is closed.
+
+It still approves nothing, as in Classic (no process endpoint is passed). Testing: the launching field is hidden
+and the picker needs a real Google account, so the error paths are tested by hand with the field shown and a fake
+token, and the success path by simulating the token and the picker in the browser, in both interfaces.
