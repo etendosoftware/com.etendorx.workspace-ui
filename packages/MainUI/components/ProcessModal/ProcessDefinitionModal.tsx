@@ -189,6 +189,8 @@ import {
 } from "@/utils/processes/definition/directExecute";
 import { initialProcessParameters } from "@/utils/processes/definition/manualProcess";
 import { buildSourceView } from "@/utils/processes/definition/sourceView";
+import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
+import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
 import { windowMessageBar } from "@/utils/processes/definition/manualHandler";
 import { getOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
 import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
@@ -374,7 +376,7 @@ function ProcessDefinitionModalContent({
   const titleId = useId();
   const { getLabel, language } = useLanguage();
   const { graph } = useSelected();
-  const { tab: contextTab, record: tabRecord } = useTabContext();
+  const { tab: contextTab, record: tabRecord, auxiliaryInputs: tabAuxiliaryInputs } = useTabContext();
   // A nested launch renders outside any tab: it runs in its owner's tab (Classic buttonOwnerView).
   const tab = contextTab ?? ownerTab;
   const refetchDatasource = useOptionalDatasourceContext()?.refetchDatasource;
@@ -948,8 +950,23 @@ function ProcessDefinitionModalContent({
     refreshLaunchingTab();
     refreshLaunchingParents();
   }, [refreshLaunchingTab, refreshLaunchingParents]);
+  // The auxiliary inputs the launching tab computed for its record (Classic `auxInputs` of the view form): they are
+  // part of the tab's `getContextInfo()`. The tab context holds those of the record its form initialized; the
+  // selection context, those computed for the selected row of a grid.
+  const windowIdentifier = useCurrentWindowIdentifier();
+  const launchingSelection = useLiveTabValuesStore((state) =>
+    tab?.id ? state.selectionEntries[windowIdentifier]?.[tab.id] : undefined
+  );
+  const launchingRecordId = (record as { id?: unknown } | null)?.id;
+  const launchingAuxiliaryInputs = useMemo(
+    () => ({
+      ...(launchingSelection?.recordId === launchingRecordId ? launchingSelection?.values : undefined),
+      ...(contextTab?.id === tab?.id ? tabAuxiliaryInputs : undefined),
+    }),
+    [launchingSelection, launchingRecordId, contextTab?.id, tab?.id, tabAuxiliaryInputs]
+  );
   const launchingTab = useMemo<LaunchingTab | undefined>(() => {
-    const sourceView = buildSourceView(tab, record as Record<string, unknown> | null);
+    const sourceView = buildSourceView(tab, record as Record<string, unknown> | null, launchingAuxiliaryInputs);
     if (!sourceView) return undefined;
     return {
       sourceView,
@@ -960,7 +977,15 @@ function ProcessDefinitionModalContent({
         windowMessageBar(processScriptContext.OB).setMessage(type, title, text);
       },
     };
-  }, [tab, record, selectedRecords, refreshLaunchingTab, refreshLaunchingParents, processScriptContext]);
+  }, [
+    tab,
+    record,
+    launchingAuxiliaryInputs,
+    selectedRecords,
+    refreshLaunchingTab,
+    refreshLaunchingParents,
+    processScriptContext,
+  ]);
 
   // The dialog's close for the script `view` (`closeClick()`); set once `performClose` is declared below.
   const performCloseRef = useRef<() => void>(() => undefined);

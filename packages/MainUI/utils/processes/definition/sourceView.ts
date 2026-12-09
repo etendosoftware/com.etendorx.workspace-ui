@@ -33,15 +33,22 @@ export type SourceView = Tab & { getContextInfo: () => Record<string, unknown> }
  * Like Classic, it leaves out the display data of the record (identifiers, list entries, `$ref`): handlers never read
  * it, and scripts send the context in the request URL (Match Statement), where it went over the server's header size
  * limit and the request failed.
+ *
+ * Classic also adds the auxiliary inputs of the tab's form (`auxInputs`, by their name, e.g. `ReturnLocator`) after
+ * the record values; `auxiliaryInputs` are those of the selected record, when the tab has computed them.
  */
 export function buildSourceView(
   tab: Tab | null | undefined,
-  record: Record<string, unknown> | null | undefined
+  record: Record<string, unknown> | null | undefined,
+  auxiliaryInputs?: Record<string, unknown>
 ): SourceView | undefined {
   if (!tab) {
     return undefined;
   }
-  return { ...tab, getContextInfo: () => withoutDisplayData(buildProcessPayload(record ?? {}, tab)) };
+  return {
+    ...tab,
+    getContextInfo: () => withoutDisplayData({ ...buildProcessPayload(record ?? {}, tab), ...auxiliaryInputs }),
+  };
 }
 
 /** Record keys that only carry display data: never part of a Classic context. */

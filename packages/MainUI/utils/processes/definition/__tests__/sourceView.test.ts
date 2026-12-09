@@ -57,6 +57,16 @@ describe("buildSourceView", () => {
     );
   });
 
+  it("adds the auxiliary inputs of the record after its values, as Classic adds the form's auxInputs", () => {
+    const context = buildSourceView(
+      tab,
+      { id: RECORD_ID },
+      { ReturnLocator: "BIN-1", [KEY_INPUT]: "AUX" }
+    )?.getContextInfo();
+
+    expect(context).toEqual(expect.objectContaining({ ReturnLocator: "BIN-1", [KEY_INPUT]: "AUX", inpTabId: tab.id }));
+  });
+
   it("builds the context without a selected record", () => {
     const context = buildSourceView(tab, null)?.getContextInfo();
 
