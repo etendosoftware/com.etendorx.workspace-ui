@@ -56,6 +56,7 @@ import {
   decideDatasourceSync,
   classicColumnName,
   withDbColumnKeys,
+  withFieldDbColumn,
   seedDeliveredSelection,
   rowIndexOf,
   publishDeliveredRows,
@@ -1137,5 +1138,18 @@ describe("withDbColumnKeys", () => {
   it("adds the DB column key of each written property, as the cell editor writes both", () => {
     const fields = { paidOut: { hqlName: "paidOut", columnName: "paid_out" } } as never;
     expect(withDbColumnKeys(fields, { paidOut: 0, other: 1 })).toEqual({ paidOut: 0, paid_out: 0, other: 1 });
+  });
+});
+
+describe("withFieldDbColumn", () => {
+  const fields = [{ name: "paidOut", hqlName: "paidOut", columnName: "paid_out" }] as never;
+
+  it("adds the DB column of the field the script names", () => {
+    expect(withFieldDbColumn(fields, "paidOut", 0)).toEqual({ paidOut: 0, paid_out: 0 });
+  });
+
+  it("writes only the given key when no field has another DB column", () => {
+    expect(withFieldDbColumn(fields, "amount", 5)).toEqual({ amount: 5 });
+    expect(withFieldDbColumn(undefined, "amount", 5)).toEqual({ amount: 5 });
   });
 });

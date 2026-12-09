@@ -1053,6 +1053,24 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(handleRecordChange).not.toHaveBeenCalled();
     });
 
+    it("writes a script's value under the DB column of its field too, as the cell editor writes an edit", () => {
+      const handleRecordChange = jest.fn();
+      const fields = [
+        { name: "paidOut", hqlName: "paidOut", columnName: "paid_out" },
+      ] as unknown as EmbeddedGridApi["fields"];
+      const controller = createEmbeddedGridController(
+        () => makeApi({ fields, handleRecordChange }),
+        () => [],
+        emptySubs()
+      );
+      controller.setEditValue(0, "paidOut", 0);
+      expect(handleRecordChange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "1" }),
+        { paidOut: 0, paid_out: 0 },
+        { programmatic: true }
+      );
+    });
+
     it("has no row after the delivered ones when nothing is being added", () => {
       const controller = createEmbeddedGridController(
         () => makeApi(),
@@ -1120,9 +1138,10 @@ describe("WindowReferenceGrid Utilities", () => {
       controller.setEditValue(0, "amount", 99);
       // setEditValue is the script (programmatic) path: it flags the write so the
       // cell validator gate is skipped (classic never validates programmatic writes).
+      // Also under the DB column of the field, as the cell editor writes an edit
       expect(api.handleRecordChange).toHaveBeenCalledWith(
         rec("1", { amount: 5 }),
-        { amount: 99 },
+        { amount: 99, amount_col: 99 },
         { programmatic: true }
       );
 

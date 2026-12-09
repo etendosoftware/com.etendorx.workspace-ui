@@ -2028,6 +2028,23 @@ export function withDbColumnKeys(
   return result;
 }
 
+/**
+ * A script's write of `colName`, also under the DB column of its field when the row could hold it there: the cell
+ * editor writes a user's edit under both keys and the cell shows the DB one first, so a write under the property
+ * alone would leave the cell with the user's old value.
+ */
+export function withFieldDbColumn(
+  fields: Field[] | undefined,
+  colName: string,
+  value: unknown
+): Record<string, unknown> {
+  const field = (fields ?? []).find(
+    (candidate) => (candidate as Field & { name?: string }).name === colName || candidate.hqlName === colName
+  );
+  const dbColumn = field?.columnName;
+  return dbColumn && dbColumn !== colName ? { [colName]: value, [dbColumn]: value } : { [colName]: value };
+}
+
 export function rowIndexOf(rows: EntityData[], rowData: Record<string, unknown> | undefined): number | undefined {
   const index = rows.findIndex((row) => String(row.id) === String(rowData?.id));
   return index >= 0 ? index : undefined;
@@ -2193,7 +2210,10 @@ export function createEmbeddedGridController(
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
       // skips the cell validator gate (Classic never validates programmatic writes).
-      if (record) getApi().handleRecordChange(record, { [colName]: value }, { programmatic: true });
+      // Written under the DB column too, as the cell editor writes a user's edit: the cell reads that key first.
+      if (record) {
+        getApi().handleRecordChange(record, withFieldDbColumn(getApi().fields, colName, value), { programmatic: true });
+      }
     },
     getEditValues: (rowIndex) => rowAt(rowIndex) ?? {},
     getEditedCell: (row, col) => {
