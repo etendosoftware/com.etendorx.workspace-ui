@@ -1427,13 +1427,22 @@ export interface DatasourceSyncDecision {
 // advances the dedup signature, so the genuine (also empty) delivery is then
 // skipped. While gated the signature is returned unchanged so the caller never
 // poisons its dedup ref. Classic fires these on data ARRIVAL, not while loading.
+// While a request is in flight the rows emptied for it (`reinit` on a refetch) are not a delivery either: Classic
+// runs `transformData`/`dataArrived` only for the rows the request brings. The signature is reset then, so the
+// delivery that follows is processed even when it brings the same rows as before.
+export const LOADING_SIGNATURE = "\u0000loading";
+
 export const decideDatasourceSync = (
   rawRecords: EntityData[] | undefined,
   hasFirstFetchCompleted: boolean,
-  lastSignature: string
+  lastSignature: string,
+  loading = false
 ): DatasourceSyncDecision => {
   if (!hasFirstFetchCompleted) {
     return { shouldSync: false, signature: lastSignature };
+  }
+  if (loading && (rawRecords ?? []).length === 0) {
+    return { shouldSync: false, signature: LOADING_SIGNATURE };
   }
   const signature = JSON.stringify(rawRecords ?? []);
   return { shouldSync: signature !== lastSignature, signature };
@@ -3059,7 +3068,8 @@ const WindowReferenceGrid = ({
     const { shouldSync, signature } = decideDatasourceSync(
       rawRecords,
       hasFirstFetchCompleted,
-      rawRecordsStringRef.current
+      rawRecordsStringRef.current,
+      datasourceLoading
     );
     rawRecordsStringRef.current = signature;
     if (!shouldSync) return;
@@ -3125,6 +3135,7 @@ const WindowReferenceGrid = ({
   }, [
     rawRecords,
     hasFirstFetchCompleted,
+    datasourceLoading,
     onGridLoadHook,
     gridLoadFormHandle,
     messageBar,

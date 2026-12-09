@@ -725,6 +725,21 @@ describe("decideDatasourceSync", () => {
     expect(decision.signature).toBe(signature);
   });
 
+  it("does not take the rows emptied for a request in flight as a delivery, and resets the signature", () => {
+    const signature = JSON.stringify([row("1")]);
+    const waiting = decideDatasourceSync([], true, signature, true);
+    expect(waiting.shouldSync).toBe(false);
+
+    const arrived = decideDatasourceSync([row("1")], true, waiting.signature, false);
+    expect(arrived.shouldSync).toBe(true);
+    expect(arrived.signature).toBe(signature);
+  });
+
+  it("syncs an empty result set once its request completed", () => {
+    const decision = decideDatasourceSync([], true, JSON.stringify([row("1")]), false);
+    expect(decision.shouldSync).toBe(true);
+  });
+
   it("treats undefined records as an empty array", () => {
     const decision = decideDatasourceSync(undefined, true, "");
     expect(decision.shouldSync).toBe(true);

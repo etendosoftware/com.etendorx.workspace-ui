@@ -867,7 +867,10 @@ This deferral is intentional: read-only data is always safe, and any unported ac
     Payment sorts its document lists and selects again the documents of a transaction type change so. Set it in
     onLoad, as Classic: a transform set before the grid exists waits in its script scope and applies from the first
     delivery, so every delivery is transformed alike (a transform set later would change, for instance, row ids
-    between deliveries).
+    between deliveries). `viewGrid` is the grid of the script scope, so the properties a script set on the grid
+    from another hook (Add Payment's `changedTrxType`) are read there. Only the rows a request brings count as a
+    delivery: the rows emptied while a request is in flight do not reach the transform, `dataArrived` or
+    `onGridLoad`.
 - **Deleting a script property** (`delete grid.flag`, `delete view.flag`) removes it from the modal's script scope,
   as on a Classic object.
   - **Row functions.** The tab's Classic new-row function (`AD_Tab.EM_OBUIAPP_NewFn`, `newFn(grid)`) gives the

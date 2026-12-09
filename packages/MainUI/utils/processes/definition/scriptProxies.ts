@@ -1447,14 +1447,17 @@ function buildDataProperties(
         keep(undefined);
         return;
       }
-      // Read when the rows arrive: the platform names the grid after building it.
+      // Read when the rows arrive: the platform names the grid after building it. The grid is the one of the
+      // script scope, so the properties the script set on it elsewhere (e.g. Add Payment's `changedTrxType`, set by
+      // a change function) are read here too, as Classic hands out one grid object.
+      const viewGrid = withScriptScope(grid, scope);
       const resultSet = {
         dataSource: {
           view: {
             get parameterName() {
               return grid.parameterName;
             },
-            viewGrid: grid,
+            viewGrid,
           },
         },
         Super: () => undefined,

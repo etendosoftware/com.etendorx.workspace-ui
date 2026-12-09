@@ -8,6 +8,7 @@ import {
   createGridProxy,
   createItemProxy,
   createViewProxy,
+  gridScopeOf,
   type LaunchingTab,
   type MessageBarHandle,
   type ViewProxy,
@@ -368,6 +369,30 @@ describe("Classic grid filter editor and transformData", () => {
 
     expect(transform([{ id: "1" } as EntityData])).toEqual([{ id: "1", sorted: true }]);
     expect(seen).toEqual(["order_invoice"]);
+  });
+
+  it("reads in transformData the properties a script set on another handle of the same grid", () => {
+    const setTransformData = jest.fn();
+    const scope = {};
+    const controller = makeGridController({ setTransformData });
+    const grid = createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "grid"));
+    const seen: unknown[] = [];
+    (grid.dataProperties as Handle).transformData = function (
+      this: { dataSource: { view: { viewGrid: Handle } } },
+      newData: EntityData[]
+    ) {
+      seen.push(this.dataSource.view.viewGrid.changedTrxType);
+      this.dataSource.view.viewGrid.changedTrxType = false;
+      return newData;
+    };
+    const other = createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "grid"));
+    other.changedTrxType = true;
+
+    const transform = setTransformData.mock.calls[0][0] as (rows: EntityData[]) => EntityData[];
+    transform([]);
+
+    expect(seen).toEqual([true]);
+    expect(other.changedTrxType).toBe(false);
   });
 });
 
