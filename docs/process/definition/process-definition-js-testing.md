@@ -1316,3 +1316,10 @@ the file:
 It still approves nothing, as in Classic (no process endpoint is passed). Testing: the launching field is hidden
 and the picker needs a real Google account, so the error paths are tested by hand with the field shown and a fake
 token, and the success path by simulating the token and the picker in the browser, in both interfaces.
+
+**Verified (2026-12-09, etendodev).** Invalid token: both interfaces show the same error page in the picker window;
+the New UI also shows the error in the window. Picker window closed without a pick: the process ends with no
+message. Success (token and picker simulated in the browser): the New UI shows "File authorized and successfully
+processed"; Classic shows nothing and throws `Cannot read properties of undefined (reading 'messageBar')`. Found on
+the way: a window message with a title and an empty text (Classic `setMessage(type, title, '')`) was dropped by the
+New UI; it now shows its title.
