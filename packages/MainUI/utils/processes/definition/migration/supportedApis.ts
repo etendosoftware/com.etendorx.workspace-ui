@@ -113,6 +113,7 @@ export const SUPPORTED_APIS = {
     "getEditedCell",
     "getEditedRecord",
     "getFieldByColumnName",
+    "rowHasErrors",
     "getRecord",
     "getRecordIndex",
     "getSelectedRecords",
@@ -246,6 +247,9 @@ export const HOOK_PROVIDED_APIS: Readonly<Partial<Record<ApiReceiver, readonly s
     "buttonValue",
     "_buttonValue",
     "entityName",
+    // `view.parentWindow.views[0].getParentRecord()`: the record the process was opened from.
+    "views",
+    "getParentRecord",
     "viewGrid",
   ],
   grid: ["ID", "parameterName", "view"],

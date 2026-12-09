@@ -99,6 +99,15 @@ describe("Classic launching tab (parentWindow.activeView, processOwnerView)", ()
     expect(parentWindow.windowId).toBe("W-1");
   });
 
+  it("gives parentWindow.views[0].getParentRecord(): the record the process was opened from, when only one", () => {
+    const tab = makeLaunchingTab();
+    const views = (viewLaunchedFrom(tab).parentWindow as Handle).views as Handle[];
+
+    expect(call(views[0].getParentRecord)()).toBeNull();
+    (tab.getSelectedRecords as jest.Mock).mockReturnValue([{ id: "R-1", percentage: 20 }]);
+    expect(call(views[0].getParentRecord)()).toEqual({ id: "R-1", percentage: 20 });
+  });
+
   it("gives parentWindow the Classic windowId of the launching window", () => {
     const view = createViewProxy(makeFormHandle().handle, undefined, {
       messageBar,
@@ -349,6 +358,21 @@ describe("Classic grid filter editor and transformData", () => {
 
     expect(controller.setFilterEditorValues).toHaveBeenCalledWith({ paymentMethodName: "Transfer" });
     expect(controller.filterByEditor).toHaveBeenCalled();
+  });
+
+  it("tells whether a row has rejected cells and reads an edited record by index or by record", () => {
+    const rowHasErrors = jest.fn((record: EntityData) => record.id === "2");
+    const getEditedRecord = jest.fn((index: number) => ({ id: String(index) }) as EntityData);
+    const getRecordIndex = jest.fn(() => 4);
+    const grid = createGridProxy(
+      { rows: [], selectedRecords: [] },
+      makeGridController({ rowHasErrors, getEditedRecord, getRecordIndex })
+    );
+
+    expect(call(grid.rowHasErrors)({ id: "2" })).toBe(true);
+    expect(call(grid.rowHasErrors)({ id: "3" })).toBe(false);
+    expect(call(grid.getEditedRecord)(1)).toEqual({ id: "1" });
+    expect(call(grid.getEditedRecord)({ id: "X" })).toEqual({ id: "4" });
   });
 
   it("runs a transformData function as Classic: on the ResultSet, with Super returning nothing", () => {

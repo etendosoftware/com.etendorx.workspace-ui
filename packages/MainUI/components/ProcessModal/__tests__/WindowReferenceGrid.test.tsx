@@ -1071,6 +1071,16 @@ describe("WindowReferenceGrid Utilities", () => {
       );
     });
 
+    it("tells whether a row has cells rejected by a validator, from the grid's errors", () => {
+      const controller = createEmbeddedGridController(
+        () => makeApi({ rowHasErrors: (rowId: string) => rowId === "2" }),
+        () => [],
+        emptySubs()
+      );
+      expect(controller.rowHasErrors?.(rec("2"))).toBe(true);
+      expect(controller.rowHasErrors?.(rec("1"))).toBe(false);
+    });
+
     it("has no row after the delivered ones when nothing is being added", () => {
       const controller = createEmbeddedGridController(
         () => makeApi(),

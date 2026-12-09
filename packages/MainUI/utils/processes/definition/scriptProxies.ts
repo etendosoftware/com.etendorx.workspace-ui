@@ -279,6 +279,8 @@ export interface GridController {
   addSelectedIDsToCriteria: (criteria: unknown, preserveSelected?: boolean) => unknown;
   // Column metadata
   getFieldByColumnName: (colName: string) => unknown;
+  /** Whether a row has cells a column validator rejected (Classic `grid.rowHasErrors(record)`). */
+  rowHasErrors?: (record: EntityData) => boolean;
   // Per-row component plugin (declarative inline buttons)
   setRowActions: (renderer: RowActionRenderer) => void;
   // Lifecycle callbacks (chained: every subscriber is kept and fired)
@@ -505,7 +507,7 @@ export interface GridProxy extends Record<string, unknown> {
   getRecordIndex: (record: EntityData) => number;
   data: GridProxyData;
   /** Methods below are live only when a `GridController` backs the proxy. */
-  getEditedRecord?: (index: number) => EntityData | undefined;
+  getEditedRecord?: (target: number | EntityData) => EntityData | undefined;
   getTotalRows?: () => number;
   selectRecord?: (target: number | EntityData) => void;
   deselectRecord?: (target: number | EntityData) => void;
@@ -1388,7 +1390,8 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.getSelectedRecords = () => controller.getSelectedRecords();
   grid.getRecord = (index) => controller.getRecord(index);
   grid.getRecordIndex = (record) => controller.getRecordIndex(record);
-  grid.getEditedRecord = (index) => controller.getEditedRecord(index);
+  // Classic takes a row index or a record.
+  grid.getEditedRecord = (target: number | EntityData) => controller.getEditedRecord(rowIndexOf(controller, target));
   grid.getTotalRows = () => controller.getTotalRows();
   // Classic takes a row index or the record itself.
   grid.selectRecord = (target) => controller.selectRecord(rowIndexOf(controller, target));
@@ -1407,6 +1410,7 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.addSelectedIDsToCriteria = (criteria, preserveSelected) =>
     controller.addSelectedIDsToCriteria(criteria, preserveSelected);
   grid.getFieldByColumnName = (colName) => controller.getFieldByColumnName(colName);
+  grid.rowHasErrors = (record: EntityData) => controller.rowHasErrors?.(record) ?? false;
   grid.setRowActions = (renderer) => controller.setRowActions(renderer);
   grid.setRecordComponent = (renderer) => controller.setRowActions(renderer);
   grid.onRecordChange = (fn) => controller.onRecordChange(fn);
@@ -1715,6 +1719,21 @@ export function buildLaunchingView(tab: LaunchingTab): Record<string, unknown> {
 }
 
 /**
+ * Classic `view.parentWindow.views[0]` of a process dialog: the Pick and Execute view, whose parent is the launching
+ * tab. `getParentRecord()` is the record the process was opened from, when exactly one is selected (else null).
+ */
+function pickAndExecuteView(launchingView: Record<string, unknown>): Record<string, unknown> {
+  const viewGrid = launchingView.viewGrid as { getSelectedRecords: () => EntityData[] };
+  return {
+    parentView: launchingView,
+    getParentRecord: () => {
+      const selected = viewGrid.getSelectedRecords();
+      return selected.length === 1 ? selected[0] : null;
+    },
+  };
+}
+
+/**
  * Builds the classic `view.parentWindow` handle. With the launching tab, `view` and `activeView` are that tab's
  * Classic view ({@link buildLaunchingView}): its context, selection, messages and reload. Without it (plain tests),
  * they alias the process view's context accessors, the New UI keeping a single context. The original `parentWindow`
@@ -1727,7 +1746,7 @@ function buildParentWindow(
 ): Record<string, unknown> {
   const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
   if (launchingView) {
-    return { ...base, view: launchingView, activeView: launchingView };
+    return { ...base, view: launchingView, activeView: launchingView, views: [pickAndExecuteView(launchingView)] };
   }
   const accessors = { getContextInfo: parentView.getContextInfo, getView: parentView.getView };
   // Classic two-tier fallback `parentWindow.activeView[.parentView].getContextInfo(...)`. The new UI

@@ -1953,6 +1953,8 @@ export interface EmbeddedGridApi {
   creatingRow?: { original: Record<string, unknown> } | null;
   /** Writes values on the row being added (a script's `setEditValue` on it). */
   writeCreatingRow?: (changes: Record<string, unknown>) => void;
+  /** Whether the row with this id has cells a column validator rejected. */
+  rowHasErrors?: (rowId: string) => boolean;
   /** The grid still has records to load (it pages its datasource while scrolling). */
   hasMoreRecords?: boolean;
   /** Loads the next page of records, as scrolling to the bottom does. */
@@ -2235,6 +2237,7 @@ export function createEmbeddedGridController(
         getSelected().map((record) => String(record.id)),
         preserveSelected
       ),
+    rowHasErrors: (record) => Boolean(getApi().rowHasErrors?.(String(record?.id))),
     getFieldByColumnName: (colName) =>
       (getApi().fields ?? []).find(
         (field) => field.columnName === colName || field.hqlName === colName || field.inputName === colName
@@ -3915,6 +3918,7 @@ const WindowReferenceGrid = ({
     get creatingRow() {
       return creatingRowRef.current;
     },
+    rowHasErrors: (rowId) => validatorErrors.has(rowId),
     writeCreatingRow: (changes) => {
       const row = creatingRowRef.current;
       if (!row?.original) return;

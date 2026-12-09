@@ -639,8 +639,10 @@ client's `/api` proxy, which injects the CSRF token server-side.
     `messageBar.setMessage(type, title, text)` (a window message), `refresh()` / `viewGrid.refreshGrid()` /
     `viewForm.refresh()` (reload its grid and form) and `parentView` (its context; `refresh()` reloads the tabs
     above it). `view.parentWindow.view.standardWindow.openProcess(...)` opens a nested process and
-    `view.parentWindow.windowId` is the launching window. Without a launching tab (plain tests) they alias the
-    process view's context accessors.
+    `view.parentWindow.windowId` is the launching window. `view.parentWindow.views[0].getParentRecord()` is the
+    record the process was opened from when exactly one is selected (else `null`), as the Classic Pick and Execute
+    view returns its parent record (Modify Payment Plan, Doubtful Debt). Without a launching tab (plain tests) they
+    alias the process view's context accessors.
   `view.sourceView` is the launching tab: it keeps every property of the tab metadata and adds the
   Classic `view.sourceView.getContextInfo()`, built from the launching record by `buildSourceView`
   (`packages/MainUI/utils/processes/definition/sourceView.ts`). Unlike `view.getContextInfo()` it carries
@@ -880,7 +882,8 @@ This deferral is intentional: read-only data is always safe, and any unported ac
     user removes a row, and `this.Super('removeRecordClick', rowNum, record)` removes it, as Classic. `grid.Super`
     runs the grid's own behavior of `removeRecordClick` and does nothing for other names.
   - **Classic grid reads and actions.** `getSelectedRecord()` is the first selected record (or `null`) and
-    `selectedIds` the ids of the selection. `refreshGrid()` fetches the records again (like `invalidateCache`);
+    `selectedIds` the ids of the selection. `getEditedRecord(target)` takes a row index or a record, as Classic.
+    `rowHasErrors(record)` tells whether a column validator rejected a cell of that row. `refreshGrid()` fetches the records again (like `invalidateCache`);
     `setCriteria(criteria)` replaces the grid's criteria and fetches again; `disable()` / `enable()` block the grid
     while a script works on it. `setAutoFitFieldWidths` / `autoFitFieldWidths` are accepted and do nothing (the
     New UI sizes its columns itself).
