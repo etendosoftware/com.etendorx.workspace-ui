@@ -79,3 +79,71 @@ describe("useProcessPayload — getMappedFormValues", () => {
     expect(mapFormValues({ [STRING_COLUMN]: "RECEIVABLES" })[STRING_COLUMN]).toBe("RECEIVABLES");
   });
 });
+
+/** Renders the hook for a process with `parameters`, over a form holding `values`, and returns what it sends. */
+const mergedValues = (
+  parameters: Record<string, unknown>,
+  values: Record<string, unknown>,
+  gridSelection: Record<string, unknown> = {}
+) => {
+  const form = { getValues: () => values } as unknown as UseFormReturn;
+  const { result } = renderHook(() =>
+    useProcessPayload({
+      form,
+      parameters: parameters as Record<string, ProcessParameter>,
+      gridSelection: gridSelection as never,
+      record: undefined,
+      recordValues: undefined,
+      processId: "PROC-1",
+      selectedRecords: [],
+    })
+  );
+  return result.current.getMergedProcessValues();
+};
+
+describe("useProcessPayload — getMergedProcessValues", () => {
+  const PAYMENT_PARAMETERS = {
+    "Actual Payment": { name: "Actual Payment", dBColumnName: "actual_payment" },
+    "Payment Method": { name: "Payment Method", dBColumnName: "fin_paymentmethod_id" },
+  };
+
+  it("sends a process with no payment parameters only what it has, with no payment values", () => {
+    const sent = mergedValues({}, {});
+
+    expect(sent).toEqual({});
+    expect(sent).not.toHaveProperty("actual_payment");
+    expect(sent).not.toHaveProperty("DOCBASETYPE");
+    expect(sent).not.toHaveProperty("overpayment_action");
+  });
+
+  it("does not rename the parameters of a process that has its own Currency or Payment Method", () => {
+    const sent = mergedValues(
+      { Currency: { name: "Currency", dBColumnName: "C_Currency_ID" }, "Payment Method": { name: "Payment Method" } },
+      { Currency: "102", "Payment Method": "PM1" }
+    );
+
+    // Each keeps the name the process defines: no c_currency_id or fin_paymentmethod_id
+    expect(sent).toEqual({ C_Currency_ID: "102", "Payment Method": "PM1" });
+  });
+
+  it('keeps the "Y"/"N" values of a process that is not a payment one', () => {
+    const sent = mergedValues({ Flag: { name: "Flag" }, Other: { name: "Other" } }, { Flag: "Y", Other: "N" });
+
+    expect(sent).toEqual({ Flag: "Y", Other: "N" });
+  });
+
+  it("does not add payment and amount values to the rows of a grid", () => {
+    const sent = mergedValues({}, {}, { grid: { _selection: [{ id: "R1" }], _allRows: [{ id: "R1" }] } });
+
+    expect(sent.grid._selection).toEqual([{ id: "R1" }]);
+  });
+
+  it("keeps the payment conversion for the payment processes", () => {
+    const sent = mergedValues(
+      { ...PAYMENT_PARAMETERS, Flag: { name: "Flag" } },
+      { "Actual Payment": 25, "Payment Method": "PM1", Flag: "Y" }
+    );
+
+    expect(sent).toMatchObject({ fin_paymentmethod_id: "PM1", actual_payment: 25, DOCBASETYPE: "ARR", Flag: true });
+  });
+});

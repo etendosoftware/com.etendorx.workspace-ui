@@ -47,7 +47,7 @@ sequenceDiagram
 |---|---|
 | `utils/PasswordExpirationUtils.java` | The expiration rule, in one place |
 | `builders/SessionBuilder.java` | Adds `passwordExpired` and `currentLanguage` to the `/meta/session` payload |
-| `http/BaseWebService.java` | Guard: every HTTP verb goes through `dispatch`, which rejects the request with `401` while the password is expired |
+| `http/BaseWebService.java` | Guard: every HTTP verb goes through `dispatch`, which rejects the request with a JSON `401` (`{"error":"PasswordExpired"}`) while the password is expired. It writes the response itself: a thrown exception became a `500` in the Secure Web Services servlet (fixed in ETP-6311, see [Session and server errors](../session-error-handling/README.md)) |
 | `utils/Constants.java` | `PASSWORD_EXPIRED_ALLOWED_PATHS` and `PASSWORD_EXPIRED_ERROR` |
 
 ### Guard allowlist
@@ -146,6 +146,10 @@ profile modal, so the ERP validations (different from the previous password, str
 `UserInfoWidgetHook` extension) apply unchanged, and the
 `AD_USER_EXPIRATIONPASS_TRG` trigger clears `Isexpiredpassword` and stamps `lastpasswordupdate`
 without any Java code doing it explicitly.
+
+The catalog-first resolution of `resolvePasswordErrorMessage` lives in `utils/catalogLabel.ts`
+(`resolveCatalogLabel`), which the profile menu also uses for its confirmation message and context
+labels — see [Profile menu](../profile-menu/README.md). The mandatory change keeps its own toast.
 
 ## Testing
 

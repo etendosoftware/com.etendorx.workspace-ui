@@ -24,6 +24,11 @@ const en = {
     close: "Close",
     scrollTabsBack: "Show the previous tabs",
     scrollTabsForward: "Show the next tabs",
+    expandTabsPanel: "Expand the panel",
+    clearField: "Clear the field",
+    openDatePicker: "Open the date picker",
+    maximizeTabsPanel: "Maximize the panel",
+    restoreTabsPanel: "Restore the size of the panel",
     closing: "Closing...",
     unsavedChangesCloseMessage:
       "You have unsaved changes that will be lost. Are you sure you want to close this window?",
@@ -72,6 +77,7 @@ const en = {
     closeWindowTitle: "Close window",
     closeWindow: "Close window",
     transitionMessage: "This record has unsaved changes. What do you want to do?",
+    autosaveMessage: "There are changes in the current record. Do you want to save the changes?",
     saveFailed: "The changes could not be saved in",
     rowSaveFailed: "The changes could not be saved. Open the window to review the errors.",
     openWindow: "Open window",
@@ -102,6 +108,18 @@ const en = {
       cancelButton: "Cancel",
       errorAddingNote: "Failed to add note. Please try again.",
       errorDeletingNote: "Failed to delete note. Please try again.",
+      deleteNoteNotAllowed: "You can only delete the notes you created.",
+      noteInputLabel: "New note",
+      submitShortcutHint: "Ctrl + Enter to add",
+      youLabel: "You",
+      unknownAuthor: "Unknown user",
+      showMore: "Show more",
+      showLess: "Show less",
+      emptyState: "No notes yet. Write the first one above.",
+      deleteNote: "Delete note",
+      confirmDeleteInline: "Delete this note?",
+      showExactDates: "Show exact dates",
+      showRelativeDates: "Show time elapsed",
       errorLoadingNotes: "Failed to load notes. Please try again.",
     },
     attachments: {
@@ -190,6 +208,7 @@ const en = {
     },
     internalServerError: {
       title: "Something went wrong",
+      description: "The server could not complete the request. Your session is still open: try again.",
       retry: "Retry",
     },
     missingRecord: {
@@ -352,10 +371,17 @@ const en = {
       passwordLabel: "Password",
       currentPasswordLabel: "Current Password",
       newPasswordLabel: "New Password",
-      confirmPasswordLabel: "Confirm password",
+      confirmPasswordLabel: "Confirm Password",
+      profileLabel: "Profile",
+      showPassword: "Show password",
+      hidePassword: "Hide password",
       signOffTooltip: "Log out",
       saveAsDefault: "Save as default",
       passwordChangedSuccess: "Password changed successfully",
+      contextRole: "Role",
+      contextClient: "Client",
+      contextOrganization: "Organization",
+      contextWarehouse: "Warehouse",
       passwordMismatch: "Passwords do not match",
       passwordRequired: "All password fields are required",
       errorCurrentPwdIncorrect: "Current password is incorrect",
@@ -403,6 +429,7 @@ const en = {
   processModal: {
     gridToolbar: {
       addRow: "Add row",
+      clearColumnFilters: "Clear all column filters",
       deleteRow: "Delete row",
       processingMessage: "Processing...",
       fallbackMessage: {
@@ -441,11 +468,17 @@ const en = {
     openExternalLink: "Open link",
     legacyWindowPopupBlocked: "Your browser blocked the window this menu entry tried to open.",
     openLegacyWindow: "Open window",
+    entryCannotBeOpened: "This menu entry cannot be opened: it is missing the configuration it needs to open.",
+    openMenu: "Open the menu",
+    closeMenu: "Close the menu",
+    search: "Search the menu",
+    noResults: "No items to show.",
   },
   login: {
     title: "Log In",
     subtitle: "Enter your username and password to continue.",
     loadingSession: "Loading your workspace...",
+    logoutRedirect: "Logging out. Redirecting to {{url}}...",
     fields: {
       username: {
         label: "Username",
@@ -542,6 +575,7 @@ const en = {
     expression: {
       invalid: "Enter a valid arithmetic expression, e.g. =2*5",
     },
+    saving: "Saving...",
   },
   copilot: {
     copilotProfile: "Copilot Profile",
@@ -645,6 +679,12 @@ const en = {
     from: "From",
     to: "To",
     clearFilters: "Clear filters",
+    oneDate: "One date",
+    range: "Range",
+    date: "Date",
+    invalidDate: "Invalid date",
+    summary: "Filters",
+    noFilter: "No date filter",
     months: [
       "January",
       "February",
@@ -876,6 +916,7 @@ const en = {
   },
   dashboard: {
     title: "Dashboard",
+    entryUnavailable: "Your current role does not give you access to this functionality.",
     ctaBanner: {
       badge: "What's New",
       title: "Etendo News & Updates",
@@ -889,9 +930,19 @@ const en = {
     recentDocuments: {
       title: "Recent Documents",
       empty: "No recent documents",
+      recordNoLongerExists: "The record no longer exists. It has been removed from the recent documents.",
     },
     widget: {
       unavailable: "Module not installed",
+      more: "+{{count}} more",
+      markRead: "Mark as read",
+      markAllRead: "Mark all as read",
+      viewAllAlerts: "View all",
+      emptyFavorites: "No favorites yet. Mark a window with the star to see it here.",
+      emptyNotifications: "No pending alerts. You're all caught up.",
+      emptyStockAlerts: "No products below their minimum stock.",
+      emptyList: "No records to show.",
+      emptyCalendar: "No periods or non-business days in this range.",
       refresh: "Refresh",
       collapse: "Collapse",
       expand: "Expand",

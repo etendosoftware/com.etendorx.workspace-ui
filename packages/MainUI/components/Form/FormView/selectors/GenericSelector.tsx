@@ -16,7 +16,6 @@
  */
 
 import type { Field, EntityData } from "@workspaceui/api-client/src/api/types";
-import SearchIcon from "@workspaceui/componentlibrary/src/assets/icons/search.svg";
 import PlusIcon from "@workspaceui/componentlibrary/src/assets/icons/plus.svg";
 import IconButton from "@workspaceui/componentlibrary/src/components/IconButton";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -39,6 +38,7 @@ import { SelectSelector } from "./SelectSelector";
 
 import { ProductStockModalSelector } from "./ProductStockModalSelector";
 import { StringSelector } from "./StringSelector";
+import { ProductCharacteristicsSelector } from "./ProductCharacteristicsSelector";
 import { TextLongSelector } from "./TextLongSelector";
 import { MultiRecordSelector } from "./MultiRecordSelector";
 import { PasswordSelector } from "./PasswordSelector";
@@ -48,6 +48,7 @@ import DatetimeSelector from "./DatetimeSelector";
 import LocationSelector from "./LocationSelector";
 import { TimeSelector } from "./TimeSelector";
 import SelectorModal from "./SelectorModal";
+import LegacySelectorAffix from "@/components/ProcessModal/selectors/LegacySelectorAffix";
 import AttributeSetInstanceSelector from "./AttributeSetInstance";
 import { ImageSelector } from "./ImageSelector";
 import { UploadFileSelector } from "@/components/ProcessModal/selectors/UploadFileSelector";
@@ -59,6 +60,7 @@ import { useProcessDefinitionTrigger } from "@/hooks/useProcessDefinitionTrigger
 import ProcessDefinitionModal from "@/components/ProcessModal/ProcessDefinitionModal";
 import { PROCESS_TYPES } from "@/utils/processes/definition/constants";
 import { useFormContext } from "react-hook-form";
+import { FieldTrailingActionContext, useFieldSearchAction } from "./components/Select/FieldTrailingAction";
 
 export type GenericSelectorProps = {
   field: Field;
@@ -104,6 +106,15 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
 
   const { hasTableRelated, hasProcessDefinitionRelated } = effectiveField.selector || {};
   const canOpenSearchModal = Boolean(hasTableRelated) && !isReadOnly;
+  // Legacy Search references (locator, account, invoice, ...) have no native picker: like Classic, they get a
+  // magnifier that opens the Classic search popup. Fields with their own picker keep it.
+  const legacySearchUrl = effectiveField.selector?.legacySearchUrl;
+  // Location fields have their own address editor (LocationSelector), so they never get the Classic popup.
+  const isLocationField =
+    effectiveField.column?.referenceSearchKey === FIELD_REFERENCE_CODES.LOCATION_21.id ||
+    effectiveField.column?.referenceSearchKey$_identifier === CUSTOM_SELECTORS_IDENTIFIERS.LOCATION;
+  const hasLegacySearchPopup =
+    !hasTableRelated && !isLocationField && typeof legacySearchUrl === "string" && legacySearchUrl.length > 0;
   const popupShortcutId = getSelectorPopupShortcutId(effectiveField.column?.reference);
 
   /**
@@ -128,6 +139,17 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
     },
     [canOpenSearchModal, popupShortcutId]
   );
+
+  // The magnifier sits inside the input box when the input can host it (FK selects), so the field keeps the
+  // width of its column; any other input keeps it outside, as before.
+  // Declared before the early returns, like every Hook here.
+  const openSearchModal = useCallback(() => setIsSearchModalOpen(true), []);
+  const search = useFieldSearchAction({
+    enabled: canOpenSearchModal,
+    fieldId: field.id,
+    onOpen: openSearchModal,
+    tabIndex: NOT_TABBABLE,
+  });
 
   const { reference } = effectiveField.column;
 
@@ -210,10 +232,7 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
       case FIELD_REFERENCE_CODES.LIST_13.id:
         return <ListSelector field={effectiveField} isReadOnly={isReadOnly} data-testid="ListSelector__6e80fa" />;
       case FIELD_REFERENCE_CODES.SELECT_30.id:
-        if (
-          effectiveField.column.referenceSearchKey === FIELD_REFERENCE_CODES.LOCATION_21.id ||
-          effectiveField.column.referenceSearchKey$_identifier === CUSTOM_SELECTORS_IDENTIFIERS.LOCATION
-        ) {
+        if (isLocationField) {
           return (
             <LocationSelector field={effectiveField} isReadOnly={isReadOnly} data-testid="LocationSelector__6e80fa" />
           );
@@ -283,12 +302,12 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
           <LinkSelector field={effectiveField} isReadOnly={isReadOnly} data-testid={"LinkSelector__" + field.id} />
         );
       // Product Characteristics: always read-only — composed from Product Characteristics window, not editable inline.
+      // One line per characteristic, as Classic shows it.
       case FIELD_REFERENCE_CODES.PRODUCT_CHARACTERISTICS.id:
         return (
-          <StringSelector
+          <ProductCharacteristicsSelector
             field={effectiveField}
-            readOnly={true}
-            data-testid={`StringSelector__prodchar__${field.id}`}
+            data-testid={`ProductCharacteristicsSelector__${field.id}`}
           />
         );
       // Tree Reference: hierarchical FK selector (e.g. Characteristic Values)
@@ -318,18 +337,22 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
       {/* The shortcut is bound to the field as a whole: it must fire wherever the
           focus sits inside it, which is what the bubbling keydown gives us. */}
       <div className="flex w-full items-center gap-1" onKeyDown={handleFieldKeyDown}>
-        <div className="flex-grow min-w-0">{SelectorComponent}</div>
-        {canOpenSearchModal && (
-          <IconButton
-            onClick={() => setIsSearchModalOpen(true)}
-            className="w-8 h-8 flex-shrink-0"
-            tooltip="Search"
-            tooltipPosition="top"
-            tabIndex={NOT_TABBABLE}
-            data-testid={`IconButton__${field.id}`}>
-            <SearchIcon className="w-5 h-5 fill-current" data-testid={`SearchIcon__${field.id}`} />
-          </IconButton>
-        )}
+        <div className="flex-grow min-w-0">
+          <FieldTrailingActionContext.Provider value={search.contextValue}>
+            {hasLegacySearchPopup ? (
+              <LegacySelectorAffix
+                field={effectiveField}
+                legacySearchUrl={legacySearchUrl}
+                isReadOnly={isReadOnly}
+                data-testid={`LegacySelectorAffix__${field.id}`}>
+                {SelectorComponent}
+              </LegacySelectorAffix>
+            ) : (
+              SelectorComponent
+            )}
+          </FieldTrailingActionContext.Provider>
+        </div>
+        {!search.isHosted && search.action}
         {hasProcessDefinitionRelated && !isReadOnly && (
           <IconButton
             onClick={handleProcessClick}

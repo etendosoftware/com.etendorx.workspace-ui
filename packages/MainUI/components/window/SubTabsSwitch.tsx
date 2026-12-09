@@ -25,6 +25,9 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { IconButton } from "@workspaceui/componentlibrary/src/components";
 import ChevronDown from "../../../ComponentLibrary/src/assets/icons/chevron-down.svg";
 
+/** 8px on the left puts the first child tab on the left edge of the child toolbar and grid below it. */
+export const SUB_TABS_BAR_PADDING = "pl-2 pr-3";
+
 /** Width of the fade that hints there are more tabs on that side. */
 const EDGE_FADE_PX = 28;
 /** Least a press of an arrow moves the strip. */
@@ -114,6 +117,17 @@ function buildFadeMask(overflow: { left: boolean; right: boolean }): string {
   return `linear-gradient(to right, transparent 0, #000 ${leftFade}px, #000 calc(100% - ${rightFade}px), transparent 100%)`;
 }
 
+/**
+ * Translation key of the name of the button that resizes the panel of child tabs: it names what a press does.
+ * A closed panel opens; an open one is maximized, and a maximized one goes back to its size.
+ */
+type PanelToggleLabelKey = "common.expandTabsPanel" | "common.restoreTabsPanel" | "common.maximizeTabsPanel";
+
+export const getPanelToggleLabelKey = (collapsed: boolean | undefined, isExpanded?: boolean): PanelToggleLabelKey => {
+  if (collapsed) return "common.expandTabsPanel";
+  return isExpanded ? "common.restoreTabsPanel" : "common.maximizeTabsPanel";
+};
+
 export const SubTabsSwitch = ({
   tabs,
   current,
@@ -134,7 +148,7 @@ export const SubTabsSwitch = ({
       onDoubleClick={() => {
         onDoubleClick(current);
       }}
-      className="flex h-10 items-stretch justify-between px-3 pt-1 bg-(--ui-tabbar-bg) shadow-[inset_0_-1px_0_var(--color-transparent-neutral-10)]">
+      className={`flex h-10 items-stretch justify-between ${SUB_TABS_BAR_PADDING} pt-1 bg-(--ui-tabbar-bg) shadow-[inset_0_-1px_0_var(--color-transparent-neutral-10)]`}>
       <div className="flex min-w-0 flex-1 items-stretch">
         <div
           ref={stripRef}
@@ -172,15 +186,17 @@ export const SubTabsSwitch = ({
       )}
       <IconButton
         className="self-center bg-transparent"
+        ariaLabel={t(getPanelToggleLabelKey(collapsed, isExpanded))}
+        aria-expanded={!collapsed}
+        onClick={() => {
+          if (collapsed) {
+            onClick(current);
+          } else {
+            onDoubleClick(current);
+          }
+        }}
         data-testid={`IconButton__${current?.id ?? activeTabId ?? "a89627"}`}>
         <ChevronDown
-          onClick={() => {
-            if (collapsed) {
-              onClick(current);
-            } else {
-              onDoubleClick(current);
-            }
-          }}
           className={`transition-transform duration-300 ease-in-out ${!isExpanded ? "rotate-180" : "rotate-0"}`}
           data-testid={`ChevronDown__${current?.id ?? activeTabId ?? "a89627"}`}
         />

@@ -43,7 +43,8 @@ const ITEM_ROUTES: Record<OpenableMenuItemType, ItemRoute> = {
   ProcessDefinition: PROCESS_ROUTE,
   Form: PROCESS_ROUTE,
   Process: PROCESS_ROUTE,
-  External: { callback: "onWindowClick", canOpen: (item) => Boolean(item.url) },
+  // An External entry without URL is handed over too: the opener tells the user it cannot be opened (ETC-85).
+  External: { callback: "onWindowClick", canOpen: hasId },
 };
 
 const isOpenableMenuItemType = (type: string): type is OpenableMenuItemType =>

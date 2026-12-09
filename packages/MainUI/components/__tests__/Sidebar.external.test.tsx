@@ -20,18 +20,40 @@
 
 import { act, render } from "@testing-library/react";
 import type { Menu } from "@workspaceui/api-client/src/api/types";
-import Sidebar from "../Sidebar";
+import Sidebar, { MENU_SEARCH_EMPTY_MESSAGE } from "../Sidebar";
 import { useWindowStore } from "@/stores/windowStore";
 import { notifyReportPopupBlocked, tryOpenReportPopup } from "@/utils/reportPopup";
+import { preloadWindowViewSettings } from "@/utils/savedViews/defaultViews";
+import { useMenuProcessModalStore } from "@/stores/menuProcessModalStore";
+import { toast } from "sonner";
 
+const FORM = "Form";
 const mockOpenExternalMenuEntry = jest.fn();
 let capturedOnClick: (item: Menu) => void = () => {};
+let capturedOnItemHover: (item: Menu) => void = () => {};
+let capturedNoResultsLabel: string | undefined;
+/** Backend message catalog served to `getLabel`: unknown codes come back as themselves. */
+let mockLabels: Record<string, string> = {};
 
 jest.mock("@workspaceui/componentlibrary/src/components/Drawer/index", () => ({
-  Drawer: ({ onClick }: { onClick: (item: Menu) => void }) => {
+  Drawer: ({
+    onClick,
+    onItemHover,
+    noResultsLabel,
+  }: {
+    onClick: (item: Menu) => void;
+    onItemHover: (item: Menu) => void;
+    noResultsLabel?: string;
+  }) => {
     capturedOnClick = onClick;
+    capturedOnItemHover = onItemHover;
+    capturedNoResultsLabel = noResultsLabel;
     return null;
   },
+}));
+jest.mock("@/utils/savedViews/defaultViews", () => ({
+  preloadWindowViewSettings: jest.fn(),
+  prefetchWindowViewSettings: jest.fn(),
 }));
 
 jest.mock("../ProcessModal/ProcessDefinitionModal", () => ({ __esModule: true, default: () => null }));
@@ -46,13 +68,20 @@ jest.mock("../../hooks/useMenuTranslation", () => ({ useMenuTranslation: () => (
 jest.mock("../../hooks/useExpandedMenuItems", () => ({
   useExpandedMenuItems: () => ({ expandedItems: new Set(), setExpandedItems: jest.fn() }),
 }));
-jest.mock("@/contexts/language", () => ({ useLanguage: () => ({ language: "en_US", prevLanguage: "en_US" }) }));
+jest.mock("@/contexts/language", () => ({
+  useLanguage: () => ({
+    language: "en_US",
+    prevLanguage: "en_US",
+    getLabel: (code: string) => mockLabels[code] ?? code,
+  }),
+}));
 jest.mock("../../contexts/RuntimeConfigContext", () => ({ useRuntimeConfig: () => ({ config: {} }) }));
 jest.mock("@/stores/metadataStore", () => ({
   useMetadataZustandStore: (selector: (state: unknown) => unknown) =>
     selector({ loadWindowData: jest.fn().mockResolvedValue({}), prefetchWindowData: jest.fn() }),
 }));
 
+jest.mock("sonner", () => ({ toast: { warning: jest.fn() } }));
 jest.mock("@/utils/reportPopup", () => ({ tryOpenReportPopup: jest.fn(), notifyReportPopupBlocked: jest.fn() }));
 
 const buildReportItem = (isModalProcess: boolean): Menu => ({
@@ -71,10 +100,48 @@ const clickMenuItem = (item: Menu) => {
   act(() => capturedOnClick(item));
 };
 
+describe("Sidebar empty search message", () => {
+  beforeEach(() => {
+    mockLabels = {};
+  });
+
+  it("hands the Drawer the Quick Launch message of the backend catalog", () => {
+    mockLabels = { [MENU_SEARCH_EMPTY_MESSAGE]: "No items to show." };
+
+    render(<Sidebar />);
+
+    expect(capturedNoResultsLabel).toBe("No items to show.");
+  });
+
+  it("falls back to the local translation when the catalog lacks the message", () => {
+    render(<Sidebar />);
+
+    expect(capturedNoResultsLabel).toBe("drawer.noResults");
+  });
+});
+
 describe("Sidebar menu click dispatch", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOpenExternalMenuEntry.mockReturnValue(true);
     useWindowStore.getState().cleanState();
+    useMenuProcessModalStore.getState().close();
+  });
+
+  it("opens process-like entries in the menu process modal shared with the Home widgets (ETC-85)", () => {
+    clickMenuItem({ id: "MENU_PD", name: "Valued Stock Report", type: "ProcessDefinition" });
+
+    expect(useMenuProcessModalStore.getState()).toMatchObject({
+      isOpen: true,
+      button: expect.objectContaining({ id: "MENU_PD" }),
+    });
+    expect(useWindowStore.getState().windows).toEqual({});
+  });
+
+  it("tells the user when an entry cannot be opened (ETC-85)", () => {
+    clickMenuItem({ id: "MENU_FORM", name: FORM, type: FORM, formId: "UNKNOWN" });
+
+    expect(toast.warning).toHaveBeenCalledWith("drawer.entryCannotBeOpened");
   });
 
   it("delegates External entries to the external link opener", () => {
@@ -142,8 +209,8 @@ describe("Sidebar menu click dispatch", () => {
     let openSpy: jest.SpyInstance;
     const formItem: Menu = {
       id: "MENU_FORM",
-      name: "Form",
-      type: "Form",
+      name: FORM,
+      type: FORM,
       formId: "F1",
       formUrl: "/ad_forms/Form.html",
     };
@@ -208,5 +275,26 @@ describe("Sidebar menu click dispatch", () => {
     expect(mockOpenExternalMenuEntry).not.toHaveBeenCalled();
     const [opened] = Object.values(useWindowStore.getState().windows);
     expect(opened).toMatchObject({ windowId: "143", title: "Sales Order", isActive: true });
+  });
+});
+
+describe("Sidebar menu hover", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it("loads the saved views and stored columns of a window once the pointer rests on its entry", () => {
+    render(<Sidebar />);
+
+    act(() => capturedOnItemHover({ id: "MENU_SO", name: "Sales Order", type: "Window", windowId: "143" }));
+    expect(preloadWindowViewSettings).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+
+    expect(preloadWindowViewSettings).toHaveBeenCalledWith("143");
   });
 });

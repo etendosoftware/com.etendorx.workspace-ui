@@ -16,9 +16,9 @@
 
 import type { Menu } from "@workspaceui/api-client/src/api/types";
 import { API_IFRAME_FORWARD_PATH } from "@workspaceui/api-client/src/api/constants";
-import { findItemByIdentifier } from "@workspaceui/componentlibrary/src/utils/menuUtils";
 import { type ReportPopupBlockedTexts, notifyReportPopupBlocked, tryOpenReportPopup } from "@/utils/reportPopup";
 import formsData from "@/utils/processes/forms/data.json";
+import { buildEtendoClassicBookmarkUrl } from "@/utils/url/utils";
 import type { ExtendedMenu } from "./menuItemDispatch";
 import { MENU_ITEM_TYPES } from "./menuItemTypes";
 
@@ -43,21 +43,23 @@ const buildProcessUrl = (processId: string, token: string | null, baseUrl: strin
 };
 
 /**
- * Builds the Classic `security/Menu.html` URL that loads the given form address. The address is
- * the one the backend resolved for the form (its default mapping, as Classic opens it), so forms
- * provided by modules load from their own path and not from `/ad_forms/`.
+ * Builds the URL that opens the given form as Classic does: a Classic tab (`OBClassicWindow`) of
+ * the Classic application, in kiosk mode. The address is the one the backend resolved for the form
+ * (its default mapping), so forms provided by modules load from their own path.
+ *
+ * The form must run inside the Classic application: forms with SmartClient components (e.g. the
+ * Business Partner selector of Settle / Protest Remittances) read the labels and the layout of
+ * that application, and fail to load when `security/Menu.html` is the top page.
  */
-const buildFormUrl = (formPath: string, token: string | null, baseUrl: string): string => {
-  const params = new URLSearchParams({
-    noprefs: "true",
-    hideMenu: "true",
-    Command: "DEFAULT",
+const buildFormUrl = (item: ExtendedMenu, formPath: string, token: string | null, baseUrl: string): string =>
+  buildEtendoClassicBookmarkUrl({
+    baseUrl,
+    processUrl: formPath,
+    tabTitle: item.name,
+    kioskMode: true,
+    token,
+    formId: item.formId,
   });
-  if (token) {
-    params.append("token", token);
-  }
-  return `${baseUrl}${API_IFRAME_FORWARD_PATH}/security/Menu.html?url=${formPath}&${params.toString()}`;
-};
 
 /**
  * Gets the iframe configuration for legacy manual processes (Process/Form types).
@@ -79,7 +81,7 @@ export const getManualProcessConfig = (
     // Prefer formUrl from backend; fall back to data.json for older backend versions
     const formPath = item.formUrl ?? (formsData as Record<string, FormData>)[item.formId]?.paramUrl;
     if (!formPath) return null;
-    return { url: buildFormUrl(formPath, token, baseUrl), size: "large" };
+    return { url: buildFormUrl(item, formPath, token, baseUrl), size: "large" };
   }
 
   return null;
@@ -133,20 +135,4 @@ export const openLegacyManualProcess = (url: string, popupBlockedTexts: ReportPo
   if (!tryOpenLegacyPopup(url)) {
     notifyReportPopupBlocked(() => tryOpenLegacyPopup(url), popupBlockedTexts);
   }
-};
-
-/**
- * Looks a stored entry (e.g. a recent item) up in the live menu tree, so it is opened with the
- * fields the menu carries today (form address, process URL...). The match must keep the stored
- * type: a Window whose id equals the entry id must never be taken for it.
- *
- * @returns the live entry, or `null` when the menu no longer has an entry of that type and id.
- */
-export const findLiveMenuEntry = (
-  menu: Menu[] | null | undefined,
-  item: Pick<Menu, "id" | "type">
-): ExtendedMenu | null => {
-  const found = findItemByIdentifier(menu ?? undefined, item.id);
-  if (found?.type !== item.type) return null;
-  return found;
 };

@@ -28,7 +28,9 @@ import {
   findFocusableFields,
   focusOwningField,
   isFocusableFormControl,
+  releaseFocusedFormField,
   resolveInitialFocusTarget,
+  restoreFormFieldFocus,
 } from "@/utils/form/focus";
 
 const FIELD_NAMES = {
@@ -347,6 +349,54 @@ describe("form focus utils", () => {
       document.body.appendChild(orphan);
 
       expect(findAdjacentFocusableField(orphan, FIELD_NAVIGATION_OFFSETS.NEXT)).toBeNull();
+    });
+  });
+  describe("releaseFocusedFormField", () => {
+    it("blurs the field control that has the focus and returns it", () => {
+      renderFieldsRoot(textField(FIELD_NAMES.DOCUMENT_NO));
+      const control = controlOf(FIELD_NAMES.DOCUMENT_NO) as HTMLElement;
+      control.focus();
+
+      expect(releaseFocusedFormField()).toBe(control);
+      expect(document.activeElement).not.toBe(control);
+    });
+
+    it.each([
+      ["outside any form", () => document.body.appendChild(document.createElement("input"))],
+      ["in the form chrome, not in a field", () => renderFieldsRoot(sectionHeader()).querySelector("button")],
+    ])("leaves the focus where it is when it is %s", (_case, renderFocused) => {
+      const focused = renderFocused() as HTMLElement;
+      focused.focus();
+
+      expect(releaseFocusedFormField()).toBeNull();
+      expect(document.activeElement).toBe(focused);
+    });
+  });
+
+  describe("restoreFormFieldFocus", () => {
+    it("gives the focus back to a control still on screen", () => {
+      renderFieldsRoot(textField(FIELD_NAMES.DOCUMENT_NO));
+      const control = controlOf(FIELD_NAMES.DOCUMENT_NO) as HTMLElement;
+
+      restoreFormFieldFocus(control);
+
+      expect(document.activeElement).toBe(control);
+    });
+
+    it.each([
+      ["no control", () => null],
+      ["a control no longer on screen", () => document.createElement("input")],
+      [
+        "a control that cannot take the focus",
+        () => {
+          renderFieldsRoot(readOnlyField(FIELD_NAMES.DOCUMENT_NO));
+          return controlOf(FIELD_NAMES.DOCUMENT_NO);
+        },
+      ],
+    ])("does nothing for %s", (_case, getControl) => {
+      restoreFormFieldFocus(getControl());
+
+      expect(document.activeElement).toBe(document.body);
     });
   });
 });

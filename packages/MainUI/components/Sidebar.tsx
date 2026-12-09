@@ -12,19 +12,19 @@ import { useMenuTranslation } from "../hooks/useMenuTranslation";
 import { createSearchIndex, filterItems } from "@workspaceui/componentlibrary/src/utils/searchUtils";
 import { useLanguage } from "@/contexts/language";
 import { useMenu } from "@/hooks/useMenu";
-import { getNewWindowIdentifier } from "@/utils/window/utils";
+import { preloadWindowViewSettings } from "@/utils/savedViews/defaultViews";
 import { useWindowStore } from "@/stores/windowStore";
-import type { ProcessDefinitionButton, ProcessType } from "./ProcessModal/types";
+import type { ProcessDefinitionButton } from "./ProcessModal/types";
 import ProcessDefinitionModal from "./ProcessModal/ProcessDefinitionModal";
-import { PROCESS_TYPES } from "@/utils/processes/definition/constants";
 import { FavoritesDrawerContext } from "@workspaceui/componentlibrary/src/components/Drawer/FavoritesDrawerContext";
-import { MENU_ITEM_TYPES } from "@/utils/menu/menuItemTypes";
-import { type ExtendedMenu, MENU_CLICK_INTENT_KINDS, resolveMenuClickIntent } from "@/utils/menu/menuItemDispatch";
 import { useFavoritesStore } from "@/stores/favoritesStore";
 import { useMetadataZustandStore } from "@/stores/metadataStore";
-import { isExternalMenuEntry } from "@/utils/menu/externalMenuEntry";
-import { useOpenExternalMenuEntry } from "@/hooks/useOpenExternalMenuEntry";
-import { useOpenLegacyMenuEntry } from "@/hooks/useOpenLegacyMenuEntry";
+import { useMenuProcessModalStore } from "@/stores/menuProcessModalStore";
+import { useOpenMenuEntry } from "@/hooks/useOpenMenuEntry";
+import { resolveCatalogLabel } from "@/utils/catalogLabel";
+
+/** Message of the Quick Launch of Classic when the menu search matches no entry. */
+export const MENU_SEARCH_EMPTY_MESSAGE = "OBUISC_ListGrid.emptyMessage";
 
 const isProcessDefinitionMenuItem = (item: Menu): boolean => {
   return item.type === "ProcessDefinition" && !!item.id;
@@ -103,7 +103,7 @@ export default function Sidebar() {
   const token = useUserStore((s) => s.token);
   const currentRole = useUserStore((s) => s.currentRole);
   const prevRole = useUserStore((s) => s.prevRole);
-  const { language, prevLanguage } = useLanguage();
+  const { language, prevLanguage, getLabel } = useLanguage();
   const { translateMenuItem } = useMenuTranslation();
   const menu = useMenu(token, currentRole || undefined, language);
   const windowsObj = useWindowStore((s) => s.windows);
@@ -111,10 +111,6 @@ export default function Sidebar() {
     const wins = Object.values(windowsObj);
     return wins.find((w) => w.isActive) ?? null;
   }, [windowsObj]);
-  const setWindowActive = useWindowStore((s) => s.setWindowActive);
-  const loadWindowData = useMetadataZustandStore((s) => s.loadWindowData);
-  const openExternalMenuEntry = useOpenExternalMenuEntry();
-  const openLegacyMenuEntry = useOpenLegacyMenuEntry();
   const prefetchWindowData = useMetadataZustandStore((s) => s.prefetchWindowData);
   const hoverDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -131,6 +127,8 @@ export default function Sidebar() {
 
       hoverDebounceRef.current = setTimeout(() => {
         prefetchWindowData(windowId);
+        // The grids of the window wait for its saved views and stored columns when it opens
+        preloadWindowViewSettings(windowId);
       }, 150);
     },
     [prefetchWindowData]
@@ -140,108 +138,27 @@ export default function Sidebar() {
   const currentRoleId = currentRole?.id ?? "";
   const { expandedItems, setExpandedItems } = useExpandedMenuItems(currentRoleId);
   const [pendingWindowId, setPendingWindowId] = useState<string | undefined>(undefined);
-  const [showProcessDefinitionModal, setShowProcessDefinitionModal] = useState(false);
-  const [selectedProcessDefinitionButton, setSelectedProcessDefinitionButton] =
-    useState<ProcessDefinitionButton | null>(null);
-  const [processType, setProcessType] = useState<ProcessType>("");
+  const showProcessDefinitionModal = useMenuProcessModalStore((s) => s.isOpen);
+  const selectedProcessDefinitionButton = useMenuProcessModalStore((s) => s.button);
+  const processType = useMenuProcessModalStore((s) => s.processType);
+  const handleCloseProcessDefinitionModal = useMenuProcessModalStore((s) => s.close);
 
   const searchIndex = useMemo(() => createSearchIndex(menu), [menu]);
+  const noResultsLabel = resolveCatalogLabel(MENU_SEARCH_EMPTY_MESSAGE, "drawer.noResults", { getLabel, t });
   const { filteredItems, searchExpandedItems } = useMemo(() => {
     const result = filterItems(menu, searchValue, searchIndex);
     return result;
   }, [menu, searchValue, searchIndex]);
 
   /**
-   * Handles closing the ProcessDefinitionModal
+   * Handles menu item clicks with the opener shared by every place that opens menu entries
+   * ({@link useOpenMenuEntry}): process-like entries open the menu process modal hosted below, Classic
+   * entries their Classic page, windows the multi-window system and external entries their link. When an
+   * entry cannot be opened, the user is told so.
+   *
+   * Window entries set pendingWindowId at once, for visual feedback before state synchronization completes.
    */
-  const handleCloseProcessDefinitionModal = useCallback(() => {
-    setShowProcessDefinitionModal(false);
-    setSelectedProcessDefinitionButton(null);
-  }, []);
-
-  /**
-   * Opens the ProcessDefinitionModal for a process-like menu intent. Centralises
-   * the state setters so the click handler stays focused on dispatch.
-   *
-   * @param button       The minimal {@link ProcessDefinitionButton} to display.
-   * @param processType  Modal mode (Process Definition or Report and Process).
-   */
-  const openProcessModal = useCallback((button: ProcessDefinitionButton, processType: ProcessType) => {
-    setSelectedProcessDefinitionButton(button);
-    setProcessType(processType);
-    setShowProcessDefinitionModal(true);
-  }, []);
-
-  /**
-   * Opens/activates a Window menu item using the multi-window system, with an optimistic
-   * pendingWindowId for visual feedback before state synchronization completes.
-   *
-   * @param item - Window menu item that was clicked
-   */
-  const openWindowItem = useCallback(
-    (item: Menu) => {
-      const windowId = item.windowId ?? "";
-
-      if (!windowId) {
-        return;
-      }
-
-      setPendingWindowId(windowId);
-
-      const newWindowIdentifier = getNewWindowIdentifier(windowId);
-      // Eager fetch: start metadata loading immediately on click
-      loadWindowData(windowId).catch(() => {});
-      setWindowActive({ windowIdentifier: newWindowIdentifier, windowData: { title: item.name, initialized: true } });
-    },
-    [setWindowActive, loadWindowData]
-  );
-
-  /**
-   * Handles menu item clicks and window navigation.
-   *
-   * Manages different navigation scenarios:
-   * 1. Pick and Execute items: Opens ProcessDefinitionModal (P&E branch)
-   * 2. ProcessDefinition / Report and Process items: Opens ProcessDefinitionModal (generic branch)
-   * 3. Process / Form items: Opens ProcessIframeModal (legacy implementation)
-   * 4. ProcessManual / Report items: Opens Etendo Classic in a popup or new tab
-   * 5. Window items: Opens/activates window using multi-window system
-   * 6. External items: Opens the URL in a new browser tab or in its own in-app tab
-   *
-   * Features optimistic UI updates by immediately setting pendingWindowId
-   * for visual feedback before state synchronization completes.
-   *
-   * @param item - Menu item that was clicked
-   */
-  const handleClick = useCallback(
-    (item: Menu) => {
-      if (isExternalMenuEntry(item)) {
-        openExternalMenuEntry(item);
-        return;
-      }
-
-      const extendedItem = item as ExtendedMenu;
-
-      const intent = resolveMenuClickIntent(extendedItem);
-      if (intent.kind === MENU_CLICK_INTENT_KINDS.PICK_AND_EXECUTE) {
-        openProcessModal(intent.button, PROCESS_TYPES.PROCESS_DEFINITION);
-        return;
-      }
-      if (intent.kind === MENU_CLICK_INTENT_KINDS.PROCESS_DEFINITION) {
-        openProcessModal(intent.button, intent.processType);
-        return;
-      }
-
-      // Handle the entries served by Etendo Classic (Process / Form, ProcessManual / Report, View)
-      if (openLegacyMenuEntry(extendedItem)) {
-        return;
-      }
-
-      if (item.type === MENU_ITEM_TYPES.WINDOW) {
-        openWindowItem(item);
-      }
-    },
-    [openProcessModal, openLegacyMenuEntry, openWindowItem, openExternalMenuEntry]
-  );
+  const handleClick = useOpenMenuEntry({ onOpenWindow: setPendingWindowId });
 
   /**
    * Memoized search context object passed to the Drawer component.
@@ -339,6 +256,8 @@ export default function Sidebar() {
           pendingWindowId={pendingWindowId}
           logo={EtendoLogotype.src}
           title={t("common.etendo")}
+          menuToggleLabels={{ open: t("drawer.openMenu"), close: t("drawer.closeMenu") }}
+          searchLabel={t("drawer.search")}
           items={menu}
           onClick={handleClick}
           onReportClick={handleClick}
@@ -347,6 +266,7 @@ export default function Sidebar() {
           getTranslatedName={getTranslatedName}
           RecentlyViewedComponent={RecentlyViewed}
           searchContext={searchContext}
+          noResultsLabel={noResultsLabel}
           data-testid="Drawer__6c6035"
         />
         <ProcessDefinitionModal

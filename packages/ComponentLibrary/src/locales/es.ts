@@ -23,6 +23,11 @@ const es = {
     close: "Cerrar",
     scrollTabsBack: "Ver las pestañas anteriores",
     scrollTabsForward: "Ver las pestañas siguientes",
+    expandTabsPanel: "Expandir el panel",
+    clearField: "Borrar el campo",
+    openDatePicker: "Abrir el selector de fecha",
+    maximizeTabsPanel: "Maximizar el panel",
+    restoreTabsPanel: "Restaurar el tamaño del panel",
     closing: "Cerrando...",
     unsavedChangesCloseMessage:
       "Tiene cambios sin guardar que se perderán. ¿Está seguro de que desea cerrar esta ventana?",
@@ -71,6 +76,7 @@ const es = {
     closeWindowTitle: "Cerrar ventana",
     closeWindow: "Cerrar ventana",
     transitionMessage: "Este registro tiene cambios sin guardar. ¿Qué desea hacer?",
+    autosaveMessage: "Hay cambios en el registro actual. ¿Desea guardar los cambios?",
     saveFailed: "No se pudieron guardar los cambios en",
     rowSaveFailed: "No se pudieron guardar los cambios. Abra la ventana para revisar los errores.",
     openWindow: "Abrir ventana",
@@ -102,6 +108,18 @@ const es = {
       cancelButton: "Cancelar",
       errorAddingNote: "Error al agregar la nota. Por favor intenta de nuevo.",
       errorDeletingNote: "Error al eliminar la nota. Por favor intenta de nuevo.",
+      deleteNoteNotAllowed: "Solo puedes eliminar las notas que creaste.",
+      noteInputLabel: "Nueva nota",
+      submitShortcutHint: "Ctrl + Enter para agregar",
+      youLabel: "Tú",
+      unknownAuthor: "Usuario desconocido",
+      showMore: "Ver más",
+      showLess: "Ver menos",
+      emptyState: "Todavía no hay notas. Escribe la primera arriba.",
+      deleteNote: "Eliminar nota",
+      confirmDeleteInline: "¿Eliminar esta nota?",
+      showExactDates: "Mostrar fechas exactas",
+      showRelativeDates: "Mostrar tiempo transcurrido",
       errorLoadingNotes: "Error al cargar las notas. Por favor intenta de nuevo.",
     },
     attachments: {
@@ -191,6 +209,7 @@ const es = {
     },
     internalServerError: {
       title: "Algo salió mal",
+      description: "El servidor no pudo completar la solicitud. Tu sesión sigue abierta: inténtalo de nuevo.",
       retry: "Reintentar",
     },
     missingRecord: {
@@ -358,11 +377,18 @@ const es = {
       tooltipButtonProfile: "Configuración de la cuenta",
       passwordLabel: "Contraseña",
       currentPasswordLabel: "Contraseña actual",
-      newPasswordLabel: "Nueva Contraseña",
-      confirmPasswordLabel: "Confirmar Nueva Contraseña",
+      newPasswordLabel: "Nueva contraseña",
+      confirmPasswordLabel: "Confirmar nueva contraseña",
+      profileLabel: "Perfil",
+      showPassword: "Mostrar contraseña",
+      hidePassword: "Ocultar contraseña",
       signOffTooltip: "Cerrar sesión",
       saveAsDefault: "Guardar perfil por defecto",
       passwordChangedSuccess: "Contraseña cambiada correctamente",
+      contextRole: "Rol",
+      contextClient: "Entidad",
+      contextOrganization: "Organización",
+      contextWarehouse: "Almacén",
       passwordMismatch: "Las contraseñas no coinciden",
       passwordRequired: "Todos los campos de contraseña son requeridos",
       errorCurrentPwdIncorrect: "La contraseña actual es incorrecta",
@@ -410,6 +436,7 @@ const es = {
   processModal: {
     gridToolbar: {
       addRow: "Agregar fila",
+      clearColumnFilters: "Borrar todos los filtros de columna",
       deleteRow: "Eliminar fila",
       processingMessage: "Procesando...",
       fallbackMessage: {
@@ -444,14 +471,21 @@ const es = {
   },
   drawer: {
     recentlyViewed: "Visto recientemente",
+    openMenu: "Abrir el menú",
+    closeMenu: "Cerrar el menú",
+    search: "Buscar en el menú",
     externalLinkPopupBlocked: "El navegador bloqueó el enlace que esta entrada del menú intentó abrir.",
     openExternalLink: "Abrir enlace",
     legacyWindowPopupBlocked: "El navegador bloqueó la ventana que esta entrada del menú intentó abrir.",
     openLegacyWindow: "Abrir ventana",
+    entryCannotBeOpened:
+      "Esta entrada del menú no se puede abrir: le falta la configuración que necesita para abrirse.",
+    noResults: "No hay elementos para mostrar.",
   },
   login: {
     title: "Iniciar sesión",
     subtitle: "Ingresa tu usuario y contraseña para continuar.",
+    logoutRedirect: "Cerrando sesión. Redirigiendo a {{url}}...",
     loadingSession: "Cargando tu espacio de trabajo...",
     fields: {
       username: {
@@ -552,6 +586,7 @@ const es = {
     expression: {
       invalid: "Ingrese una expresión aritmética válida, p. ej. =2*5",
     },
+    saving: "Guardando...",
   },
   copilot: {
     copilotProfile: "Perfil Copilot",
@@ -655,6 +690,12 @@ const es = {
     from: "Desde",
     to: "Hasta",
     clearFilters: "Borrar filtros",
+    oneDate: "Una fecha",
+    range: "Rango",
+    date: "Fecha",
+    invalidDate: "Fecha no válida",
+    summary: "Filtra",
+    noFilter: "Sin filtro de fecha",
     months: [
       "Enero",
       "Febrero",
@@ -882,6 +923,7 @@ const es = {
   },
   dashboard: {
     title: "Panel",
+    entryUnavailable: "Su rol actual no le da acceso a esta funcionalidad.",
     ctaBanner: {
       badge: "Novedades",
       title: "Noticias y actualizaciones de Etendo",
@@ -895,9 +937,19 @@ const es = {
     recentDocuments: {
       title: "Documentos recientes",
       empty: "No hay documentos recientes",
+      recordNoLongerExists: "El registro ya no existe. Se ha quitado de los documentos recientes.",
     },
     widget: {
       unavailable: "Módulo no instalado",
+      more: "+{{count}} más",
+      markRead: "Marcar como leída",
+      markAllRead: "Marcar todas como leídas",
+      viewAllAlerts: "Ver todas",
+      emptyFavorites: "Aún no tienes favoritos. Marca una ventana con la estrella para verla aquí.",
+      emptyNotifications: "No hay alertas pendientes. Estás al día.",
+      emptyStockAlerts: "No hay productos por debajo de su stock mínimo.",
+      emptyList: "No hay registros para mostrar.",
+      emptyCalendar: "No hay períodos ni días no laborables en este rango.",
       refresh: "Actualizar",
       collapse: "Contraer",
       expand: "Expandir",

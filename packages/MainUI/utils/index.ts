@@ -25,6 +25,8 @@ import {
 } from "@workspaceui/api-client/src/api/types";
 import { FIELD_REFERENCE_CODES } from "./form/constants";
 import { buildSavePayload } from "@/components/Table/utils/saveOperations";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
+import { buildProcessPreferenceContext } from "@/utils/preferences/classicPreferences";
 
 export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -187,14 +189,24 @@ export const buildPayloadByInputName = (values?: Record<string, unknown> | null,
 
 const fieldReference = (fieldName: string) => `(currentValues["${fieldName}"] ?? context["${fieldName}"])`;
 
-// @Field@^'literal', @Field@^"literal" or @Field@^@OtherField@
-const STARTS_WITH_PATTERN = /@([#$]?[a-zA-Z_]\w*)@\s*\^\s*(?:'([^']*)'|"([^"]*)"|@([#$]?[a-zA-Z_]\w*)@)/g;
+// Classic spells "not equal to" three ways: !, ^ and -. After a field reference, followed by a quoted literal or
+// another field, ^ and - are the same operator as !. Plain arithmetic (@Qty@-1) and anything that is not
+// right after a field reference is left alone.
+const NOT_EQUALS_ALIAS_PATTERN = /(@[#$]?[a-zA-Z_]\w*@)\s*[\^-]\s*(?=['"@])/g;
 
-// Inlined so the compiled expression has no dependency on the scope it runs in. Booleans are
-// normalized to Y/N like the rest of the display logic values. No assignments here: the '=' to '=='
-// normalization below would rewrite them.
-const STARTS_WITH_FN =
-  '(function(v, p) { function n(x) { return typeof x === "boolean" ? (x ? "Y" : "N") : x; } return n(v) != null && n(v) !== "" && n(p) != null && n(p) !== "" && String(n(v)).startsWith(String(n(p))); })';
+/**
+ * Name of the helper `compileExpression` defines for the expressions: it returns undefined for an empty value
+ * ("" or null) and the value itself for any other.
+ */
+export const EMPTY_AS_UNDEFINED_FUNCTION = "emptyAsUndefined";
+
+// A field read compared with the literal undefined, in the two ways it can be written. Two simple patterns, as one
+// that holds both is too complex to read: the read the parser writes for `@Name@`, and the one the expressions
+// spell as `context.Name` or `context["Name"]`.
+const PARSED_FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
+  /(\((?:currentValues|context)\[[^\]]+\] \?\? (?:currentValues|context)\[[^\]]+\]\))\s*([!=]==?)\s*undefined\b/g;
+const CONTEXT_FIELD_COMPARED_WITH_UNDEFINED_PATTERN =
+  /((?:currentValues|context)(?:\.[$\w]+|\["[^"\]]+"\]|\['[^'\]]+'\]))\s*([!=]==?)\s*undefined\b/g;
 
 /**
  * Transforms Etendo dynamic expression syntax to valid JavaScript code.
@@ -213,10 +225,10 @@ const STARTS_WITH_FN =
  * - `@field@!'Y'` → `...!='Y'` (legacy negation syntax)
  * - `@field@='Y'` → `...=='Y'` (single = converted to ==)
  *
- * ### Starts-with operator
- * - `@field@^'INV'` → true when the field value starts with the literal (`@field@^@other@` compares
- *   against another field). An empty or missing value on either side is never a match. Without this
- *   translation JavaScript would read `^` as bitwise XOR.
+ * ### Not-equals aliases
+ * - `@field@^'A'` and `@field@-'A'` → same as `@field@!'A'` (Classic reads `^` and `-` as "not equal to",
+ *   exactly like `!`; `@field@^@other@` compares against another field). Without this translation
+ *   JavaScript would read `^` as bitwise XOR and `-` as a subtraction.
  *
  * ### Legacy OB Utilities
  * - `OB.Utilities.getValue(obj, 'prop')` → `obj["prop"]`
@@ -242,27 +254,18 @@ export const parseDynamicExpression = (expr: string) => {
   // Replace | with || (unless it's already ||)
   const exprLogic = expr.replace(/(?<!&)&(?!&)/g, "&&").replace(/(?<!\|)\|(?!\|)/g, "||");
 
+  // ^ and - are written as ! so they go through the same translations below.
+  const exprAliased = exprLogic.replace(NOT_EQUALS_ALIAS_PATTERN, "$1!");
+
   // Handle @Var1@!@Var2@ pattern (inequality between two field references, no spaces).
   // e.g. @INVENTORYSTATUS@!@To_State_ID@ -> @INVENTORYSTATUS@ != @To_State_ID@
-  const exprNormalized = exprLogic.replace(/@([#$]?[a-zA-Z_]\w*)@!@([#$]?[a-zA-Z_]\w*)@/g, "@$1@ != @$2@");
-
-  // Translate @Field@^'literal' (starts-with) before the generic field substitution, since JavaScript
-  // would otherwise read ^ as XOR. The call form keeps it a single operand for & and | precedence and
-  // avoids arrow functions, which the '=' normalization below would corrupt.
-  const exprStartsWith = exprNormalized.replace(
-    STARTS_WITH_PATTERN,
-    (_, field, singleQuoted, doubleQuoted, otherField) => {
-      const prefix =
-        otherField === undefined ? JSON.stringify(singleQuoted ?? doubleQuoted) : fieldReference(otherField);
-      return `${STARTS_WITH_FN}(${fieldReference(field)}, ${prefix})`;
-    }
-  );
+  const exprNormalized = exprAliased.replace(/@([#$]?[a-zA-Z_]\w*)@!@([#$]?[a-zA-Z_]\w*)@/g, "@$1@ != @$2@");
 
   // Transform @field_name@ syntax to valid JavaScript references
   // Supports: @fieldName@, @#sessionVar@, @$contextVar@
   // Use ?? (nullish coalescing) so falsy-but-valid values like 0, false, "" are not
   // shadowed by the context fallback — only null/undefined fall through.
-  let expr0 = exprStartsWith.replace(/@([#$]?[a-zA-Z_]\w*)@/g, (_, fieldName) => {
+  let expr0 = exprNormalized.replace(/@([#$]?[a-zA-Z_]\w*)@/g, (_, fieldName) => {
     return fieldReference(fieldName);
   });
 
@@ -310,7 +313,11 @@ export const parseDynamicExpression = (expr: string) => {
   // Stub OB.getFilterExpression calls as they require server-side execution
   const expr6 = expr5.replace(/OB\.getFilterExpression\s*\([^)]*\)/g, "null");
 
-  return expr6;
+  // Classic treats an empty field as "undefined", so a comparison of a field with undefined reads it that way
+  const emptyAsUndefined = `${EMPTY_AS_UNDEFINED_FUNCTION}($1) $2 undefined`;
+  return expr6
+    .replace(PARSED_FIELD_COMPARED_WITH_UNDEFINED_PATTERN, emptyAsUndefined)
+    .replace(CONTEXT_FIELD_COMPARED_WITH_UNDEFINED_PATTERN, emptyAsUndefined);
 };
 
 export const buildQueryString = ({
@@ -322,10 +329,7 @@ export const buildQueryString = ({
   tab: Tab;
   mode: FormMode;
 }) => {
-  const extraProperties = Object.values(tab.fields || {})
-    .filter((f) => f.colorFieldName)
-    .map((f) => `${f.hqlName || f.columnName}$${f.colorFieldName}`)
-    .join(",");
+  const extraProperties = buildTabExtraProperties(tab.fields);
 
   return new URLSearchParams({
     windowId: String(windowMetadata?.id || tab.window || ""),
@@ -504,8 +508,7 @@ export const buildProcessPayload = (
     IsReversalDocument: "N",
     DOCBASETYPE: record.docBaseType || "",
     VoidAutomaticallyCreated: 0,
-    FinancialManagement: "Y",
-    _ShowAcct: "Y",
+    ...buildProcessPreferenceContext(tab.window),
 
     // Accounting dimension display logic
     ACCT_DIMENSION_DISPLAY: "",

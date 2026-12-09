@@ -19,6 +19,8 @@
 
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "../utils/logger";
+import { openStartPage } from "@/utils/session/startPage";
+import { getLogoutRedirectUrl } from "@/utils/preferences/classicPreferences";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { datasource } from "@workspaceui/api-client/src/api/datasource";
 import { login as doLogin, logout as doLogout } from "@workspaceui/api-client/src/api/authentication";
@@ -28,8 +30,7 @@ import { getSession } from "@workspaceui/api-client/src/api/getSession";
 import { getPreferences } from "@workspaceui/api-client/src/api/getPreferences";
 import { savePreferences, clearPreferences } from "@/utils/propertyStore";
 import { CopilotClient } from "@workspaceui/api-client/src/api/copilot/client";
-import { HTTP_CODES } from "@workspaceui/api-client/src/api/constants";
-import type { DefaultConfiguration, IUserContext, Language, LanguageOption } from "./types";
+import type { DefaultConfiguration, IUserContext, Language, LanguageOption, LogoutOptions } from "./types";
 import type { ISession, ProfileInfo, SessionResponse } from "@workspaceui/api-client/src/api/types";
 import { setDefaultConfiguration as apiSetDefaultConfiguration } from "@workspaceui/api-client/src/api/defaultConfig";
 import { useLanguage } from "./language";
@@ -42,10 +43,18 @@ import { useSessionKeepAlive } from "@/hooks/useSessionKeepAlive";
 import { isTokenExpired } from "@/utils/session/token";
 import { resetSessionState } from "@/utils/session/resetSessionState";
 import { useUserStore } from "@/stores/userStore";
-import { isPasswordExpiredResponse } from "@/utils/session/erpErrorCode";
+import {
+  SESSION_RESPONSE_ACTION,
+  type SessionResponseAction,
+  registerSessionResponseHandler,
+  sessionPolicyInterceptor,
+} from "@/utils/session/sessionResponsePolicy";
 import { toast } from "sonner";
 
 export const UserContext = createContext({} as IUserContext);
+
+/** Id of the server-error toast, so repeated failures replace each other. */
+export const SERVER_ERROR_TOAST_ID = "server-error";
 
 export default function UserProvider(props: React.PropsWithChildren) {
   const router = useRouter();
@@ -85,6 +94,9 @@ export default function UserProvider(props: React.PropsWithChildren) {
   // The password typed at login, needed as `currentPwd` by the ERP change-password handler when the
   // mandatory change is forced. Kept in memory only — it is never persisted anywhere.
   const pendingPasswordRef = useRef<string>("");
+  // Set by login() so the session loaded right after it opens the classic StartPage; a reload, a role change
+  // or a token renewal load the session too and must not.
+  const isFreshLoginRef = useRef(false);
 
   const { language, setLanguage } = useLanguage();
   const { t } = useTranslation();
@@ -141,6 +153,11 @@ export default function UserProvider(props: React.PropsWithChildren) {
         savePreferences(prefs);
       } catch (prefError) {
         logger.warn("Failed to load preferences:", prefError);
+      }
+
+      if (isFreshLoginRef.current) {
+        isFreshLoginRef.current = false;
+        await openStartPage();
       }
     },
     [language, setLanguage, updateProfile]
@@ -243,6 +260,7 @@ export default function UserProvider(props: React.PropsWithChildren) {
       const loginResponse = await doLogin(username, password);
       // Retained only for the forced password-change flow (see completeExpiredPasswordChange).
       pendingPasswordRef.current = password;
+      isFreshLoginRef.current = true;
 
       localStorage.setItem("token", loginResponse.token);
       Metadata.setToken(loginResponse.token);
@@ -258,27 +276,40 @@ export default function UserProvider(props: React.PropsWithChildren) {
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    // Optimistic logout: clear local state and every client token first so the
-    // user is fully logged out regardless of the backend outcome. doLogout()
-    // asks the backend to revoke the token (closing the reuse window for
-    // /sws/com.etendoerp.metadata.meta/* requests), but the call is best-effort:
-    // its failure is swallowed and never surfaces as an unhandled rejection.
-    // The token is captured first: the revocation request needs it, and both clears below drop it.
-    const sessionToken = useUserStore.getState().token;
-    clearUserData();
-    resetSessionState();
-    pendingPasswordRef.current = "";
-    Metadata.setToken("");
-    datasource.setToken("");
-    CopilotClient.setToken("");
+  const logout = useCallback(
+    async (options?: LogoutOptions) => {
+      // Optimistic logout: clear local state and every client token first so the
+      // user is fully logged out regardless of the backend outcome. doLogout()
+      // asks the backend to revoke the token (closing the reuse window for
+      // /sws/com.etendoerp.metadata.meta/* requests), but the call is best-effort:
+      // its failure is swallowed and never surfaces as an unhandled rejection.
+      // The token is captured first: the revocation request needs it, and both clears below drop it.
+      const sessionToken = useUserStore.getState().token;
+      // Read before clearUserData(), which drops the preferences. Only a manual logout redirects, as in classic.
+      const redirectUrl = options?.manual ? getLogoutRedirectUrl() : undefined;
+      if (redirectUrl) {
+        // The new page can take a moment to load: tell the user where they are going while the session closes.
+        toast.info(t("login.logoutRedirect").replace("{{url}}", redirectUrl));
+      }
+      clearUserData();
+      resetSessionState();
+      pendingPasswordRef.current = "";
+      Metadata.setToken("");
+      datasource.setToken("");
+      CopilotClient.setToken("");
 
-    try {
-      await doLogout(sessionToken);
-    } catch (error) {
-      logger.warn("Logout error:", error);
-    }
-  }, [clearUserData]);
+      try {
+        await doLogout(sessionToken);
+      } catch (error) {
+        logger.warn("Logout error:", error);
+      }
+
+      if (redirectUrl) {
+        window.location.assign(redirectUrl);
+      }
+    },
+    [clearUserData, t]
+  );
 
   /**
    * Adopts a token issued by the keep-alive renewal.
@@ -389,66 +420,65 @@ export default function UserProvider(props: React.PropsWithChildren) {
   }, [token]);
 
   useEffect(() => {
-    const interceptor = (response: Response) => {
+    /**
+     * Applies what a failed response means for the session (see sessionResponsePolicy): only an
+     * authentication failure closes it, any other server error is shown and the user keeps working.
+     */
+    const handleSessionAction = (action: SessionResponseAction) => {
+      const store = useUserStore.getState();
       // While the password is expired the backend rejects the whole data plane with 401 on purpose.
       // Treating those as session failures would log the user out and prevent the mandatory change.
-      if (useUserStore.getState().passwordExpired) {
-        return response;
+      if (store.passwordExpired) {
+        return;
       }
 
-      // The password expired while the session was open. The change cannot be applied from here (the
-      // ERP handler needs the current password, which is not held), so log out with a clear reason
-      // instead of the generic session-failure message. Checked before the ignorable-URL list so it
-      // wins over it: every endpoint is rejected in this state, ignorable ones included.
-      if (isPasswordExpiredResponse(response)) {
-        // logout() clears the store synchronously, so the message must be written afterwards.
+      if (action === SESSION_RESPONSE_ACTION.SERVER_ERROR) {
+        // Fixed id: a burst of failures replaces one notice instead of piling them up.
+        toast.error(t("errors.internalServerError.title"), {
+          id: SERVER_ERROR_TOAST_ID,
+          description: t("errors.internalServerError.description"),
+        });
+        return;
+      }
+
+      // logout() clears the token synchronously: the rest of a burst of rejected requests finds no
+      // session left to close.
+      if (!store.token) {
+        return;
+      }
+
+      if (action === SESSION_RESPONSE_ACTION.PASSWORD_EXPIRED) {
+        // The password expired while the session was open. The change cannot be applied from here (the
+        // ERP handler needs the current password, which is not held), so log out with a clear reason
+        // instead of the generic session-failure message. logout() clears the store synchronously, so
+        // the message must be written afterwards.
         logout();
         useUserStore.getState().setLoginErrorText(t("login.errors.passwordExpired.title"));
         useUserStore.getState().setLoginErrorDescription(t("login.errors.passwordExpired.description"));
-        return response;
+        return;
       }
 
-      const isIgnorableError =
-        (response.status === HTTP_CODES.INTERNAL_SERVER_ERROR || response.status === HTTP_CODES.UNAUTHORIZED) &&
-        (response.url.includes("meta/window") ||
-          response.url.includes("meta/tab") ||
-          response.url.includes("meta/toolbar") ||
-          response.url.includes("api/datasource") ||
-          response.url.includes("org.openbravo.client.kernel") ||
-          response.url.includes("meta/labels") ||
-          response.url.includes("utility/ReferencedLink") ||
-          response.url.includes("meta/widget") ||
-          response.url.includes("meta/process-monitor") ||
-          response.url.includes("meta/instance-purpose") ||
-          response.url.includes("meta/form-personalization") ||
-          response.url.includes("meta/dashboard"));
-
-      if (
-        (response.status === HTTP_CODES.UNAUTHORIZED || response.status === HTTP_CODES.INTERNAL_SERVER_ERROR) &&
-        !isIgnorableError
-      ) {
-        // Read before logout(), which nulls the token: an expired one means the eviction was a
-        // session timeout, not a system error, and deserves the message that says so.
-        const expired = isTokenExpired(useUserStore.getState().token);
-        logout();
-        applyLogoutMessage(expired);
-      }
-
-      return response;
+      // Read before logout(), which nulls the token: an expired one means the eviction was a
+      // session timeout, not a system error, and deserves the message that says so.
+      const expired = isTokenExpired(store.token);
+      logout();
+      applyLogoutMessage(expired);
     };
 
     if (token) {
-      const unregisterMetadataInterceptor = Metadata.registerInterceptor(interceptor);
-      const unregisterDatasourceInterceptor = datasource.registerInterceptor(interceptor);
-      const unregisterCopilotInterceptor = CopilotClient.registerInterceptor(interceptor);
+      const unregisterHandler = registerSessionResponseHandler(handleSessionAction);
+      const unregisterMetadataInterceptor = Metadata.registerInterceptor(sessionPolicyInterceptor);
+      const unregisterDatasourceInterceptor = datasource.registerInterceptor(sessionPolicyInterceptor);
+      const unregisterCopilotInterceptor = CopilotClient.registerInterceptor(sessionPolicyInterceptor);
 
       return () => {
+        unregisterHandler();
         unregisterMetadataInterceptor();
         unregisterDatasourceInterceptor();
         unregisterCopilotInterceptor();
       };
     }
-  }, [logout, applyLogoutMessage, token]);
+  }, [logout, applyLogoutMessage, token, t]);
 
   useEffect(() => {
     if (ready && prevRole && prevRole?.id !== currentRole?.id) {

@@ -15,15 +15,17 @@
  *************************************************************************
  */
 
-import { useDatasourceContext } from "@/contexts/datasourceContext";
+import { useDatasourceContext, useGridHasRows } from "@/contexts/datasourceContext";
 import { useTabContext } from "@/contexts/tab";
 import { useToolbarContext } from "@/contexts/ToolbarContext";
+import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { useIsActiveTab } from "@/contexts/ActiveTabContext";
 import type { ToolbarButtonMetadata } from "@/hooks/Toolbar/types";
 import { useSelected } from "@/hooks/useSelected";
 import { useSelectedRecord } from "@/hooks/useSelectedRecord";
 import { useSelectedRecords } from "@/hooks/useSelectedRecords";
 import { useUserStore } from "@/stores/userStore";
+import { isWindowPersonalizationBlocked } from "@/utils/preferences/classicPreferences";
 import { EMPTY_ARRAY } from "@/utils/defaults";
 import ConfirmModal from "@workspaceui/componentlibrary/src/components/StatusModal/ConfirmModal";
 import type React from "react";
@@ -56,7 +58,7 @@ import ToolbarSkeleton from "../Skeletons/ToolbarSkeleton";
 import { getToolbarSections } from "@/utils/toolbar/utils";
 import { getDefaultImplicitFilter } from "@/utils/table/utils";
 import { isTreeModeSupported } from "@/utils/table/treeMode";
-import { createProcessMenuButton, isProcessButtonAccessible } from "@/utils/toolbar/process-button/utils";
+import { createProcessMenuButton, isProcessButtonEnabled } from "@/utils/toolbar/process-button/utils";
 import type { ToolbarProps } from "./types";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
@@ -71,6 +73,7 @@ import { ToastContent } from "@/components/ToastContent";
 import { useTableStatePersistenceTab } from "@/hooks/useTableStatePersistenceTab";
 import { useAutoApplyDefaultView } from "@/hooks/useAutoApplyDefaultView";
 import { useApplyViewState } from "@/hooks/useApplyViewState";
+import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
 
 const ToolbarCmp: React.FC<ToolbarProps> = ({
   windowId,
@@ -78,6 +81,8 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   isSplitView = false,
   isFocused = false,
 }) => {
+  // Toolbar row element: the search box opens under it, inside the content area.
+  const [toolbarRow, setToolbarRow] = useState<HTMLDivElement | null>(null);
   const [openIframeModal, setOpenIframeModal] = useState(false);
   const [showProcessDefinitionModal, setShowProcessDefinitionModal] = useState(false);
   const [processResponse, setProcessResponse] = useState<ProcessResponse | null>(null);
@@ -89,8 +94,16 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
   const { refetchDatasource } = useDatasourceContext();
+  const { triggerParentRefreshes } = useTabRefreshContext();
   const { tab, parentTab, parentRecord, hasFormChanges } = useTabContext();
-  const { buttons, processButtons, loading, refetch: refetchToolbar } = useToolbar(windowId, tab?.id);
+  const hasGridRows = useGridHasRows(tab?.id);
+  const {
+    buttons,
+    processButtons,
+    readOnlyProcessButtonIds,
+    loading,
+    refetch: refetchToolbar,
+  } = useToolbar(windowId, tab?.id);
   const { saveButtonState, isImplicitFilterApplied, isAdvancedFilterApplied } = useToolbarContext();
   const { graph } = useSelected();
   const windowIdentifier = useCurrentWindowIdentifier();
@@ -109,6 +122,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const isActiveTab = useIsActiveTab();
   const isSessionSyncLoading = useUserStore((s) => isActiveTab && s.isSessionSyncLoading);
   const isCopilotInstalled = useUserStore((s) => s.isCopilotInstalled);
+  const userLevel = useUserStore((s) => s.currentRole?.userLevel);
   const session = useUserStore((s) => s.session);
   const token = useUserStore((s) => s.token);
   const selectedParentItems = useSelectedRecords(parentTab as Tab);
@@ -272,7 +286,8 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const handleProcessMenuClick = useCallback(
     async (button: ProcessButton) => {
       const record = selectedRecord || selectedRecords[0];
-      if (!record || !isProcessButtonAccessible(button)) return;
+      // Safety net: a disabled menu entry never runs its process (role access or read-only logic).
+      if (!record || !isProcessButtonEnabled(button, readOnlyProcessButtonIds)) return;
 
       if (isProcessActionButton(button)) {
         await runProcessAction(button, String(record.id));
@@ -285,7 +300,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
 
       handleMenuClose();
     },
-    [handleMenuClose, runProcessAction, selectedRecord, selectedRecords]
+    [handleMenuClose, runProcessAction, selectedRecord, selectedRecords, readOnlyProcessButtonIds]
   );
 
   const handleSearchChange = useCallback(
@@ -352,6 +367,13 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
       Metadata.clearToolbarCache();
       await refetchToolbar();
 
+      // A process run from a child tab can change its parents (the current balance of a financial account after
+      // Process on a transaction, the totals or status of a document): they show their current values, as in
+      // Classic, whatever kind of process it was (ETC-58)
+      if (tab.tabLevel > 0) {
+        await triggerParentRefreshes(tab.tabLevel);
+      }
+
       if (childTabIdsInFormView.length > 0 && windowIdentifier) {
         clearChildrenSelections(windowIdentifier, childTabIdsInFormView);
       }
@@ -369,6 +391,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
     windowIdentifier,
     processChildTabsInFormView,
     clearChildrenSelections,
+    triggerParentRefreshes,
   ]);
 
   const handleCloseSearch = useCallback(() => setSearchOpen(false), [setSearchOpen]);
@@ -381,9 +404,11 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const handleOpenEmailModal = useCallback(async () => {
     if (!selectedRecord?.id || !tab?.id) return;
     try {
-      const response = await fetch(`/api/erp/meta/email/config?recordId=${String(selectedRecord.id)}&tabId=${tab.id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await sessionAwareFetch(
+        `/api/erp/meta/email/config?recordId=${String(selectedRecord.id)}&tabId=${tab.id}`,
+        // A failure is shown in its own toast.
+        { headers: { Authorization: `Bearer ${token}` }, handlesOwnError: true }
+      );
       const configResult = await response.json();
       if (!response.ok || configResult.success === false) {
         toast.error(t("process.processError"), {
@@ -435,10 +460,12 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
         for (const file of files) {
           formData.append("files", file);
         }
-        const response = await fetch("/api/erp/meta/email/send", {
+        const response = await sessionAwareFetch("/api/erp/meta/email/send", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
+          // A failure is shown in its own toast and the modal stays open.
+          handlesOwnError: true,
         });
         const result = await response.json();
         if (!response.ok || result.success === false) {
@@ -467,7 +494,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   const handleFetchEmailAttachments = useCallback(async () => {
     if (!selectedRecord?.id || !tab?.id) return [];
     try {
-      const response = await fetch(
+      const response = await sessionAwareFetch(
         `/api/erp/meta/email/attachments?recordId=${String(selectedRecord.id)}&tabId=${tab.id}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -533,6 +560,9 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
       t: t,
       isAdvancedFilterApplied: isAdvancedFilterApplied,
       isExporting: isExporting,
+      isTreeView: Boolean(tableTreeView),
+      hasGridRows: hasGridRows,
+      isPersonalizationBlocked: isWindowPersonalizationBlocked(tab.window, userLevel),
     });
 
     const config = {
@@ -579,6 +609,9 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
     isAdvancedFilterApplied,
     isProcessRefreshing,
     isExporting,
+    tableTreeView,
+    hasGridRows,
+    userLevel,
   ]);
 
   useToolbarShortcuts(toolbarConfig, isFocused);
@@ -587,7 +620,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
     return <ToolbarSkeleton data-testid="ToolbarSkeleton__a2dd07" />;
   }
 
-  const topToolbar = <TopToolbar {...toolbarConfig} data-testid="TopToolbar__a2dd07" />;
+  const topToolbar = <TopToolbar {...toolbarConfig} rootRef={setToolbarRow} data-testid="TopToolbar__a2dd07" />;
 
   return (
     <>
@@ -597,6 +630,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
           anchorEl={saveViewAnchorEl}
           onClose={handleSaveViewMenuClose}
           tabId={tab.id}
+          windowId={tab.window}
           currentFilters={tableColumnFilters}
           currentVisibility={tableColumnVisibility}
           currentSorting={tableColumnSorting}
@@ -640,6 +674,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
           onProcessClick={handleProcessMenuClick}
           selectedRecord={selectedRecord}
           hasSelection={!!(selectedRecord || selectedRecords.length > 0)}
+          readOnlyButtonIds={readOnlyProcessButtonIds}
           data-testid="ProcessMenu__a2dd07"
         />
       )}
@@ -651,6 +686,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
           onClose={handleCloseSearch}
           placeholder={t("table.placeholders.search")}
           autoCompleteTexts={EMPTY_ARRAY}
+          anchorEl={toolbarRow}
           data-testid="SearchPortal__a2dd07"
         />
       )}

@@ -8,6 +8,7 @@ import { useFormValidation } from "@/hooks/useFormValidation";
 import { useFormContext } from "react-hook-form";
 import { FormMode } from "@workspaceui/api-client/src/api/types";
 import en from "@workspaceui/componentlibrary/src/locales/en";
+import { FORM_FIELDS_ROOT_ATTRIBUTE, FORM_FIELD_NAME_ATTRIBUTE } from "@/utils/form/focus";
 
 /**
  * Test helpers
@@ -126,6 +127,10 @@ jest.mock("@/contexts/tab", () => ({
     hasFormChanges: mockHasFormChanges,
   }),
 }));
+
+// The Autosave preferences of the window: Autosave on, no confirmation, unless a test says otherwise
+let mockAutosavePolicy = { autosave: true, confirm: false };
+jest.mock("@/utils/autosave", () => ({ getAutosavePolicy: () => mockAutosavePolicy }));
 
 jest.mock("@/stores/windowStore", () => ({
   useWindowStore: (selector: (s: any) => any) =>
@@ -366,20 +371,122 @@ describe("FormActions", () => {
       expect(mockOnSave).not.toHaveBeenCalled();
     });
 
-    it("Ctrl+S is a no-op when isCalloutLoading is true", async () => {
-      const mockOnSave = jest.fn().mockResolvedValue(true);
-      toolbarContextMock().mockReturnValue({
-        registerActions: mockRegisterActions,
-        unregisterActions: mockUnregisterActions,
-        setSaveButtonState: mockSetSaveButtonState,
-        saveButtonState: { isSaving: false, isCalloutLoading: true, hasValidationErrors: false, validationErrors: [] },
+    describe("while callouts are running (ETP-6315)", () => {
+      // biome-ignore lint/suspicious/noExplicitAny: jest require
+      const calloutManager = () => require("@/services/callouts").globalCalloutManager;
+      const RUNNING = { isRunning: true, queueLength: 0, pendingCount: 0 };
+      const IDLE = { isRunning: false, queueLength: 0, pendingCount: 0 };
+      let finishCallouts: () => void;
+
+      beforeEach(() => {
+        calloutManager().getState.mockReturnValue(RUNNING);
+        calloutManager().waitForIdle.mockImplementation(
+          () =>
+            new Promise<void>((resolve) => {
+              finishCallouts = () => {
+                calloutManager().getState.mockReturnValue(IDLE);
+                resolve();
+              };
+            })
+        );
+        toolbarContextMock().mockReturnValue({
+          registerActions: mockRegisterActions,
+          unregisterActions: mockUnregisterActions,
+          setSaveButtonState: mockSetSaveButtonState,
+          saveButtonState: {
+            isSaving: false,
+            isCalloutLoading: true,
+            hasValidationErrors: false,
+            validationErrors: [],
+          },
+        });
       });
-      renderFormActions({ ...props, onSave: mockOnSave });
 
-      fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+      afterEach(() => {
+        calloutManager().getState.mockReturnValue(IDLE);
+        calloutManager().waitForIdle.mockImplementation(() => Promise.resolve());
+      });
 
-      await new Promise((r) => setTimeout(r, 0));
-      expect(mockOnSave).not.toHaveBeenCalled();
+      it("Ctrl+S waits for the callouts and then saves", async () => {
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        renderFormActions({ ...props, onSave: mockOnSave });
+
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        expect(mockOnSave).not.toHaveBeenCalled();
+
+        finishCallouts();
+
+        await waitFor(() => expect(mockOnSave).toHaveBeenCalledWith({ showModal: true }));
+      });
+
+      it("pressing Ctrl+S several times while it waits saves only once", async () => {
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        renderFormActions({ ...props, onSave: mockOnSave });
+
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        finishCallouts();
+
+        await waitFor(() => expect(mockOnSave).toHaveBeenCalledTimes(1));
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockOnSave).toHaveBeenCalledTimes(1);
+        expect(calloutManager().waitForIdle).toHaveBeenCalledTimes(1);
+      });
+
+      it("shows the saving state on the Save button from the moment it is requested until it ends", async () => {
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        renderFormActions({ ...props, onSave: mockOnSave });
+
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+
+        const isSavingUpdates = () =>
+          mockSetSaveButtonState.mock.calls
+            .map(([update]) => update({ isSaving: undefined }).isSaving)
+            .filter((value) => value !== undefined);
+        expect(isSavingUpdates()).toEqual([true]);
+
+        finishCallouts();
+
+        await waitFor(() => expect(isSavingUpdates()).toEqual([true, false]));
+      });
+
+      it("a save that fails after waiting reports its error and can be requested again", async () => {
+        const mockOnSave = jest.fn().mockResolvedValue(false);
+        renderFormActions({ ...props, onSave: mockOnSave });
+
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        finishCallouts();
+        await waitFor(() => expect(mockOnSave).toHaveBeenCalledTimes(1));
+        await new Promise((r) => setTimeout(r, 0));
+
+        calloutManager().getState.mockReturnValue(IDLE);
+        fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(mockOnSave).toHaveBeenCalledTimes(2));
+      });
+
+      it("New saves the dirty record after the callouts, then creates the new one", async () => {
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        const mockOnNew = jest.fn();
+        (useFormContext as jest.Mock).mockReturnValue({ formState: { isDirty: true }, reset: mockReset });
+        renderFormActions({ ...props, onSave: mockOnSave, onNew: mockOnNew });
+        const registeredActions = mockRegisterActions.mock.calls.at(-1)[0];
+
+        const done = registeredActions.new();
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        expect(mockOnNew).not.toHaveBeenCalled();
+        finishCallouts();
+        await done;
+
+        expect(mockOnSave).toHaveBeenCalledTimes(1);
+        expect(mockOnNew).toHaveBeenCalledTimes(1);
+      });
     });
 
     /** Runs the `new` action FormActions registers for the toolbar NEW button (Ctrl+D). */
@@ -387,6 +494,90 @@ describe("FormActions", () => {
       const registeredActions = mockRegisterActions.mock.calls.at(-1)[0];
       await registeredActions.new();
     };
+
+    describe("with the focus still in a form field (ETC-53)", () => {
+      const calloutManager = () => require("@/services/callouts").globalCalloutManager;
+      const IDLE = { isRunning: false, queueLength: 0, pendingCount: 0 };
+
+      /** A form field whose control has the focus, as when the user types and presses a save shortcut. */
+      const renderFocusedField = (container: HTMLElement): HTMLInputElement => {
+        const root = document.createElement("div");
+        root.setAttribute(FORM_FIELDS_ROOT_ATTRIBUTE, "");
+        root.innerHTML = `<div ${FORM_FIELD_NAME_ATTRIBUTE}="quantity"><input /></div>`;
+        container.appendChild(root);
+        const input = root.querySelector("input") as HTMLInputElement;
+        input.focus();
+        return input;
+      };
+
+      /** Records the order of the field blur and the save. */
+      const trackBlurAndSave = (input: HTMLInputElement) => {
+        const events: string[] = [];
+        input.addEventListener("blur", () => events.push("blur"));
+        const onSave = jest.fn(async () => {
+          events.push("save");
+          return true;
+        });
+        return { events, onSave };
+      };
+
+      /** Renders the form actions with a focused field, tracking the field blur and the save. */
+      const renderWithFocusedField = () => {
+        const { container, rerender } = renderFormActions(props);
+        const input = renderFocusedField(container);
+        const tracked = trackBlurAndSave(input);
+        rerender(<FormActions {...props} onSave={tracked.onSave} />);
+        return { input, ...tracked };
+      };
+
+      afterEach(() => {
+        calloutManager().getState.mockReturnValue(IDLE);
+        calloutManager().waitForIdle.mockImplementation(() => Promise.resolve());
+        mockHasFormChanges = false;
+      });
+
+      it("Ctrl+S leaves the field before saving and gives it the focus back", async () => {
+        const { input, events } = renderWithFocusedField();
+
+        fireEvent.keyDown(input, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(events).toEqual(["blur", "save"]));
+        await waitFor(() => expect(document.activeElement).toBe(input));
+      });
+
+      it("waits for the callout the field runs when it is left, then saves", async () => {
+        let finishCallout = () => {};
+        const { input, onSave } = renderWithFocusedField();
+        // Leaving the field queues its callout
+        input.addEventListener("blur", () => {
+          calloutManager().getState.mockReturnValue({ ...IDLE, queueLength: 1 });
+          calloutManager().waitForIdle.mockImplementation(
+            () =>
+              new Promise<void>((resolve) => {
+                finishCallout = resolve;
+              })
+          );
+        });
+
+        fireEvent.keyDown(input, { key: "s", ctrlKey: true });
+
+        await waitFor(() => expect(calloutManager().waitForIdle).toHaveBeenCalled());
+        expect(onSave).not.toHaveBeenCalled();
+
+        finishCallout();
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledWith({ showModal: true }));
+      });
+
+      it("Ctrl+Shift+X leaves the field before saving", async () => {
+        mockHasFormChanges = true;
+        const { input, events } = renderWithFocusedField();
+
+        fireEvent.keyDown(input, { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true });
+
+        await waitFor(() => expect(events).toEqual(["blur", "save"]));
+      });
+    });
 
     it("Ctrl+N no longer creates a record: New is the toolbar's Ctrl+D", async () => {
       const mockOnNew = jest.fn();
@@ -431,6 +622,52 @@ describe("FormActions", () => {
 
       expect(mockOnSave).toHaveBeenCalled();
       expect(mockOnNew).not.toHaveBeenCalled();
+    });
+
+    describe("New with the Autosave preferences (ETP-6302)", () => {
+      afterEach(() => {
+        mockAutosavePolicy = { autosave: true, confirm: false };
+      });
+
+      it("with Autosave off it does not save: the guard asks the user before creating the new record", async () => {
+        mockAutosavePolicy = { autosave: false, confirm: false };
+        (useFormContext as jest.Mock).mockReturnValue({ formState: { isDirty: true } });
+        const mockOnNew = jest.fn();
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        mockGuardTransition.mockImplementation(() => {});
+        renderFormActions({ ...props, onNew: mockOnNew, onSave: mockOnSave });
+
+        await runRegisteredNew();
+
+        expect(mockGuardTransition).toHaveBeenCalledWith(mockOnNew);
+        expect(mockOnSave).not.toHaveBeenCalled();
+        expect(mockOnNew).not.toHaveBeenCalled();
+      });
+
+      it("with Show Confirmation Default on it goes through the guard that asks first", async () => {
+        mockAutosavePolicy = { autosave: true, confirm: true };
+        (useFormContext as jest.Mock).mockReturnValue({ formState: { isDirty: true } });
+        const mockOnNew = jest.fn();
+        const mockOnSave = jest.fn().mockResolvedValue(true);
+        mockGuardTransition.mockImplementation(() => {});
+        renderFormActions({ ...props, onNew: mockOnNew, onSave: mockOnSave });
+
+        await runRegisteredNew();
+
+        expect(mockGuardTransition).toHaveBeenCalledWith(mockOnNew);
+        expect(mockOnSave).not.toHaveBeenCalled();
+      });
+
+      it("with a clean form it creates the record whatever the preferences say", async () => {
+        mockAutosavePolicy = { autosave: false, confirm: false };
+        const mockOnNew = jest.fn();
+        renderFormActions({ ...props, onNew: mockOnNew });
+
+        await runRegisteredNew();
+
+        expect(mockOnNew).toHaveBeenCalledTimes(1);
+        expect(mockGuardTransition).not.toHaveBeenCalledWith(mockOnNew);
+      });
     });
 
     describe("Ctrl+Shift+X (save and close)", () => {

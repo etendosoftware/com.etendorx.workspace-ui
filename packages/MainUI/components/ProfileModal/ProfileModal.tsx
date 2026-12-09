@@ -21,9 +21,10 @@ import { useLanguage } from "@/contexts/language";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useTheme } from "@mui/material";
 import IconButton from "@workspaceui/componentlibrary/src/components/IconButton";
+import Tooltip from "@workspaceui/componentlibrary/src/components/Tooltip";
 import type { Option } from "@workspaceui/componentlibrary/src/components/Input/Select/types";
 import Menu from "@workspaceui/componentlibrary/src/components/Menu";
-import type { Language } from "@workspaceui/componentlibrary/src/locales/types";
+import type { Language, TranslationKeys } from "@workspaceui/componentlibrary/src/locales/types";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import CheckCircle from "../../../ComponentLibrary/src/assets/icons/check-circle.svg";
@@ -37,10 +38,14 @@ import { useWindowStore } from "@/stores/windowStore";
 import { useUnsavedChangesStore } from "@/stores/unsavedChangesStore";
 import { useGlobalUnsavedChangesGuard } from "@/hooks/useGlobalUnsavedChangesGuard";
 import { useSSO } from "@/hooks/useSSO";
-import ProviderIconButtons from "../SSO/ProviderIconButtons";
+import { closeSsoProviderSession } from "@/utils/session/ssoProvider";
+import SsoLinkSection from "./SsoLinkSection";
 import { toast } from "sonner";
 import { computeProfileUpdates } from "./profileUpdates";
-import { resolvePasswordErrorMessage, submitPasswordChange } from "@/utils/password";
+import { PASSWORD_CHANGED_MESSAGE_CODE, resolvePasswordErrorMessage, submitPasswordChange } from "@/utils/password";
+import { resolveCatalogLabel } from "@/utils/catalogLabel";
+import { buildProfileContextTooltip } from "./profileContext";
+import { sortRoleTree, toOption } from "./profileOrdering";
 
 const DefaultOrg = { title: "*", value: "0", id: "0" };
 
@@ -49,6 +54,12 @@ const PROFILE_SECTIONS = {
   PROFILE: "profile",
   PASSWORD: "password",
 } as const;
+
+/** Labels of the section tabs, so they follow the user language instead of the fixed texts of the callers. */
+const SECTION_LABEL_KEYS: Record<string, TranslationKeys> = {
+  [PROFILE_SECTIONS.PROFILE]: "navigation.profile.profileLabel",
+  [PROFILE_SECTIONS.PASSWORD]: "navigation.profile.passwordLabel",
+};
 
 const ProfileModal: React.FC<ProfileModalProps> = ({
   userPhotoUrl,
@@ -76,7 +87,9 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
   const { t } = useTranslation();
   const theme = useTheme();
   const { styles } = useStyle();
-  const { config: ssoConfig, startLink } = useSSO();
+  const { config: ssoConfig, startLink, startAuth0Link } = useSSO();
+  // Classic closes the provider session on logout only with ETRX_AllowSSOLogin = Y (see closeSsoProviderSession)
+  const closeSsoSession = useCallback(() => closeSsoProviderSession(ssoConfig), [ssoConfig]);
   const [currentSection, setCurrentSection] = useState<string>(PROFILE_SECTIONS.PROFILE);
   const [currentPwd, setCurrentPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
@@ -88,6 +101,8 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
   const cleanWindowState = useWindowStore((s) => s.cleanState);
   const setBypassUnloadWarning = useUnsavedChangesStore((s) => s.setBypassUnloadWarning);
   const { guard } = useGlobalUnsavedChangesGuard();
+  // Organizations and warehouses in the Classic order: the first ones are the ones a change fills in.
+  const orderedRoles = useMemo(() => sortRoleTree(roles), [roles]);
 
   const [selectedRole, setSelectedRole] = useState<Option | null>(() => {
     if (currentRole) {
@@ -97,9 +112,9 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
   });
 
   const selectedClient = useMemo(() => {
-    const client = selectedRole && roles.find((r) => r.id === selectedRole.value)?.client;
+    const client = selectedRole && orderedRoles.find((r) => r.id === selectedRole.value)?.client;
     return client ? { title: client, value: client, id: client } : null;
-  }, [selectedRole, roles]);
+  }, [selectedRole, orderedRoles]);
 
   const [selectedOrg, setSelectedOrg] = useState<Option>(() => {
     if (currentOrganization) {
@@ -166,33 +181,19 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
       setSelectedRole(value);
 
       if (value) {
-        const selectedRoleData = roles.find((role) => role.id === value.value);
+        // Parity with Classic (ob-user-profile-widget.js itemChanged): a role change moves to the
+        // first organization of the sorted list and to the first warehouse of that organization.
+        const selectedRoleData = orderedRoles.find((role) => role.id === value.value);
         const defaultOrganization = selectedRoleData?.organizations?.[0];
         const defaultWarehouse = defaultOrganization?.warehouses?.[0];
-        if (defaultOrganization) {
-          setSelectedOrg({
-            title: defaultOrganization.name,
-            value: defaultOrganization.id,
-            id: defaultOrganization.id,
-          });
-        } else {
-          setSelectedOrg(DefaultOrg);
-        }
-        if (defaultWarehouse) {
-          setSelectedWarehouse({
-            title: defaultWarehouse.name,
-            value: defaultWarehouse.id,
-            id: defaultWarehouse.id,
-          });
-        } else {
-          setSelectedWarehouse(null);
-        }
+        setSelectedOrg(defaultOrganization ? toOption(defaultOrganization) : DefaultOrg);
+        setSelectedWarehouse(defaultWarehouse ? toOption(defaultWarehouse) : null);
       } else {
         setSelectedOrg(DefaultOrg);
         setSelectedWarehouse(null);
       }
     },
-    [roles]
+    [orderedRoles]
   );
 
   const handleOrgChange = useCallback(
@@ -201,13 +202,11 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
       setSelectedOrg(org);
       // Parity with Classic (ob-user-profile-widget.js itemChanged): selecting an
       // organization moves the warehouse to that org's first warehouse.
-      const role = roles.find((r) => r.id === selectedRole?.value);
+      const role = orderedRoles.find((r) => r.id === selectedRole?.value);
       const firstWarehouse = role?.organizations.find((o) => o.id === org.value)?.warehouses?.[0];
-      setSelectedWarehouse(
-        firstWarehouse ? { title: firstWarehouse.name, value: firstWarehouse.id, id: firstWarehouse.id } : null
-      );
+      setSelectedWarehouse(firstWarehouse ? toOption(firstWarehouse) : null);
     },
-    [roles, selectedRole]
+    [orderedRoles, selectedRole]
   );
 
   const handleWarehouseChange = useCallback((_event: React.SyntheticEvent<Element, Event>, value: Option | null) => {
@@ -276,7 +275,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
         if (selectedRole?.value === currentRole?.id) {
           clientId = currentRole?.client || currentClient?.id || "0";
         } else {
-          const role = roles.find((r) => r.id === selectedRole?.value);
+          const role = orderedRoles.find((r) => r.id === selectedRole?.value);
           clientId = role?.client || currentClient?.id || "0";
         }
 
@@ -320,7 +319,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
       currentWarehouse,
       currentOrganization,
       currentClient,
-      roles,
+      orderedRoles,
     ]
   );
 
@@ -333,8 +332,37 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
     setCurrentPwd("");
     setNewPwd("");
     setConfirmPwd("");
+    // Parity with Classic, which confirms the change with the UINAVBA_PasswordChanged message.
+    toast.success(
+      resolveCatalogLabel(PASSWORD_CHANGED_MESSAGE_CODE, "navigation.profile.passwordChangedSuccess", { getLabel, t })
+    );
     handleClose();
   }, [currentPwd, newPwd, confirmPwd, onPasswordChange, getLabel, t, handleClose]);
+
+  const translatedSections = useMemo(
+    () =>
+      sections.map((section) => {
+        const labelKey = SECTION_LABEL_KEYS[section.id];
+        return labelKey ? { ...section, label: t(labelKey) } : section;
+      }),
+    [sections, t]
+  );
+
+  /** Current working context shown on hover of the profile button, as the Classic user button does. */
+  const contextTooltip = useMemo(
+    () =>
+      buildProfileContextTooltip(
+        {
+          userName,
+          role: currentRole,
+          client: currentClient,
+          organization: currentOrganization,
+          warehouse: currentWarehouse,
+        },
+        { getLabel, t }
+      ),
+    [userName, currentRole, currentClient, currentOrganization, currentWarehouse, getLabel, t]
+  );
 
   /**
    * Applies the role / organization / warehouse / language selection.
@@ -442,14 +470,22 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
 
   return (
     <div>
-      <IconButton onClick={handleClick} className="w-10 h-10" data-testid="profile-menu-button">
-        {icon}
-      </IconButton>
+      <Tooltip title={contextTooltip} multiline disabled={Boolean(anchorEl)} data-testid="Tooltip__75987a">
+        <IconButton onClick={handleClick} className="w-10 h-10" ariaLabel={userName} data-testid="profile-menu-button">
+          {icon}
+        </IconButton>
+      </Tooltip>
       <Menu anchorEl={anchorEl} onClose={handleClose} className="w-[20.75rem]" data-testid="Menu__75987a">
-        <UserProfile photoUrl={userPhotoUrl} name={userName} email={userEmail} data-testid="UserProfile__75987a" />
+        <UserProfile
+          photoUrl={userPhotoUrl}
+          name={userName}
+          email={userEmail}
+          onBeforeSignOff={closeSsoSession}
+          data-testid="UserProfile__75987a"
+        />
         <div style={styles.toggleSectionStyles}>
           <ToggleSection
-            sections={sections}
+            sections={translatedSections}
             currentSection={currentSection}
             onToggle={handleToggle}
             data-testid="ToggleSection__75987a"
@@ -461,7 +497,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
           onOrgChange={handleOrgChange}
           onWarehouseChange={handleWarehouseChange}
           onLanguageChange={handleLanguageChange}
-          roles={roles}
+          roles={orderedRoles}
           selectedRole={selectedRole}
           selectedClient={selectedClient}
           selectedOrg={selectedOrg}
@@ -495,17 +531,13 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
             {t("common.save")}
           </Button>
         </div>
-        {currentSection === PROFILE_SECTIONS.PROFILE && ssoConfig?.enabled && ssoConfig.authType === "Middleware" && (
-          <div className="flex flex-col items-center gap-3 border-t border-(--color-transparent-neutral-10) px-4 pt-4 pb-6">
-            <span className="font-inter font-medium text-sm text-(--color-transparent-neutral-70)">
-              {t("navigation.profile.linkWith")}
-            </span>
-            <ProviderIconButtons
-              providers={ssoConfig.providers}
-              onSelect={startLink}
-              data-testid="ProviderIconButtons__75987a"
-            />
-          </div>
+        {currentSection === PROFILE_SECTIONS.PROFILE && (
+          <SsoLinkSection
+            config={ssoConfig}
+            onLinkProvider={startLink}
+            onLinkAuth0={startAuth0Link}
+            data-testid="SsoLinkSection__75987a"
+          />
         )}
       </Menu>
     </div>

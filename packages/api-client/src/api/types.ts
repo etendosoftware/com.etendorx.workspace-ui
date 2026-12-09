@@ -507,6 +507,12 @@ export interface Tab {
   records: Record<string, never>;
   hqlfilterclause: string;
   filterName?: string;
+  /**
+   * Classic text over a grid filtered by the default filter of the tab ("This grid is filtered using an
+   * implicit filter ..."), built by the metadata adapter as `OBViewGridComponent.getFilterName`. May hold
+   * formatting HTML (`<i>`); empty when the tab has no implicit or transactional filter.
+   */
+  implicitFilterMessage?: string;
   hqlwhereclause: string;
   sQLWhereClause: string;
   hqlorderbyclause?: string;
@@ -520,6 +526,12 @@ export interface Tab {
    * Absent when the metadata backend predates this key — see `resolveParentFieldName`.
    */
   parentProperty?: string;
+  /** Classic default sort property (`OBViewGridComponent.getSortField`) when the tab has no order-by clause. */
+  defaultSortField?: string;
+  /** `AD_Tab.IsAccountingTab`: hidden unless the `ShowAcct` preference is Y, as in classic `addChildView`. */
+  accountingTab?: boolean;
+  /** `AD_Tab.IsTranslationTab`: hidden unless the `ShowTrl` preference is Y, as in classic `addChildView`. */
+  translationTab?: boolean;
   table$_identifier?: string;
   window$_identifier?: string;
   tableTree?: boolean | string;
@@ -533,6 +545,8 @@ export interface Tab {
   showTreeNodeIcons?: boolean;
   hqlWhereClauseForRootNodes?: string;
   obuiappShowCloneButton?: boolean;
+  /** Whether the table of the tab allows deleting records (`AD_Table.IsDeletableRecords`); absent means yes. */
+  deletableRecords?: boolean;
   obuiappCloneChildren?: boolean;
   /**
    * Mirrors AD_Tab.EM_OBUIAPP_CAN_ADD. When true, the P&E grid for this tab shows

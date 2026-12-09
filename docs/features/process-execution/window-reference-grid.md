@@ -8,6 +8,9 @@ The `WindowReferenceGrid` component is a specialized table component that displa
 
 **File**: `packages/MainUI/components/ProcessModal/WindowReferenceGrid.tsx`
 
+> The cell rendering, row context of selectors, ordering and selection scripts are described in detail in the
+> [Pick and Execute reference](../../process/pickAndExecute/README.md#818-row-values-selector-cells-and-selection-scripts-etc-55).
+
 ## Component Props
 
 ```typescript

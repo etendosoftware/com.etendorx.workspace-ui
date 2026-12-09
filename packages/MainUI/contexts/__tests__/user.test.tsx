@@ -16,8 +16,8 @@
  */
 
 import { useContext } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
-import UserProvider, { UserContext } from "../user";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import UserProvider, { SERVER_ERROR_TOAST_ID, UserContext } from "../user";
 import { useUserStore } from "@/stores/userStore";
 import { login as doLogin, logout as doLogout } from "@workspaceui/api-client/src/api/authentication";
 import { changePassword as doChangePassword } from "@workspaceui/api-client/src/api/changePassword";
@@ -29,6 +29,8 @@ import { CopilotClient } from "@workspaceui/api-client/src/api/copilot/client";
 import { toast } from "sonner";
 import { DEFAULT_PASSWORD_EXPIRED_ERROR, ERP_ERROR_CODE_HEADER } from "@/utils/session/constants";
 import { resetSessionState } from "@/utils/session/resetSessionState";
+import { openStartPage } from "@/utils/session/startPage";
+import { getLogoutRedirectUrl } from "@/utils/preferences/classicPreferences";
 
 const mockRouterPush = jest.fn();
 
@@ -79,7 +81,12 @@ jest.mock("@/utils/propertyStore", () => ({
   clearPreferences: jest.fn(),
 }));
 jest.mock("@/utils/session/resetSessionState", () => ({ resetSessionState: jest.fn() }));
-jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn() } }));
+jest.mock("@/utils/session/startPage", () => ({ openStartPage: jest.fn() }));
+jest.mock("@/utils/preferences/classicPreferences", () => ({
+  ...jest.requireActual("@/utils/preferences/classicPreferences"),
+  getLogoutRedirectUrl: jest.fn(),
+}));
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() } }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockRouterPush }) }));
 
 // The login screen is the only thing rendered while logged out, so it doubles
@@ -125,6 +132,8 @@ jest.mock("@/screens/ForcePasswordChange", () => {
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 const NEW_PASSWORD = "Str0ng-P4ss!";
+/** Test id of the button that logs out as the profile menu does. */
+const MANUAL_LOGOUT_ID = "trigger-manual-logout";
 
 /** Response-like object exposing only what the interceptor reads. */
 const erpResponse = (status: number, url: string, errorCode?: string) => ({
@@ -161,6 +170,9 @@ function Dashboard() {
     <div data-testid="dashboard">
       <button type="button" data-testid="trigger-logout" onClick={() => ctx.logout()}>
         logout
+      </button>
+      <button type="button" data-testid={MANUAL_LOGOUT_ID} onClick={() => ctx.logout({ manual: true })}>
+        manual logout
       </button>
     </div>
   );
@@ -249,6 +261,72 @@ describe("UserProvider auth UX", () => {
     expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
     expect(resetSessionState).toHaveBeenCalledTimes(1);
     expect(doLogout).toHaveBeenCalledWith("jwt-token");
+  });
+});
+
+describe("UserProvider classic session preferences", () => {
+  const REDIRECT_URL = "https://www.example.com/bye";
+  const assign = jest.fn();
+  const originalLocation = window.location;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    useUserStore.setState({ token: null, currentRole: undefined, passwordExpired: false });
+    (getPreferences as jest.Mock).mockResolvedValue({});
+    (getSession as jest.Mock).mockResolvedValue(makeSessionResponse());
+    (doLogin as jest.Mock).mockResolvedValue({ token: "jwt-token" });
+    (doLogout as jest.Mock).mockResolvedValue(undefined);
+    (getLogoutRedirectUrl as jest.Mock).mockReturnValue(REDIRECT_URL);
+    Object.defineProperty(window, "location", { configurable: true, value: { ...originalLocation, assign } });
+  });
+
+  afterAll(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+  });
+
+  /** Logs in through the login screen and waits for the app. */
+  const loginAndWait = async () => {
+    renderProvider();
+    fireEvent.click(await screen.findByTestId("trigger-login"));
+    await screen.findByTestId("dashboard");
+  };
+
+  it("opens the start page once, right after a login", async () => {
+    await loginAndWait();
+    await waitFor(() => expect(openStartPage).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not open the start page when the session is restored without a login", async () => {
+    useUserStore.setState({ token: "stored-token" });
+    renderProvider();
+    await screen.findByTestId("dashboard");
+    expect(openStartPage).not.toHaveBeenCalled();
+  });
+
+  it("goes to LogoutRedirectURL after a manual logout", async () => {
+    await loginAndWait();
+    fireEvent.click(screen.getByTestId(MANUAL_LOGOUT_ID));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(REDIRECT_URL));
+    expect(doLogout).toHaveBeenCalledWith("jwt-token");
+    expect(toast.info).toHaveBeenCalledWith("login.logoutRedirect");
+  });
+
+  it("stays on the login screen after an automatic logout", async () => {
+    await loginAndWait();
+    fireEvent.click(screen.getByTestId("trigger-logout"));
+    expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
+    expect(getLogoutRedirectUrl).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("stays on the login screen after a manual logout without the preference", async () => {
+    (getLogoutRedirectUrl as jest.Mock).mockReturnValue(undefined);
+    await loginAndWait();
+    fireEvent.click(screen.getByTestId(MANUAL_LOGOUT_ID));
+    expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
   });
 });
 
@@ -369,6 +447,68 @@ describe("UserProvider expired password gate", () => {
 
     expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
     expect(useUserStore.getState().loginErrorText).toBe("login.errors.defaultLogout.title");
+  });
+
+  describe("session rule on failed responses", () => {
+    /** Logs in with a valid password and returns the interceptor registered on the metadata client. */
+    const loginAndGetInterceptor = async () => {
+      (getSession as jest.Mock).mockResolvedValue(makeSessionResponse(false));
+      renderProvider();
+      fireEvent.click(await screen.findByTestId("trigger-login"));
+      await screen.findByTestId("dashboard");
+      return (Metadata.registerInterceptor as jest.Mock).mock.calls[0][0];
+    };
+
+    it("shows a server error in a toast and keeps the session open", async () => {
+      const interceptor = await loginAndGetInterceptor();
+
+      interceptor(erpResponse(500, "https://erp/meta/menu"));
+
+      expect(toast.error).toHaveBeenCalledWith("errors.internalServerError.title", {
+        id: SERVER_ERROR_TOAST_ID,
+        description: "errors.internalServerError.description",
+      });
+      expect(screen.getByTestId("dashboard")).toBeInTheDocument();
+      expect(useUserStore.getState().token).toBe("jwt-token");
+      expect(doLogout).not.toHaveBeenCalled();
+    });
+
+    it("does not show the toast when the screen shows its own error", async () => {
+      const interceptor = await loginAndGetInterceptor();
+
+      interceptor(erpResponse(500, "https://erp/api/datasource"), { handlesOwnError: true });
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(useUserStore.getState().token).toBe("jwt-token");
+    });
+
+    it("closes the session on a 401 from any service, including the ones a 500 never closed", async () => {
+      const interceptor = await loginAndGetInterceptor();
+
+      interceptor(erpResponse(401, "https://erp/meta/window/123"), { handlesOwnError: true });
+
+      expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
+      expect(useUserStore.getState().loginErrorText).toBe("login.errors.defaultLogout.title");
+    });
+
+    it("closes the session only once for a burst of rejected requests", async () => {
+      const interceptor = await loginAndGetInterceptor();
+
+      interceptor(erpResponse(401, "https://erp/meta/menu"));
+      interceptor(erpResponse(401, "https://erp/meta/preferences"));
+
+      expect(await screen.findByTestId("trigger-login")).toBeInTheDocument();
+      expect(doLogout).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a 403 to the screen that made the request", async () => {
+      const interceptor = await loginAndGetInterceptor();
+
+      interceptor(erpResponse(403, "https://erp/meta/window/123"));
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(useUserStore.getState().token).toBe("jwt-token");
+    });
   });
 
   it("goes directly to the app when the password is valid", async () => {

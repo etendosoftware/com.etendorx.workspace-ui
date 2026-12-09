@@ -16,7 +16,7 @@ type FormViewTabEntry = [tabId: string, tabState: TabState & { selectedRecord: s
  * @param entry - `[tabId, tabState]` entry to evaluate
  * @returns True when the tab must contribute its tab and record identifiers to the URL
  */
-const isFormViewTabEntry = (entry: [string, TabState]): entry is FormViewTabEntry => {
+export const isFormViewTabEntry = (entry: [string, TabState]): entry is FormViewTabEntry => {
   const [, tabState] = entry;
 
   if (tabState.form?.mode !== TAB_MODES.FORM) {
@@ -34,7 +34,7 @@ const isFormViewTabEntry = (entry: [string, TabState]): entry is FormViewTabEntr
  * @param window - Window whose tabs are inspected
  * @returns The entry to encode, undefined when the window shows only grids
  */
-const findDeepestFormViewTab = (window: WindowState): FormViewTabEntry | undefined => {
+export const findDeepestFormViewTab = (window: WindowState): FormViewTabEntry | undefined => {
   const formViewTabs = Object.entries(window.tabs).filter(isFormViewTabEntry);
 
   if (formViewTabs.length === 0) {
@@ -169,6 +169,41 @@ export const removeWindowParameters = (searchParams: URLSearchParams, windowInde
   cleanParams.delete(`${URL_PREFIXS.RECORD_IDENTIFIER}_${windowIndex}`);
 
   return cleanParams;
+};
+
+/**
+ * URL params with `newWindow` in place of the open instance `replacedIdentifier`, at its same index (so it keeps
+ * its position when the windows are rebuilt from the URL); appended when that instance is not in the URL.
+ *
+ * @param currentParams - Current URL params
+ * @param replacedIdentifier - Identifier of the instance to replace, or `undefined` to append
+ * @param newWindow - Window instance, tab and record to open
+ */
+export const setWindowInUrl = (
+  currentParams: URLSearchParams,
+  replacedIdentifier: string | undefined,
+  newWindow: { windowIdentifier: string; tabId: string; recordId: string }
+): string => {
+  const slot = replacedIdentifier ? findWindowIndex(currentParams, replacedIdentifier) : undefined;
+  if (slot === undefined) {
+    return appendWindowToUrl(currentParams, newWindow);
+  }
+  const params = new URLSearchParams(currentParams);
+  params.set(`${URL_PREFIXS.WINDOW_IDENTIFIER}_${slot}`, newWindow.windowIdentifier);
+  params.set(`${URL_PREFIXS.TAB_IDENTIFIER}_${slot}`, newWindow.tabId);
+  params.set(`${URL_PREFIXS.RECORD_IDENTIFIER}_${slot}`, newWindow.recordId);
+  return params.toString();
+};
+
+/** URL index (`wi_<index>`) of the window instance `windowIdentifier`, or `undefined` when it is not there. */
+const findWindowIndex = (params: URLSearchParams, windowIdentifier: string): string | undefined => {
+  const prefix = `${URL_PREFIXS.WINDOW_IDENTIFIER}_`;
+  for (const [key, value] of params.entries()) {
+    if (key.startsWith(prefix) && value === windowIdentifier) {
+      return key.slice(prefix.length);
+    }
+  }
+  return undefined;
 };
 
 /**
@@ -329,6 +364,19 @@ const buildObManualURL = (processUrl: string, params?: string): string => {
 };
 
 /**
+ * Builds the params of the {@code OBClassicWindow} bookmark tab, as the Classic menu does
+ * ({@code ob-application-menu.js}). {@code formId} is only added when given, because the bookmark
+ * serializes a missing value as {@code null}.
+ */
+const buildClassicTabParams = (obManualURL: string, tabTitle: string, formId?: string): Record<string, string> => {
+  const tabParams: Record<string, string> = { obManualURL, command: "DEFAULT", tabTitle };
+  if (formId) {
+    tabParams.formId = formId;
+  }
+  return tabParams;
+};
+
+/**
  * Builds a complete Etendo Classic URL using bookmark navigation.
  *
  * The generated URL:
@@ -382,6 +430,7 @@ export const buildEtendoClassicBookmarkUrl = ({
   kioskMode,
   token,
   params,
+  formId,
 }: {
   baseUrl: string;
   processUrl: string;
@@ -389,14 +438,12 @@ export const buildEtendoClassicBookmarkUrl = ({
   kioskMode: boolean;
   token: string | null;
   params?: string;
+  /** Application Form id of the entry: Classic passes it to the tab of every Form menu entry. */
+  formId?: string;
 }): string => {
   const processTab: EtendoBookmarkTab = {
     viewId: "OBClassicWindow",
-    params: {
-      obManualURL: buildObManualURL(processUrl, params),
-      command: "DEFAULT",
-      tabTitle: tabTitle,
-    },
+    params: buildClassicTabParams(buildObManualURL(processUrl, params), tabTitle, formId),
   };
 
   const bookmarkData = {

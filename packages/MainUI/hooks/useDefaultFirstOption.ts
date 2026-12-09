@@ -20,6 +20,7 @@ import type { SelectOption } from "@/components/Form/FormView/selectors/componen
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import { useEffect, useRef } from "react";
 import { useFormContext } from "react-hook-form";
+import { useProcessDefaultsReady } from "@/components/ProcessModal/ProcessDefaultsReadyContext";
 
 interface UseDefaultFirstOptionParams {
   field: Field;
@@ -27,6 +28,12 @@ interface UseDefaultFirstOptionParams {
   loading: boolean;
   /** Restricts the behavior to process modals; standard windows keep their own defaults. */
   enabled: boolean;
+  /**
+   * Whether an empty value takes the first option. A table or foreign key of a process does not, because Classic
+   * leaves it empty when the process gives it no default (Valued Stock Report, ETP-6344): it only replaces a value
+   * that is not among its options. Defaults to true.
+   */
+  selectWhenEmpty?: boolean;
 }
 
 /** A combo value is "present" only when it is a non-empty string matching a loaded option. */
@@ -47,13 +54,22 @@ const isValueInOptions = (value: unknown, options: SelectOption[]): boolean => {
  * loops. It is a no-op for optional fields, while loading, when there are no options,
  * or outside process modals.
  */
-export const useDefaultFirstOption = ({ field, options, loading, enabled }: UseDefaultFirstOptionParams): void => {
+export const useDefaultFirstOption = ({
+  field,
+  options,
+  loading,
+  enabled,
+  selectWhenEmpty = true,
+}: UseDefaultFirstOptionParams): void => {
   const { getValues, setValue } = useFormContext();
   const appliedRef = useRef(false);
+  const defaultsReady = useProcessDefaultsReady();
   const fieldName = field.hqlName || field.columnName || field.name;
 
   useEffect(() => {
-    if (!enabled || !field.isMandatory || appliedRef.current) {
+    // Until the process defaults arrive the value is not final: a first option written now would be kept
+    // over the default (the form keeps what changed) instead of the default replacing it
+    if (!enabled || !defaultsReady || !field.isMandatory || appliedRef.current) {
       return;
     }
     if (loading || options.length === 0) {
@@ -61,6 +77,10 @@ export const useDefaultFirstOption = ({ field, options, loading, enabled }: UseD
     }
 
     const currentValue = getValues(fieldName);
+    const isEmpty = currentValue === undefined || currentValue === null || currentValue === "";
+    if (!selectWhenEmpty && isEmpty) {
+      return;
+    }
     if (isValueInOptions(currentValue, options)) {
       // A valid value is already selected: lock so a later edit is never overridden.
       appliedRef.current = true;
@@ -70,5 +90,5 @@ export const useDefaultFirstOption = ({ field, options, loading, enabled }: UseD
     const [firstOption] = options;
     updateSelectorValue(setValue, fieldName, firstOption.id, { _identifier: firstOption.label });
     appliedRef.current = true;
-  }, [enabled, field.isMandatory, fieldName, options, loading, getValues, setValue]);
+  }, [enabled, defaultsReady, selectWhenEmpty, field.isMandatory, fieldName, options, loading, getValues, setValue]);
 };

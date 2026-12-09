@@ -2,8 +2,8 @@ import type { Locator } from "@playwright/test";
 import { expect, test } from "../../support/fixtures";
 import { blockRequests } from "../../support/network";
 import { overrideProcessDefinition } from "../../support/processOverrides";
-import { WINDOW_IDS } from "../../support/registry/windows";
-import { runAndWaitForFormInitialization } from "../../support/wait";
+import { TABS, WINDOW_IDS } from "../../support/registry/windows";
+import { runAndCaptureGridFetch, runAndWaitForFormInitialization } from "../../support/wait";
 
 const ABORT_MESSAGE = "Aborted by the E2E onProcess";
 /** A migrated onProcess (`em_etmeta_onprocess`) whose validation always fails: `{ severity, text }`. */
@@ -25,8 +25,9 @@ async function editLineAmount(cell: Locator, amount: string): Promise<void> {
 }
 
 /**
- * Pick-and-Execute grid of a process modal: the amount follows the row selection, a numeric cell
- * can be edited, and a migrated onProcess validation stops the execution. The bare core has no
+ * Pick-and-Execute grid of a process modal: it opens in the order of its datasource, as Classic (the grid sends only
+ * the tab order-by clause, never a default sort field; ETC-55), the amount follows
+ * the row selection, a numeric cell can be edited, and a migrated onProcess validation stops the execution. The bare core has no
  * migrated onProcess, so the spec injects one into the Add Payment definition the window
  * metadata carries; the payment request is blocked as a safety net and must never be sent.
  */
@@ -48,7 +49,10 @@ test.describe("Pick and Execute grid - selection, cell edit and onProcess abort 
     await app.toolbar.save();
     await app.toast.closeAll();
 
-    await app.toolbar.process("Add Details");
+    const gridParams = await runAndCaptureGridFetch(page, TABS.ADD_PAYMENT_ORDER_INVOICES, () =>
+      app.toolbar.process("Add Details")
+    );
+    expect(gridParams._sortBy, "the grid sends a default sort Classic never sends").toBeUndefined();
     expect(override.applied, "the Add Payment definition was not found in the window metadata").toBeGreaterThan(0);
     const modal = app.processModal.root;
     const invoiceNumber = data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING;

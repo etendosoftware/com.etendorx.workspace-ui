@@ -25,10 +25,13 @@ type ProbeProps = {
   hasError: boolean;
   onChange: (value: unknown) => void;
   loadOptions?: ProbeLoadOptions;
+  field?: Record<string, unknown>;
 };
 const capturedLoadOptionsRef: { current: ProbeLoadOptions | null } = { current: null };
+const capturedFieldRef: { current: Record<string, unknown> | null } = { current: null };
 jest.mock("../../Table/CellEditors", () => ({
-  CellEditorFactory: ({ hasError, onChange, loadOptions }: ProbeProps) => {
+  CellEditorFactory: ({ hasError, onChange, loadOptions, field }: ProbeProps) => {
+    capturedFieldRef.current = field ?? null;
     // Capture the inline `loadOptions` callback so tests can invoke it directly,
     // bypassing the dropdown UI that lives inside the real cell editor.
     capturedLoadOptionsRef.current = loadOptions ?? null;
@@ -70,10 +73,6 @@ jest.mock("@/hooks/useTranslation", () => ({
 
 jest.mock("@/utils", () => ({
   getFieldReference: jest.fn(() => "STRING"),
-}));
-
-jest.mock("@/utils/form/constants", () => ({
-  FIELD_REFERENCE_CODES: {},
 }));
 
 jest.mock("@workspaceui/api-client/src/api/datasource", () => ({
@@ -143,7 +142,7 @@ jest.mock("@workspaceui/componentlibrary/src/assets/icons/search.svg", () => ({
   default: () => <span data-testid="probe-search-icon" />,
 }));
 
-import { GridCellEditor } from "../GridCellEditor";
+import { GridCellEditor, isSelectorReference } from "../GridCellEditor";
 
 const COLUMN_NAME = "received_in";
 const FIELD_NAME = "Received In";
@@ -490,5 +489,143 @@ describe("GridCellEditor — loadOptions selector-definition branch", () => {
       expect.objectContaining({ id: "BP-2", value: "BP-2", label: "Customer B" }),
       expect.objectContaining({ id: "BP-3", value: "BP-3", label: "BP-3" }),
     ]);
+  });
+});
+
+describe("GridCellEditor — Pick and Execute row values (Classic getContextInfo)", () => {
+  const BIN_COLUMN = "storageBin";
+  const BIN_DB_COLUMN = "M_Locator_ID";
+  const BIN_FIELD_NAME = "Storage Bin";
+  const BIN_LABEL = "Return bin";
+  const WAREHOUSE_ID = "WH-1";
+  const PE_WINDOW_ID = "PE-WINDOW";
+  const COMBO_FIELD_ID = "FIELD-REASON";
+  const REASON_COLUMN = "returnReason";
+  const REASON_FIELD_NAME = "Return Reason";
+
+  const binField = {
+    id: "FIELD-BIN",
+    name: BIN_FIELD_NAME,
+    hqlName: BIN_COLUMN,
+    columnName: BIN_DB_COLUMN,
+    inputName: "inpmLocatorId",
+    column: { reference: "19" },
+    _identifier: "Storage Bin - Pick / Edit Lines - RM Receipt",
+  };
+  const reasonField = {
+    id: COMBO_FIELD_ID,
+    name: REASON_FIELD_NAME,
+    hqlName: REASON_COLUMN,
+    columnName: "C_Return_Reason_ID",
+    inputName: "inpcReturnReasonId",
+    column: { reference: "18", table: "T-1" },
+    selector: { _selectorDefinitionId: null, datasourceName: "ComboTableDatasourceService", fieldId: COMBO_FIELD_ID },
+  };
+  const tab = { id: "PE-TAB", window: PE_WINDOW_ID, table: "PE-TABLE", fields: { binField, reasonField } };
+
+  const mockDatasourceRequest = jest.requireMock("@workspaceui/api-client/src/api/datasource").datasource.client
+    .request as jest.Mock;
+
+  const renderCell = (field: Record<string, unknown>, original: Record<string, unknown>) => {
+    mockUseWindowReferenceGridContext.mockReturnValue({
+      ...DEFAULT_GRID_CONTEXT,
+      tab,
+      effectiveRecordValuesRef: { current: { inpmWarehouseId: WAREHOUSE_ID } },
+    });
+    capturedLoadOptionsRef.current = null;
+    render(
+      <GridCellEditor
+        {...buildProps({
+          row: { id: "row-1", original },
+          col: {
+            columnName: field.hqlName as string,
+            dbColumnName: field.columnName as string,
+            header: field.name as string,
+            accessorKey: field.hqlName as string,
+          },
+          fields: [field],
+        })}
+      />
+    );
+  };
+
+  const requestedParams = () => new URLSearchParams(String(mockDatasourceRequest.mock.calls[0][0]).split("?")[1]);
+
+  beforeEach(() => {
+    mockDatasourceRequest.mockReset().mockResolvedValue({
+      data: { response: { data: [{}, { id: "R-1", _identifier: "Defective" }] } },
+    });
+  });
+
+  it("hands the editor the identifier of the row value instead of the AD_Field identifier", () => {
+    renderCell(binField, { [BIN_COLUMN]: "BIN-1", [`${BIN_COLUMN}$_identifier`]: BIN_LABEL });
+
+    expect(capturedFieldRef.current?.inpmLocatorId$_identifier).toBe(BIN_LABEL);
+    expect(capturedFieldRef.current?._identifier).toBeUndefined();
+  });
+
+  it("asks the combo datasource by fieldId, in the grid window, with the row context", async () => {
+    renderCell(reasonField, { [BIN_COLUMN]: "BIN-1", obSelected: true });
+
+    const options = await capturedLoadOptionsRef.current?.(reasonField, "def");
+
+    const params = requestedParams();
+    expect(params.get("fieldId")).toBe(COMBO_FIELD_ID);
+    expect(params.get("windowId")).toBe(PE_WINDOW_ID);
+    expect(params.get("inpmWarehouseId")).toBe(WAREHOUSE_ID);
+    expect(params.get("inpmLocatorId")).toBe("BIN-1");
+    expect(params.get("inpPickAndExecuteTableId")).toBe("PE-TABLE");
+    expect(JSON.parse(params.get("criteria") ?? "{}")).toEqual({
+      fieldName: "_identifier",
+      operator: "iContains",
+      value: "def",
+    });
+    // The empty entry the combo datasource opens an optional list with is not an option
+    expect(options).toEqual([expect.objectContaining({ id: "R-1", label: "Defective" })]);
+  });
+
+  it("keeps the advanced name criteria for a datasource that is not the combo one", async () => {
+    const otherField = { ...reasonField, selector: { datasourceName: "OtherDS" } };
+    renderCell(otherField, {});
+
+    await capturedLoadOptionsRef.current?.(otherField, "def");
+
+    const criteria = JSON.parse(requestedParams().get("criteria") ?? "{}");
+    expect(requestedParams().get("fieldId")).toBeNull();
+    expect(criteria.criteria).toEqual([{ fieldName: "name", operator: "iContains", value: "def" }]);
+  });
+
+  it("adds the row context to a selector-definition request without overriding its params", async () => {
+    const selectorField = {
+      ...binField,
+      referencedEntity: "Locator",
+      selector: { _selectorDefinitionId: "SEL-BIN", datasourceName: "Locator" },
+    };
+    const defaults = jest.requireMock("@/utils/form/selectors/defaultFilters");
+    defaults.fetchSelectorDefaultFilters.mockResolvedValue({});
+    defaults.buildCriteriaFromDefaults.mockReturnValue([]);
+    const selectorColumns = jest.requireMock("@/utils/form/selectors/selectorColumns");
+    selectorColumns.buildSelectorDatasourceParams.mockReturnValue({ inpmLocatorId: "FROM-SELECTOR" });
+    const mockDatasourceGet = jest.requireMock("@workspaceui/api-client/src/api/datasource").datasource
+      .get as jest.Mock;
+    mockDatasourceGet.mockResolvedValue({ data: { response: { data: [] } } });
+    renderCell(selectorField, { [BIN_COLUMN]: "BIN-1" });
+
+    await capturedLoadOptionsRef.current?.(selectorField, "");
+
+    const [, params] = mockDatasourceGet.mock.calls.at(-1);
+    expect(params.inpmWarehouseId).toBe(WAREHOUSE_ID);
+    expect(params.inpmLocatorId).toBe("FROM-SELECTOR");
+    expect(selectorColumns.buildSelectorDatasourceParams).toHaveBeenCalledWith(
+      expect.objectContaining({ formValues: expect.objectContaining({ inpmLocatorId: "BIN-1" }) })
+    );
+  });
+});
+
+describe("isSelectorReference", () => {
+  it("is true for the Selector reference id only", () => {
+    expect(isSelectorReference("95E2A8B50A254B2AAE6774B8C2F28120")).toBe(true);
+    expect(isSelectorReference("19")).toBe(false);
+    expect(isSelectorReference(undefined)).toBe(false);
   });
 });

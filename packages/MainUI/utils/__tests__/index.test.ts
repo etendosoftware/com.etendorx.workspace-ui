@@ -24,6 +24,7 @@ import {
   buildFormPayload,
   getNumericFormatOptions,
   formatNumber,
+  formatTime,
   getMessageType,
   formatLabel,
   buildProcessPayload,
@@ -35,6 +36,8 @@ import {
 import { FieldType, FormMode } from "@workspaceui/api-client/src/api/types";
 import type { Field, Tab } from "@workspaceui/api-client/src/api/types";
 import { FIELD_REFERENCE_CODES } from "../form/constants";
+import { savePreferences } from "@/utils/propertyStore";
+import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
 
 const field = (overrides: Record<string, unknown> = {}) => overrides as unknown as Field;
 const tab = (overrides: Record<string, unknown> = {}) => overrides as unknown as Tab;
@@ -182,6 +185,23 @@ describe("utils/index", () => {
       expect(params.get("_extraProperties")).toBe("amount$amountColor");
     });
 
+    it("requests the property fields that cross a related record", () => {
+      const params = buildQueryString({
+        tab: tab({
+          id: "tab-1",
+          module: "mod-1",
+          fields: {
+            paymentDate: field({
+              hqlName: "finPayment$paymentDate",
+              column: { propertyPath: "finPayment.paymentDate" },
+            }),
+          },
+        }),
+        mode: FormMode.EDIT,
+      });
+      expect(params.get("_extraProperties")).toBe("finPayment.paymentDate");
+    });
+
     it("builds params for an update with no colored fields", () => {
       const params = buildQueryString({
         tab: tab({ id: "tab-1", module: "mod-1", fields: {} }),
@@ -254,6 +274,20 @@ describe("utils/index", () => {
     });
   });
 
+  describe("formatTime", () => {
+    it("pads hours and minutes below 10", () => {
+      expect(formatTime(new Date(2026, 0, 1, 7, 5))).toBe("07:05");
+    });
+
+    it("keeps two-digit hours and minutes as they are", () => {
+      expect(formatTime(new Date(2026, 0, 1, 18, 42))).toBe("18:42");
+    });
+
+    it("accepts a date string", () => {
+      expect(formatTime(new Date(2026, 5, 15, 9, 30).toISOString())).toBe("09:30");
+    });
+  });
+
   describe("getMessageType", () => {
     it.each([
       ["error", "error"],
@@ -301,6 +335,17 @@ describe("utils/index", () => {
       expect(result.inpkeyColumnId).toBe("C_Order_ID");
       expect(result.DOCBASETYPE).toBe("");
       expect(result.$Element_BP).toBe("");
+    });
+
+    it("takes FinancialManagement and _ShowAcct from the preferences instead of a fixed Y", () => {
+      installLocalStorageMock();
+      const orderTab = tab({ id: "tab-1", window: "win-1", table: "table-1", entityName: "C_Order", fields: {} });
+
+      savePreferences({});
+      expect(buildProcessPayload({ id: "123" }, orderTab)).toMatchObject({ FinancialManagement: "", _ShowAcct: "" });
+
+      savePreferences({ "FinancialManagement_win-1": "Y", ShowAcct: "Y" });
+      expect(buildProcessPayload({ id: "123" }, orderTab)).toMatchObject({ FinancialManagement: "Y", _ShowAcct: "Y" });
     });
   });
 

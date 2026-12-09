@@ -21,13 +21,15 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useUserStore } from "@/stores/userStore";
 import { useCalloutHighlightStore } from "@/stores/calloutHighlightStore";
 import { CalloutHighlightOverlay } from "@/components/CalloutHighlightOverlay";
+import { useServerFieldErrorsStore } from "@/stores/serverFieldErrorsStore";
+import { ServerFieldErrorOverlay } from "../ServerFieldErrorOverlay";
 import {
   collectChangedFieldNames,
   getFormHighlightScope,
   toCalloutFieldValue,
 } from "@/utils/callouts/calloutHighlight";
 import { globalCalloutManager } from "@/services/callouts";
-import { buildPayloadByInputName, parseDynamicExpression } from "@/utils";
+import { buildPayloadByInputName, EMPTY_AS_UNDEFINED_FUNCTION, parseDynamicExpression } from "@/utils";
 import { logger } from "@/utils/logger";
 import { getEvaluationContext } from "@/utils/evaluation/sharedEvaluationContext";
 import { isDebugCallouts } from "@/utils/debug";
@@ -47,7 +49,7 @@ import { toClassicBoolean } from "@/utils/toClassicBoolean";
 import { FIELD_REFERENCE_CODES, CALLOUT_TRIGGERS } from "@/utils/form/constants";
 import { FORM_FIELD_NAME_ATTRIBUTE } from "@/utils/form/focus";
 import { handleFieldLinkOutShortcut } from "@/utils/form/keyboard";
-import Asterisk from "../../../../../ComponentLibrary/src/assets/icons/asterisk.svg";
+import FieldLabelRow from "./components/FieldLabelRow";
 
 // Module-level cache: expressions come from fixed application-dictionary metadata and
 // never change at runtime, so a compiled Function can be reused indefinitely.
@@ -62,6 +64,9 @@ export const compileExpression = (expression: string) => {
   try {
     // Shim for legacy OpenBravo/Etendo functions used in expressions
     const obShim = `
+      var ${EMPTY_AS_UNDEFINED_FUNCTION} = function(val) {
+        return val === "" || val === null ? undefined : val;
+      };
       var normalize = function(val) {
         if (typeof val === "boolean") return val ? "Y" : "N";
         return val;
@@ -163,16 +168,18 @@ const COL_SPAN_CLASS: Record<number, string> = {
   3: "col-span-3",
 };
 
-// A field that spans several columns keeps the label as wide as in a single column, so its input takes the rest
+// A field that spans several columns keeps the label as wide as in a single column, so its input takes the rest.
+// The label takes 45% of a single column: with a third, the leader, the gaps and the asterisk left only a few
+// characters of the label at 1280px.
 const LABEL_WIDTH_CLASS: Record<number, string> = {
-  1: "w-1/3",
-  2: "w-1/6",
-  3: "w-1/9",
+  1: "w-[45%]",
+  2: "w-[22.5%]",
+  3: "w-[15%]",
 };
 const INPUT_WIDTH_CLASS: Record<number, string> = {
-  1: "w-2/3",
-  2: "w-5/6",
-  3: "w-8/9",
+  1: "w-[55%]",
+  2: "w-[77.5%]",
+  3: "w-[85%]",
 };
 const labelWidthClass = (colSpan: number | null | undefined): string =>
   LABEL_WIDTH_CLASS[colSpan ?? 1] ?? LABEL_WIDTH_CLASS[1];
@@ -198,7 +205,7 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
   // Field type mapping corrected - reference "10" now properly maps to TEXT
 
   const formMethods = useFormContext();
-  const { getValues, setValue, register, formState } = formMethods;
+  const { getValues, setValue, register, formState, getFieldState } = formMethods;
   const { isFormInitializing, isSettingInitialValues, setIsSettingInitialValues } = useFormInitializationContext();
   const { tab, record, parentRecord, parentTab, setAuxiliaryInputs } = useTabContext();
   const fieldsByColumnName = useMemo(() => getFieldsByColumnName(tab), [tab]);
@@ -246,6 +253,8 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
   const debouncedCallout = useDebounce(executeCalloutBase, 300);
   const value = useWatch({ name: field.hqlName });
   const previousValue = useRef(value);
+  const clearServerFieldError = useServerFieldErrorsStore((s) => s.clearFieldError);
+  const lastWatchedValueRef = useRef(value);
   const fieldsByHqlName = useMemo(() => tab?.fields || {}, [tab?.fields]);
   const optionData = useWatch({ name: `${field.hqlName}_data` });
 
@@ -449,7 +458,8 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
       if (isSettingInitialValues) return false;
 
       if (formMode === FormMode.NEW) {
-        const fieldState = formState.dirtyFields[field.hqlName];
+        // Read live: a value committed in the same blur is not yet in the dirty fields of this render
+        const fieldState = getFieldState(field.hqlName).isDirty;
         if (!fieldState) {
           if (isDebugCallouts()) {
             logger.debug(`[Callout] Skipped (field not dirty in NEW mode): ${field.hqlName}`, {
@@ -472,6 +482,7 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
       isSettingInitialValues,
       formMode,
       formState.dirtyFields,
+      getFieldState,
       dependentPropertyFields.length,
     ]
   );
@@ -542,6 +553,15 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
     }
   }, [isFormInitializing, isSettingInitialValues, value, field.column.reference, runCallout]);
 
+  // A new value, typed or set by a callout or a discard, clears the error the server gave the field.
+  // The first run is skipped: a field mounted after a failed save (e.g. in a section the error
+  // expanded) must keep its error.
+  useEffect(() => {
+    if (Object.is(lastWatchedValueRef.current, value)) return;
+    lastWatchedValueRef.current = value;
+    clearServerFieldError(getFormHighlightScope(tab.id), field.hqlName);
+  }, [value, clearServerFieldError, tab.id, field.hqlName]);
+
   useEffect(() => {
     if (isFormInitializing) {
       setIsSettingInitialValues(true);
@@ -575,28 +595,32 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
         {...{ [FORM_FIELD_NAME_ATTRIBUTE]: field.hqlName }}
         title={field.helpComment || ""}
         aria-describedby={field.helpComment ? `${field.name}-help` : ""}
-        onBlurCapture={(e) => {
+        // Bubbling, not capture: the control commits the value it holds (an autocompleted date, a math
+        // expression) in its own blur, which must run before the callout reads it
+        onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) {
             runCallout(true);
           }
         }}
         onKeyDown={handleFieldLinkOutShortcut}>
-        <div className={`${labelWidthClass(field.obuiappColspan)} flex items-center gap-2 pr-2`}>
-          <Label field={field} data-testid="Label__38060a" />
-          {field.isMandatory && (
-            <Asterisk
-              className="fill-(--color-error-main) h-3 w-3 min-w-3 min-h-3"
-              data-testid={`Asterisk__${field.id}`}
-            />
-          )}
-          <div className="flex-1 self-center h-[2px] bg-[length:4px_2px] bg-repeat-x bg-[radial-gradient(circle,var(--color-transparent-neutral-20)_1px,transparent_1px)]" />
-        </div>
+        <FieldLabelRow
+          label={<Label field={field} data-testid="Label__38060a" />}
+          mandatory={Boolean(field.isMandatory)}
+          widthClassName={labelWidthClass(field.obuiappColspan)}
+          asteriskTestId={`Asterisk__${field.id}`}
+          data-testid={`FieldLabelRow__${field.id}`}
+        />
         <div className={`${inputWidthClass(field.obuiappColspan)} relative`}>
           <GenericSelector field={field} isReadOnly={isReadOnly} data-testid="GenericSelector__38060a" />
           <CalloutHighlightOverlay
             scope={getFormHighlightScope(tab.id)}
             fieldName={field.hqlName}
             data-testid={"CalloutHighlightOverlay__" + field.id}
+          />
+          <ServerFieldErrorOverlay
+            scope={getFormHighlightScope(tab.id)}
+            fieldName={field.hqlName}
+            data-testid={`ServerFieldErrorOverlay__${field.id}`}
           />
         </div>
       </div>

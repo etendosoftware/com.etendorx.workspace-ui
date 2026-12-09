@@ -34,6 +34,8 @@ import { useCurrentWindowIdentifier } from "../../contexts/CurrentWindowContext"
 import { useToolbarCommands } from "../../contexts/ToolbarContext";
 import { useTableStatePersistenceTab } from "../useTableStatePersistenceTab";
 import { useSettledParent } from "@/hooks/table/useSettledParent";
+import { useInitialViewPending } from "@/hooks/table/useInitialViewPending";
+import { useParentRecordPending } from "@/hooks/table/useParentRecordPending";
 import { useTreeModeMetadata } from "../useTreeModeMetadata";
 import { useDatasource } from "../useDatasource";
 import { useColumns } from "./useColumns";
@@ -49,9 +51,20 @@ import {
   resolveImplicitFilterToggle,
 } from "@/utils/table/utils";
 import { SearchUtils, LegacyColumnFilterUtils } from "@workspaceui/api-client/src/utils/search-utils";
-import { buildEtendoContext, buildParentSessionContext } from "@/utils/contextUtils";
+import {
+  buildAncestorContext,
+  buildParentSessionContext,
+  buildRecordContext,
+  type EtendoContext,
+} from "@/utils/contextUtils";
 import { useSelected } from "../../hooks/useSelected";
-import { DEFAULT_PAGE_SIZE } from "@/utils/table/constants";
+import {
+  getFetchPageSize,
+  getTreeFetchLimit,
+  isTooManyNodesResponse,
+  TOO_MANY_NODES_MESSAGE,
+} from "@/utils/table/treeMode";
+import { toast } from "sonner";
 import {
   type GroupingSort,
   buildGroupedMultiSortBy,
@@ -60,9 +73,16 @@ import {
   getGroupingMaxRecords,
   resolveEffectiveSorts,
 } from "@/utils/table/grouping";
+import {
+  ORDER_BY_PARAM,
+  getIndicatorSorts,
+  isDefaultSortingActive,
+  resolveTabDefaultSorts,
+} from "@/utils/table/defaultOrderBy";
 import { buildBaseCriteria, resolveParentFieldName } from "@/utils/criteriaUtils";
 import { isSrOneToOneExtension } from "@/utils/window/utils";
 import { parseColumns } from "@/utils/tableColumns";
+import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 
 interface UseTableDataParams {
   isTreeMode: boolean;
@@ -149,7 +169,7 @@ export const useTableData = ({
 
   // Contexts and hooks
   const { searchQuery } = useSearch();
-  const { language } = useLanguage();
+  const { language, getLabel } = useLanguage();
   const { tab, parentTab, parentRecord, parentRecords } = useTabContext();
   const windowIdentifier = useCurrentWindowIdentifier();
 
@@ -385,74 +405,14 @@ export const useTableData = ({
     tableColumnFilters,
   });
 
-  // Build query
-  // Helper to determine default sort
-  const getDefaultSort = useCallback(() => {
-    if (!tab) return null;
-
-    // 1. Tab Level: Order By Clause
-    const orderByClause = tab.hqlorderbyclause || tab.sQLOrderByClause;
-    if (orderByClause) {
-      const parts = orderByClause.trim().split(/\s+/);
-      const fieldName = parts[0];
-      const desc = parts.length > 1 && parts[1].toUpperCase() === "DESC";
-
-      // Try to find the field to get its UI ID (name)
-      const field = Object.values(tab.fields).find(
-        (f) => f.hqlName === fieldName || f.columnName === fieldName || f.name === fieldName
-      );
-
-      return {
-        id: field?.name ?? fieldName,
-        desc,
-      };
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fields = Object.values(tab.fields) as any[];
-
-    // 2. Field Level: Record Sort No
-    const sortNoFields = fields.filter((f) => f.recordSortNo != null);
-    if (sortNoFields.length > 0) {
-      sortNoFields.sort((a, b) => a.recordSortNo - b.recordSortNo);
-      return {
-        id: sortNoFields[0].name,
-        desc: false,
-      };
-    }
-
-    // 3. Field Level: Identifier
-    const identifierFields = fields.filter((field) => {
-      const col = field.column;
-      if (!col) return false;
-      // Check both boolean true and string "true" values
-      return (
-        col?.isIdentifier === true ||
-        col?.isIdentifier === "true" ||
-        col?.identifier === true ||
-        col?.identifier === "true"
-      );
-    });
-
-    if (identifierFields.length > 0) {
-      const sortedIdentifierFields = identifierFields.toSorted(
-        (a, b) => (a.sequenceNumber ?? 0) - (b.sequenceNumber ?? 0)
-      );
-      const identifierField = sortedIdentifierFields[0];
-      return {
-        id: identifierField.name,
-        desc: false,
-      };
-    }
-
-    return null;
-  }, [tab]);
+  // Default sorts of the tab (order-by clause, record sort number or identifier), in priority order
+  const defaultSorts = useMemo(() => resolveTabDefaultSorts(tab), [tab]);
 
   // Helper to find parent field name
   const getParentFieldName = useCallback((): { fieldName: string; directReference: boolean } => {
     // True 1:1 SR tabs share the same PK as the parent — filter by "id".
     // Non-1:1 SR tabs (e.g. Payment Plan) have distinct IDs and must use FK resolution.
-    if (tab.uIPattern === UIPattern.EDIT_ONLY && parentTab && isSrOneToOneExtension(tab)) {
+    if (tab.uIPattern === UIPattern.EDIT_ONLY && parentTab && isSrOneToOneExtension(tab, parentTab)) {
       return { fieldName: "id", directReference: true };
     }
 
@@ -496,6 +456,23 @@ export const useTableData = ({
     [resolveSorts]
   );
 
+  // Helper to apply the order to query: as classic, the tab order-by clause always travels untouched as
+  // `_orderBy` and `_sortBy` (which takes precedence on the server) only when the user changed the sort.
+  const applyOrderToOptions = useCallback(
+    (options: DatasourceOptions, sorts: readonly GroupingSort[]) => {
+      const orderByClause = tab.hqlorderbyclause;
+      if (!orderByClause) {
+        applySortToOptions(options, sorts);
+        return;
+      }
+      options[ORDER_BY_PARAM] = orderByClause;
+      if (!isDefaultSortingActive(sorts, defaultSorts)) {
+        applySortToOptions(options, sorts);
+      }
+    },
+    [applySortToOptions, defaultSorts, tab.hqlorderbyclause]
+  );
+
   // Helper to apply grouping to query: as classic, a grouped grid loads up to the
   // grouping limit + 1 records at once (to detect an oversized dataset), sorted by
   // the grouped column first and by the current sorts inside each group.
@@ -508,31 +485,31 @@ export const useTableData = ({
     [resolveSortField, resolveSorts, tab.window]
   );
 
-  const query: DatasourceOptions = useMemo(() => {
+  // What the records depend on. The context of the record selected in this tab is not part of it: it travels in
+  // every request (withOwnRecordContext) but, as in classic, selecting a record never reloads its own grid.
+  const { query, parentContext } = useMemo((): { query: DatasourceOptions; parentContext: EtendoContext } => {
     const { fieldName } = getParentFieldName();
     const value = fieldName === "_dummy" ? new Date().getTime() : parentId;
     const operator = "equals";
 
-    const extraProperties = Object.values(tab.fields || {})
-      .filter((f: any) => f.colorFieldName)
-      .map((f: any) => `${f.hqlName || f.columnName}$${f.colorFieldName}`)
-      .join(",");
+    const extraProperties = buildTabExtraProperties(tab.fields);
 
     const options: DatasourceOptions = {
       windowId: tab.window,
       tabId: tab.id,
       isImplicitFilterApplied: isImplicitFilterApplied ?? initialIsFilterApplied,
-      pageSize: DEFAULT_PAGE_SIZE,
+      pageSize: getFetchPageSize(shouldUseTreeMode, tab.window),
       ...(extraProperties ? { _extraProperties: extraProperties } : {}),
       _className: "OBViewDataSource",
       Constants_IDENTIFIER: "_identifier",
       Constants_FIELDSEPARATOR: "$",
     };
 
-    // Add Etendo Classic Context Variables
-    const context = buildEtendoContext(tab, graph);
+    // Add Etendo Classic Context Variables of the ancestors (the direct parent with the record this tab fetches with)
+    const context = buildAncestorContext(tab, graph, queryParentRecord);
     // Merge context into params (using casting if necessary as DatasourceOptions might be strict)
     Object.assign(options, context);
+    let parentContext: EtendoContext = {};
 
     if (language) {
       options.language = language;
@@ -566,12 +543,15 @@ export const useTableData = ({
       // (ob-view-grid.js:2736). The server answers @AD_Org_ID@ / @AD_Client_ID@ inside a child
       // tab's hqlwhereclause by reading exactly these params, so a missing organization leaves
       // the variable empty and AD_ISORGINCLUDED drops every row.
-      Object.assign(options, buildParentSessionContext(parentTab, queryParentRecord ?? graph.getSelected(parentTab)));
-      // Keep existing format for backward compat (e.g. Process Request datasource)
-      options[`@${parentTab.entityName}.id@`] = parentId;
-      // OB Classic context variable format for hqlwhereclause substitution
-      // e.g. ETASK_Task → @ETASK_TASK_ID@
-      options[`@${parentTab.entityName.toUpperCase()}_ID@`] = parentId;
+      parentContext = {
+        ...buildParentSessionContext(parentTab, queryParentRecord ?? graph.getSelected(parentTab)),
+        // Keep existing format for backward compat (e.g. Process Request datasource)
+        [`@${parentTab.entityName}.id@`]: parentId,
+        // OB Classic context variable format for hqlwhereclause substitution
+        // e.g. ETASK_Task → @ETASK_TASK_ID@
+        [`@${parentTab.entityName.toUpperCase()}_ID@`]: parentId,
+      };
+      Object.assign(options, parentContext);
     }
 
     // Apply advanced criteria
@@ -586,15 +566,15 @@ export const useTableData = ({
     }
 
     // Apply sorting
-    const currentSorts = resolveEffectiveSorts(tableColumnSorting, getDefaultSort);
-    applySortToOptions(options, currentSorts);
+    const currentSorts = resolveEffectiveSorts(tableColumnSorting, defaultSorts);
+    applyOrderToOptions(options, currentSorts);
 
     // Apply grouping (overrides page size and sort while the grid is grouped)
     if (activeGroupColumnId) {
       applyGroupingToOptions(options, activeGroupColumnId, currentSorts);
     }
 
-    return options;
+    return { query: options, parentContext };
   }, [
     activeGroupColumnId,
     applyGroupingToOptions,
@@ -606,12 +586,26 @@ export const useTableData = ({
     language,
     tableColumnSorting,
     advancedCriteria,
-    getDefaultSort,
-    applySortToOptions,
+    defaultSorts,
+    applyOrderToOptions,
     graph,
     parentTab,
     getParentFieldName,
+    shouldUseTreeMode,
   ]);
+
+  // The record selected in this tab, read when a request is sent: it overrides the ancestors, never the parent
+  // context the query wrote after them (same precedence as when it was part of the query).
+  const parentContextRef = useRef(parentContext);
+  parentContextRef.current = parentContext;
+  const withOwnRecordContext = useCallback(
+    (params: DatasourceOptions): DatasourceOptions => ({
+      ...params,
+      ...buildRecordContext(tab, graph.getSelected(tab)),
+      ...parentContextRef.current,
+    }),
+    [tab, graph]
+  );
 
   // Tree options
   const treeOptions = useMemo(
@@ -648,6 +642,17 @@ export const useTableData = ({
     return false;
   }, [parentTab, parentRecords, parentId]);
 
+  // The first load waits for the default saved view (or the stored columns) of the tab, so it is made once and
+  // already with them, as in classic.
+  const isInitialViewPending = useInitialViewPending(windowIdentifier || "", tab.id);
+  // A recovered or linked window knows the parent id before the parent record: the first load waits for it
+  const isParentRecordPending = useParentRecordPending({
+    windowIdentifier: windowIdentifier || "",
+    parentTabId: parentTab?.id,
+    parentId,
+    parentRecord: queryParentRecord,
+  });
+
   // Stable columns for datasource
   const stableDatasourceColumns = useMemo(() => {
     return rawColumns;
@@ -665,12 +670,13 @@ export const useTableData = ({
     loading,
     hasMoreRecords,
     getRequestParams,
+    isTreeLimitExceeded,
   } = useDatasource({
     entity: treeEntity,
     params: query,
     columns: stableDatasourceColumns,
     searchQuery,
-    skip,
+    skip: skip || isInitialViewPending || isParentRecordPending,
     treeOptions,
     activeColumnFilters: tableColumnFilters,
     isImplicitFilterApplied: isImplicitFilterApplied ?? initialIsFilterApplied,
@@ -679,7 +685,20 @@ export const useTableData = ({
     // mode an `id` filter (e.g. reconstructed ancestor tabs from a linked-item nav)
     // must hard-filter to the single record, matching Classic.
     enableDirectNavigation: tabFormState?.mode === "form",
+    withRequestContext: withOwnRecordContext,
   });
+
+  // Classic shows OBUIAPP_TooManyNodes when a tree request returns more nodes than TreeDatasourceFetchLimit;
+  // the tree stays empty and the filters on screen, so the user can narrow them down.
+  const notifyTreeLimitExceeded = useCallback(() => {
+    toast.error(getLabel(TOO_MANY_NODES_MESSAGE));
+  }, [getLabel]);
+
+  useEffect(() => {
+    if (isTreeLimitExceeded) {
+      notifyTreeLimitExceeded();
+    }
+  }, [isTreeLimitExceeded, notifyTreeLimitExceeded]);
 
   // Apply client-side search filter in tree mode (keeps matches + ancestor chain)
   const filteredFlattenedRecords = useMemo(() => {
@@ -737,9 +756,7 @@ export const useTableData = ({
           parentId: parentId,
         };
 
-        const childQuery = {
-          ...query,
-        };
+        const childQuery = withOwnRecordContext(query);
 
         const { datasource } = await import("@workspaceui/api-client/src/api/datasource");
 
@@ -765,9 +782,10 @@ export const useTableData = ({
         const baseCriteria = (childQuery.criteria as any[]) || [];
         const finalCriteria = [...baseCriteria, ...searchCriteriaArray, ...columnFilterCriteria, parentIdCriteria];
 
-        const safePageSize = 1000;
+        // As classic, a tree request asks for at most TreeDatasourceFetchLimit nodes
+        const safePageSize = getTreeFetchLimit();
         const startRow = 0;
-        const endRow = safePageSize - 1;
+        const endRow = safePageSize;
 
         const processedParams = {
           ...childQuery,
@@ -787,7 +805,9 @@ export const useTableData = ({
           data: { response?: { data?: EntityData[] } };
         };
 
-        if (response.ok && response.data?.response?.data) {
+        if (response.ok && isTooManyNodesResponse(response.data)) {
+          notifyTreeLimitExceeded();
+        } else if (response.ok && response.data?.response?.data) {
           const childNodes = response.data.response.data;
 
           setChildrenData((prev) => new Map(prev.set(parentId, childNodes)));
@@ -802,10 +822,12 @@ export const useTableData = ({
     [
       shouldUseTreeMode,
       loadedNodes,
+      notifyTreeLimitExceeded,
       treeEntity,
       tab,
       treeMetadata,
       query,
+      withOwnRecordContext,
       searchQuery,
       tableColumnFilters,
       stableDatasourceColumns,
@@ -1265,9 +1287,10 @@ export const useTableData = ({
     }
 
     if (sortNeedsInit && tab.fields) {
-      const defaultSort = getDefaultSort();
-      if (defaultSort) {
-        setTableColumnSorting([{ id: defaultSort.id, desc: defaultSort.desc }]);
+      // Only the default sorts on a grid field show the indicator; the rest are only sent to the server
+      const indicatorSorts = getIndicatorSorts(defaultSorts, Object.values(tab.fields));
+      if (indicatorSorts.length > 0) {
+        setTableColumnSorting(indicatorSorts.map((sort) => ({ id: sort.id, desc: sort.desc })));
       }
     }
   }, [
@@ -1276,7 +1299,7 @@ export const useTableData = ({
     tableColumnSorting.length,
     setTableColumnVisibility,
     setTableColumnSorting,
-    getDefaultSort,
+    defaultSorts,
   ]);
 
   // Apply quick filter from context menu
@@ -1365,7 +1388,12 @@ export const useTableData = ({
       if (Object.keys(summaryRequest).length === 0) return null;
 
       const combinedCriteria = getSummaryCriteria(query, tableColumnFilters, baseColumns);
-      const { sortBy: _sortBy, pageSize: _pageSize, ...cleanQuery } = query;
+      const {
+        sortBy: _sortBy,
+        pageSize: _pageSize,
+        [ORDER_BY_PARAM]: _orderBy,
+        ...cleanQuery
+      } = withOwnRecordContext(query);
 
       const summaryQuery = {
         ...cleanQuery,
@@ -1406,7 +1434,7 @@ export const useTableData = ({
         return null;
       }
     },
-    [query, treeEntity, baseColumns, tableColumnFilters]
+    [query, withOwnRecordContext, treeEntity, baseColumns, tableColumnFilters]
   );
 
   return {
@@ -1417,8 +1445,8 @@ export const useTableData = ({
 
     // State
     expanded,
-    // A held parent change shows as loading, like the fetch that follows it.
-    loading: loading || isParentPending,
+    // A held parent change, or the wait for the initial view, shows as loading, like the fetch that follows it.
+    loading: loading || isParentPending || isInitialViewPending || isParentRecordPending,
     error: error || null,
 
     // Tree mode

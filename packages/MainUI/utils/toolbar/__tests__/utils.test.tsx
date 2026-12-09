@@ -1,5 +1,5 @@
 import { createButtonByType, getButtonStyles, organizeButtonsBySection, getToolbarSections } from "../utils";
-import { TOOLBAR_BUTTONS_ACTIONS, TOOLBAR_BUTTONS_TYPES } from "../constants";
+import { PRIMARY_DISABLED_CLASSES, TOOLBAR_BUTTONS_ACTIONS, TOOLBAR_BUTTONS_TYPES } from "../constants";
 import type { ToolbarButtonMetadata } from "@/hooks/Toolbar/types";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
 import { UIPattern } from "@workspaceui/api-client/src/api/types";
@@ -13,6 +13,8 @@ import {
   UNSAVED_ROW,
 } from "../test-utils/printFixtures";
 import { CircularProgress } from "@mui/material";
+import { savePreferences } from "@/utils/propertyStore";
+import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
 import type React from "react";
 
 /** Whether the toolbar button icon is the busy spinner */
@@ -73,6 +75,38 @@ describe("Toolbar utils createButtonByType", () => {
         hasFormChanges: false,
       });
       expect(result.disabled).toBe(true);
+    });
+
+    describe("while the save is running or waiting for the callouts (ETP-6315)", () => {
+      const savingState = { isSaving: true, isCalloutLoading: true, isDocumentProcessing: false };
+      const translate = ((key: string) => (key === "form.saving" ? "Saving..." : key)) as never;
+
+      it("disables SAVE and says it is saving", () => {
+        const result = createButtonByType({
+          ...defaultProps,
+          button: makeButtonMetadata(TOOLBAR_BUTTONS_ACTIONS.SAVE),
+          saveButtonState: savingState,
+          hasFormChanges: true,
+          t: translate,
+        });
+
+        expect(result.disabled).toBe(true);
+        expect(result.iconText).toBe("Saving...");
+      });
+
+      it("shows the normal label again once the save ends", () => {
+        const button = makeButtonMetadata(TOOLBAR_BUTTONS_ACTIONS.SAVE);
+        const result = createButtonByType({
+          ...defaultProps,
+          button,
+          saveButtonState: { ...savingState, isSaving: false },
+          hasFormChanges: true,
+          t: translate,
+        });
+
+        expect(result.disabled).toBe(false);
+        expect(result.iconText).toBe(button.name);
+      });
     });
 
     it("does NOT disable SAVE when isDocumentProcessing=false", () => {
@@ -153,6 +187,19 @@ describe("getButtonStyles", () => {
 
   it("returns undefined for unknown action", () => {
     expect(getButtonStyles(makeButtonMetadata("UNKNOWN_ACTION"))).toBeUndefined();
+  });
+});
+
+describe("getButtonStyles — disabled filled buttons", () => {
+  it.each([
+    ["New in the grid", TOOLBAR_BUTTONS_ACTIONS.NEW, false],
+    ["New in the form", TOOLBAR_BUTTONS_ACTIONS.NEW, true],
+    ["Save Changes", TOOLBAR_BUTTONS_ACTIONS.SAVE, true],
+  ])("draws %s disabled as a readable neutral chip, not a faded accent", (_name, action, isFormView) => {
+    const styles = getButtonStyles(makeButtonMetadata(action), isFormView);
+
+    expect(styles).toContain(PRIMARY_DISABLED_CLASSES);
+    expect(styles).not.toContain("disabled:opacity-20");
   });
 });
 
@@ -362,6 +409,27 @@ describe("createButtonByType - extended", () => {
     selectedRecordsLength: 1,
   };
 
+  describe("PERSONALIZE_FORM and window personalization", () => {
+    const personalizeButton = makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.PERSONALIZE_FORM, name: "Personalize" });
+
+    it("is enabled unless the personalization is blocked", () => {
+      expect(createButtonByType({ ...defaultProps, button: personalizeButton }).disabled).toBe(false);
+      expect(
+        createButtonByType({ ...defaultProps, button: personalizeButton, isPersonalizationBlocked: true }).disabled
+      ).toBe(true);
+    });
+
+    it("passes the blocked flag through getToolbarSections", () => {
+      const { rightSection } = getToolbarSections({
+        ...defaultProps,
+        buttons: [{ ...personalizeButton, section: "right" }],
+        isFormView: true,
+        isPersonalizationBlocked: true,
+      });
+      expect(rightSection.buttons[0].disabled).toBe(true);
+    });
+  });
+
   describe("EXPORT_CSV busy state", () => {
     const exportButton = makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV, name: "Export CSV" });
 
@@ -387,6 +455,78 @@ describe("createButtonByType - extended", () => {
       const result = createButtonByType({ ...defaultProps, button: makeButton(), isExporting: true });
       expect(result.disabled).toBe(false);
       expect(isSpinnerIcon(result.icon)).toBe(false);
+    });
+  });
+
+  describe("enablement aligned with classic", () => {
+    const draftRecord = { id: "r1" };
+
+    it("disables DELETE for a processed (read-only) record and keeps it for a draft", () => {
+      const button = makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.DELETE });
+      const processed = createButtonByType({
+        ...defaultProps,
+        button,
+        selectedRecords: [{ id: "r1", _readOnly: true }],
+      });
+      const draft = createButtonByType({ ...defaultProps, button, selectedRecords: [draftRecord] });
+      expect(processed.disabled).toBe(true);
+      expect(draft.disabled).toBe(false);
+    });
+
+    it("disables DELETE when any of several selected records cannot be deleted", () => {
+      const result = createButtonByType({
+        ...defaultProps,
+        button: makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.DELETE }),
+        selectedRecordsLength: 2,
+        selectedRecords: [draftRecord, { id: "r2", _readOnly: true }],
+      });
+      expect(result.disabled).toBe(true);
+    });
+
+    it("disables DELETE for a table that does not allow deleting", () => {
+      const result = createButtonByType({
+        ...defaultProps,
+        button: makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.DELETE }),
+        tab: { uIPattern: "STD", deletableRecords: false } as unknown as Tab,
+        selectedRecords: [draftRecord],
+      });
+      expect(result.disabled).toBe(true);
+    });
+
+    it("disables EXPORT_CSV in form view and in tree mode", () => {
+      const button = makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV });
+      expect(createButtonByType({ ...defaultProps, button, isFormView: true }).disabled).toBe(true);
+      expect(createButtonByType({ ...defaultProps, button, isTreeView: true }).disabled).toBe(true);
+      expect(createButtonByType({ ...defaultProps, button, hasGridRows: false }).disabled).toBe(true);
+    });
+
+    it("keeps EXPORT_CSV enabled in the grid of a tab that only supports the tree", () => {
+      const button = makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV });
+      expect(createButtonByType({ ...defaultProps, button, isTreeNodeView: true } as never).disabled).toBe(false);
+    });
+
+    it("disables COPY_RECORD while the form has unsaved changes or is new", () => {
+      const props = {
+        ...defaultProps,
+        button: makeButton({ action: TOOLBAR_BUTTONS_ACTIONS.COPY_RECORD }),
+        tab: { uIPattern: "STD", obuiappShowCloneButton: true } as Tab,
+      };
+      expect(createButtonByType({ ...props }).disabled).toBe(false);
+      expect(createButtonByType({ ...props, hasFormChanges: true }).disabled).toBe(true);
+      expect(createButtonByType({ ...props, isNewRecord: true }).disabled).toBe(true);
+    });
+
+    it("disables DELETE, EXPORT_CSV and ATTACHMENT when their preference is No", () => {
+      installLocalStorageMock();
+      savePreferences({ AllowDelete: "N", ExportToCsv: "N", AllowAttachment: "N" });
+      const disabledFor = (action: string) =>
+        createButtonByType({ ...defaultProps, button: makeButton({ action }), selectedRecords: [draftRecord] })
+          .disabled;
+      expect(disabledFor(TOOLBAR_BUTTONS_ACTIONS.DELETE)).toBe(true);
+      expect(disabledFor(TOOLBAR_BUTTONS_ACTIONS.EXPORT_CSV)).toBe(true);
+      expect(disabledFor(TOOLBAR_BUTTONS_ACTIONS.ATTACHMENT)).toBe(true);
+      savePreferences({});
+      expect(disabledFor(TOOLBAR_BUTTONS_ACTIONS.ATTACHMENT)).toBe(false);
     });
   });
 

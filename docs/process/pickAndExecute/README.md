@@ -410,6 +410,12 @@ otherwise            → fallbackCell  (or InteractiveGridCellRenderer)
 
 The exported pure helper `shouldRenderCellEditor(isSelected, isFieldReadOnly, isLocallyAdded)` encapsulates this decision so it's testable in isolation.
 
+**Yes/No cells (ETC-55).** A Yes/No cell that is not being edited (a read-only column, or an editable one in an
+unselected row) shows plain "Yes" / "No" text, and nothing for an empty value, as Classic
+`OB.Utilities.getYesNoDisplayValue` (`BooleanTextCell`, `resolveYesNoLabel`). Before, it showed a tag with a check
+or cross icon that looked like a checkbox (Manage Stock's *Allocated*). The editable cell of a selected row keeps its
+checkbox. Window grids keep their tags.
+
 **Client-class columns.** A column with a Classic `clientclass` renders as a navigation link (`useColumns`), and
 `finalColumns` keeps that link Cell instead of `ReadOnlyCellRenderer`. Both checks go through
 `isClientclassLinkColumn` (`utils/table/clientclassLink.ts`): a **Yes/No** column is never a link. Its
@@ -725,13 +731,29 @@ In-cell selector editors (TableDir / Search / Product / Selector references) can
 
 Typing N letters in the dropdown's search field re-triggers the dropdown's datasource query N times, but the defaults fetch only fires **once** per selector instance because the Promise is cached. The cache lives on the component ref and clears on unmount.
 
-The default context for the call is built via `buildSelectorDefaultContext({ ...buildEtendoContext(graph, session, language, tabId), ...current row values })`. This is the same context used by the form-level `GenericSelector`, so the dropdown behavior matches between the form and the grid cell.
+The default context for the call is built from the **row context** (§8.18): the header record plus the values of the
+edited row keyed by input name, as Classic `OBPickAndExecuteGrid.getContextInfo(editRow)`. The same context is added
+to the selector request (`addRowContextToParams`) without overriding the selector's own params, so a where clause
+such as `e.warehouse.id = @inpmWarehouseId@` (Return Material Receipt's *Storage Bin*) or a filter expression
+reading `inpcUomId` (*Returned UOM*) resolves.
 
 The lupa (magnifying-glass) button next to the dropdown opens the full `SelectorModal` with the same field definition, current context, and tab. On selection, `handleModalSelect` resolves the real id via `selector.valueField`, builds an option labelled via `selector.displayField`, and routes through the same `handleChange` used by the dropdown — unifying `$_identifier` propagation across both paths.
 
 ### 8.16 Sorting and criteria
 
-`getSortByString(sorting, rawColumns, hasCriteria)` converts MRT's `MRT_SortingState` to the Etendo sortBy query param. Looks up each sort item against `column.filterFieldName`, `column.columnName`, or `column.header`; prefixes with `-` for descending; returns `-documentNo` as a default when there ARE criteria but no explicit sort (matches classic default sort on filtered grids).
+`applyPickGridOrder` sets the order of every fetch as Classic `OBPickAndExecuteGrid.getFetchRequestParams`: the tab's
+`hqlorderbyclause` travels untouched as `_orderBy` and its SQL clause as `_sqlOrderBy`, and `_sortBy` carries only a
+sort the user chose (`getSortByString`, which looks each sort item up against `column.filterFieldName`,
+`column.columnName` or `column.header` and prefixes `-` for descending).
+
+Classic never applies a default sort field to these grids (the `sortField` of the grid template is not read by
+`OBPickAndExecuteGrid`). Before ETC-55 the new UI sent the tab clause, the tab's `defaultSortField` (ETP-4641) or
+`-documentNo` as `_sortBy`; a datasource that orders its own rows re-sorted them on that `_sortBy` (Manage Stock
+listed the storage-bin stock last instead of first). PRCb now checks that no default `_sortBy` is sent.
+
+**Extra properties.** The fetch also asks for the property fields of the grid tab (`applyTabExtraProperties`, the
+`buildTabExtraProperties` of the window grids, ETP-6210), e.g. Doubtful Debt's hidden `currency.standardPrecision`,
+which its selection script reads.
 
 **Default filter expressions (`filterExpressions`).** The defaults returned by `DefaultsProcessActionHandler`
 reach the grid twice: as hidden datasource criteria (`buildGridCriteria`) and as the initial MRT column filters
@@ -745,6 +767,33 @@ Classic puts it in the filter editor (`setFilterEditorCriteria`):
 
 Every other default keeps both channels as before. In the current dictionary this affects Match Statement's
 *Match* (`cleared = No`) and Copy from Orders' *Sales Transaction*.
+
+**Date filter expressions (ETC-56).** On a **date** column, `toColumnFilterSeedValue` seeds the value of the
+[date column filter](../../features/date-column-filter/README.md) and honors the operator of the expression
+(`components/ProcessModal/utils/dateFilterSeed.ts`):
+
+| Expression | Seeded value | Request | Column shows |
+|------------|--------------|---------|--------------|
+| `equals`, or a plain value | `2026-11-24` | `equals` (whole day) | `24/11/2026` |
+| `greaterOrEqual` | `2026-11-24 - ` | `greaterOrEqual` | `From 24/11/2026` |
+| `lessOrEqual` | ` - 2026-11-24` | `lessOrEqual` (end of the day) | `To 24/11/2026` |
+
+The date may come as the record context gives it (`dd-MM-yyyy`, what `view.getContextInfo()` returns) or as an ISO
+date or date-time. It is never read in the browser locale: before, `24-11-2026` was seeded as typed, sent as
+`equals` and read as `mm-dd` in a US browser, so the request failed ("Data Not Found"). Another operator, or a
+value that is not a real date, is seeded as before. The user removes the filter from the column, as any other.
+
+**Clear all column filters (ETC-56).** The funnel on the filter band of the checkbox column is a button
+(`SelectColumnHeader.tsx`, wired through `displayColumnDefOptions["mrt-row-select"]`). It removes every column
+filter at once (typed, picked in a list or calendar, or seeded by the defaults or the onLoad), which refetches the
+grid. Its tooltip is `processModal.gridToolbar.clearColumnFilters` and it is disabled while no column filter is
+applied. In the window grid the same funnel is only a drawing; the process grid hides it
+(`PROCESS_GRID_HEAD_CELL_SX`) and draws the button in its place, next to the select-all checkbox (multiple
+selection only).
+
+- **Difference with Classic:** the funnel of the Classic filter row also turns the implicit filter off. Here it
+  leaves the implicit filter alone, which keeps its own button in the grid bar, so one button never does both.
+- A grid whose tab hides the checkbox column (`obuiappShowSelect = false`) has no funnel.
 
 **Mandatory parameters.** The Execute button of a Pick & Execute process is enabled only when every visible mandatory
 parameter holds an actual value (`isMandatoryParameterMissing` with `requireActualValue`, as reports already did),
@@ -764,6 +813,60 @@ dimension values; every other parameter keeps its raw display logic.
 (so `buttonOwnerViewTabId` and the owner's session keys are sent) and the launch's `externalParams` as request params
 (`applyExternalParams`), mirroring Classic `OBPickAndExecuteGrid.transformRequest`. See
 [new-javascript-code §8.3](../definition/new-javascript-code.md#83-nested-process-modal-stack).
+
+### 8.18 Row values, selector cells and selection scripts (ETC-55)
+
+**Value of a selector cell.** `GridCellEditor` hands the editor the field built by `buildCellEditorField`: the
+identifier of the row value (`<property>$_identifier`, or the one an edit wrote under the DB column name) under the key
+`TableDirCellEditor` reads, and **no** `_identifier` of its own. The AD_Field JSON carries the field's DAL identifier
+("Returned UOM - Pick / Edit Lines - …"), which the editor used to show as the value of every selected row, and also in
+empty cells (Goods Movement's *New Storage Bin*). An empty cell now shows the editor's placeholder.
+
+**Options of Table / TableDir cells.** Their options come from `ComboTableDatasourceService`, which loads the AD_Field
+to know its column and validation rule: the request now carries `fieldId` (as Classic `params.fieldId`), its search
+is a top-level `_identifier` criterion (the only one that datasource reads), the empty entry it adds for an optional
+field is dropped (the editor has its own), and `windowId` is the window of the grid tab instead of the tab id. Without `fieldId` the datasource failed and every list was empty (Return Reason, Condition of the goods).
+
+**Row context.** `buildGridRowContext(row, fields, header, pickAndExecuteTableId)` mirrors Classic
+`getContextInfo(rowNum)`: the header context, `inpPickAndExecuteTableId` and every field of the row by its input name
+(booleans as `Y`/`N`, null as `""`; the row wins over the header). Combos receive it in their payload; selectors in
+their default-filter context and request params (§8.15); the lupa receives it as its form values.
+
+**Values written by selection scripts.** Classic selection functions (`AD_Tab.EM_OBUIAPP_Selection`, e.g.
+`OB.RM.RMReceiptSelectionChange`) write the row directly. `fireSelectionToggle` runs the `onSelectionToggle`
+subscribers and commits whatever they wrote on the record (`collectScriptWrites`) as a programmatic edit
+(`handleRecordChange(…, { programmatic: true })`), so the cells, the selection and the payload show it. A value
+written without its identifier drops the identifier of the previous value, so the cell resolves the new label instead
+of showing a stale one. Scripts can also call `grid.setEditValue`.
+
+**Deselecting discards the row edits.** As Classic `selectionChanged` (`discardEdits`), a deselected row gets back the
+values the datasource delivered, once the selection scripts ran: the user edits and the script writes are dropped,
+labels included (`buildDiscardedEdits`, from the rows kept on each delivery). The amount fields (`payment`, `amount`,
+`paymentAmount`) stay with the deselect reset of `buildDeselectedRecord`. No validator or cell hook runs, as in Classic.
+
+**Selection scripts ported (com.etendoerp.metadata.template).** The values a selected row gets come from each
+process's Classic selection function, ported as `EM_ETMETA_PAYSCRIPT_LOGIC` + the grid parameter's
+`EM_ETMETA_ON_GRID_LOAD` (`grid.onSelectionToggle`, `grid.setColumnValidator`, `grid.setColumnOnChange`):
+
+| Process | Selecting a row (Classic function) |
+|---|---|
+| RM Receipt Pick and Edit Lines | Receiving = Pending, Storage Bin = return bin of the header warehouse, Condition of the goods of the header (`RMReceiptSelectionChange`); quantity validator |
+| RM Shipment Pick and Edit Lines | Ship Qty = pending left by the other selected lines of the order line, capped by the available quantity; a stocked line without bin ships from the overissue bin (`RMShipmentSelectionChange`); quantity validator |
+| Doubtful Debt Pick and Edit | Doubtful Debt Amount = run percentage of the outstanding amount, rounded to the currency precision; zero on deselect |
+| Payment Proposal Pick and Edit Lines | Payment = Outstanding when empty, Difference = Outstanding − Payment (also on a Payment edit) |
+| LC Cost Match from Invoice | a matched landed cost cannot be deselected |
+| RFC/RTV HQL Pick and Edit Lines | Return Reason of the header (already ported; its record write now shows) |
+
+Differences with Classic:
+
+- Classic's Receipt function reads the header auxiliary input `ReturnLocator`; the process context of the new UI has
+  no auxiliary inputs in grid view, so the port reads the return bin of the header warehouse through `OB.Datasource`
+  (`Warehouse.returnlocator`), the same value, with its identifier.
+- The *Returned UOM* `onChangeFunction`s of the RM Receipt/Shipment grids (they swap pending and AUM quantities when
+  the user picks the other unit, UOM management only) are not ported: the column onChange of the new UI runs after
+  the edit and has no "previous value". Create Purchase Order Lines' AUM onChange functions and Service Order Line
+  Relation's quantity onChange are not ported either.
+- The new UI shows an editor in every selected row (Classic edits one row at a time).
 
 ### 8.17 External grid-selection sync (callouts)
 
@@ -824,6 +927,11 @@ Two shapes:
 - **Explicit id list** — `{ ids: ["id1", "id2"] }`.
 
 Filter expressions from `onLoad` are stored in `onLoadFilterExpressionsRef` and re-applied to the grid's filter state so the user sees the same slice the auto-select acted on.
+
+They are only seeded as column filters (not as hidden criteria), so the user can remove them. *Select Invoices
+and Orders* (Remittance) returns `{ "pending payments": { expectedDate: { operator: "lessOrEqual", value:
+<due date> } } }`, the criterion Classic adds in `OB.REM.ProcessPP.onLoadGrid` with `grid.setCriteria`; it becomes
+the "To <due date>" filter of the *Expected Date* column (see "Date filter expressions" in § 8.16).
 
 ### 9.5 Callouts and the payscript pipeline
 

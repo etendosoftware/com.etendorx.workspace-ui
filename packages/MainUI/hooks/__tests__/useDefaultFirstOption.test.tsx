@@ -1,5 +1,6 @@
 import type { SelectOption } from "@/components/Form/FormView/selectors/components/types";
 import { useDefaultFirstOption } from "@/hooks/useDefaultFirstOption";
+import { ProcessDefaultsReadyContext } from "@/components/ProcessModal/ProcessDefaultsReadyContext";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { act, renderHook } from "@testing-library/react";
 import type React from "react";
@@ -123,5 +124,68 @@ describe("useDefaultFirstOption", () => {
     rerender({ field: buildField(), options: ORG_OPTIONS, loading: false, enabled: true });
 
     expect(result.current.getValues(FIELD_NAME)).toBe(INVALID_ORG);
+  });
+});
+
+describe("useDefaultFirstOption — process defaults (ETP-6344)", () => {
+  /** Renders the harness with the process defaults ready or not, as the process modal provides it. */
+  const renderWithDefaults = (ready: boolean, defaultValues: Record<string, unknown>) => {
+    const Wrapper = ({ children }: { children: React.ReactNode }) => {
+      const methods = useForm({ defaultValues });
+      return (
+        <ProcessDefaultsReadyContext.Provider value={ready}>
+          <FormProvider {...methods}>{children}</FormProvider>
+        </ProcessDefaultsReadyContext.Provider>
+      );
+    };
+    return renderHook((p: HarnessProps) => useHarness(p), {
+      wrapper: Wrapper,
+      initialProps: { field: buildField(), options: ORG_OPTIONS, loading: false, enabled: true },
+    });
+  };
+
+  it("does not choose an option while the process defaults have not arrived", () => {
+    const { result } = renderWithDefaults(false, { [FIELD_NAME]: "" });
+
+    expect(result.current.getValues(FIELD_NAME)).toBe("");
+  });
+
+  it("keeps the default that arrives with the process defaults instead of the first option", () => {
+    // The options load first; the server default (the session organization) arrives after them
+    const { result, rerender } = renderWithDefaults(false, { [FIELD_NAME]: "" });
+    expect(result.current.getValues(FIELD_NAME)).toBe("");
+
+    act(() => {
+      result.current.reset({ [FIELD_NAME]: USA_ID }, { keepDirtyValues: true });
+    });
+    rerender({ field: buildField(), options: ORG_OPTIONS, loading: false, enabled: true });
+
+    expect(result.current.getValues(FIELD_NAME)).toBe(USA_ID);
+  });
+
+  it("still chooses the first option once the defaults are ready and the value is empty", () => {
+    const { result } = renderWithDefaults(true, { [FIELD_NAME]: "" });
+
+    expect(result.current.getValues(FIELD_NAME)).toBe(SPAIN_ID);
+  });
+});
+
+describe("useDefaultFirstOption — selectWhenEmpty (ETP-6344)", () => {
+  it("leaves an empty value empty when selectWhenEmpty is false (a table parameter without a default)", () => {
+    const { result } = renderHarness(
+      { field: buildField(), options: ORG_OPTIONS, loading: false, enabled: true, selectWhenEmpty: false },
+      { [FIELD_NAME]: "" }
+    );
+
+    expect(result.current.getValues(FIELD_NAME)).toBe("");
+  });
+
+  it("still replaces a value that is not among the options when selectWhenEmpty is false", () => {
+    const { result } = renderHarness(
+      { field: buildField(), options: ORG_OPTIONS, loading: false, enabled: true, selectWhenEmpty: false },
+      { [FIELD_NAME]: INVALID_ORG }
+    );
+
+    expect(result.current.getValues(FIELD_NAME)).toBe(SPAIN_ID);
   });
 });

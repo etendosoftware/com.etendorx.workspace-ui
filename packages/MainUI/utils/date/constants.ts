@@ -15,6 +15,8 @@
  *************************************************************************
  */
 
+import { ACTIVE_ICON_COLOR, IDLE_ICON_COLOR } from "@/utils/form/activeFieldColors";
+
 // Base CSS class constants for date/time inputs
 export const INPUT_BASE_CLASS = `w-full pl-3 pr-10 rounded-t tracking-normal h-10.5 border-0 border-b-2 
   bg-(--color-transparent-neutral-5) border-(--color-transparent-neutral-30) 
@@ -22,7 +24,8 @@ export const INPUT_BASE_CLASS = `w-full pl-3 pr-10 rounded-t tracking-normal h-1
   [&::-webkit-calendar-picker-indicator]:hidden
   [&::-moz-calendar-picker-indicator]:hidden`;
 
-export const INPUT_FOCUS_CLASS = "border-[#2a1757] text-[#2a1757] bg-[#ece8f6]";
+// Theme tokens: the focused input stays readable in dark mode.
+export const INPUT_FOCUS_CLASS = "border-(--ui-field-focus-border) text-(--ui-field-focus-fg) bg-(--ui-field-focus-bg)";
 
 export const INPUT_HOVER_CLASS =
   "hover:border-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10)";
@@ -35,8 +38,8 @@ export const INPUT_ERROR_CLASS = "border-error-main";
 export const BUTTON_BASE_CLASS =
   "absolute right-3 top-1/2 transform -translate-y-1/2 transition-transform z-10 flex items-center justify-center";
 
-export const BUTTON_FOCUSED_COLOR_CLASS = "text-(--color-baseline-100)";
-export const BUTTON_UNFOCUSED_COLOR_CLASS = "text-(--color-transparent-neutral-60)";
+export const BUTTON_FOCUSED_COLOR_CLASS = ACTIVE_ICON_COLOR;
+export const BUTTON_UNFOCUSED_COLOR_CLASS = IDLE_ICON_COLOR;
 
 export const LABEL_BASE_CLASS =
   "flex items-center gap-1 font-medium text-sm leading-5 tracking-normal transition-colors";

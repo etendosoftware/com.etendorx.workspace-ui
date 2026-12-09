@@ -20,6 +20,8 @@
  *
  * The implementation lives in `utils/evaluation/buildEvaluationContext`. These names stay the import
  * path for application code and for test mocks (`jest.mock("@/utils/expressions")`).
+ *
+ * Listed in `playwright-tests/perf/sensitive-paths.txt`: a PR that changes it gets the automatic Performance check.
  */
 import { buildEvaluationContext } from "./evaluation/buildEvaluationContext";
 

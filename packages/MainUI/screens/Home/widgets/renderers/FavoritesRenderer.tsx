@@ -17,19 +17,22 @@
 
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { FavoritesWidgetData } from "@workspaceui/api-client/src/api/dashboard";
-import { useWindowStore } from "@/stores/windowStore";
-import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { useFavoritesStore } from "@/stores/favoritesStore";
 import { usePrefetchWindowOnHover } from "@/hooks/usePrefetchWindowOnHover";
+import { WIDGET_CHIP_CLASSES, WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
+import { useTranslation } from "@/hooks/useTranslation";
+import { useLiveMenu } from "@/hooks/useLiveMenu";
+import { useOpenStoredMenuEntry } from "@/hooks/useOpenStoredMenuEntry";
+import { isStoredMenuEntryAvailable, toFavoriteMenuEntry } from "@/utils/menu/menuAvailability";
 
 interface FavoritesRendererProps {
   data: FavoritesWidgetData;
 }
 
 export default function FavoritesRenderer({ data }: FavoritesRendererProps) {
-  const setWindowActive = useWindowStore((s) => s.setWindowActive);
+  const { t } = useTranslation();
   const seed = useFavoritesStore((s) => s.seed);
   const prefetchOnHover = usePrefetchWindowOnHover();
 
@@ -37,32 +40,40 @@ export default function FavoritesRenderer({ data }: FavoritesRendererProps) {
     seed(data.items);
   }, [seed, data.items]);
 
-  const handleClick = useCallback(
-    (windowId: string, label: string) => {
-      const windowIdentifier = getNewWindowIdentifier(windowId);
-      setWindowActive({ windowIdentifier, windowData: { title: label, initialized: true } });
-    },
-    [setWindowActive]
+  const openStoredMenuEntry = useOpenStoredMenuEntry();
+  const menu = useLiveMenu();
+
+  // Favorites the role's menu no longer has are not offered; they are kept, in case access comes back (ETP-6431).
+  const items = useMemo(
+    () => data.items.filter((item) => isStoredMenuEntryAvailable(menu, toFavoriteMenuEntry(item))),
+    [data.items, menu]
   );
 
-  if (data.items.length === 0) {
+  /** Opens the favorite window as the menu does; a favorite the role can no longer open is kept. */
+  const handleClick = useCallback(
+    (windowId: string, label: string) => openStoredMenuEntry({ ...toFavoriteMenuEntry({ windowId }), name: label }),
+    [openStoredMenuEntry]
+  );
+
+  if (items.length === 0) {
     return (
-      <p className="text-sm text-white/50" data-testid="FavoritesRenderer__empty">
-        —
+      <p className={WIDGET_EMPTY_TEXT_CLASSES} data-testid="FavoritesRenderer__empty">
+        {t("dashboard.widget.emptyFavorites")}
       </p>
     );
   }
 
   return (
     <div className="flex flex-wrap gap-2" data-testid="FavoritesRenderer__list">
-      {data.items.map((item) => (
+      {items.map((item) => (
         <button
           key={item.windowId}
           type="button"
           onClick={() => handleClick(item.windowId, item.label)}
           onMouseEnter={() => prefetchOnHover(item.windowId)}
           onFocus={() => prefetchOnHover(item.windowId)}
-          className="rounded-full px-3 py-1 text-sm font-medium bg-white/10 hover:bg-white/15 text-white border border-white/20 transition-colors cursor-pointer"
+          className={WIDGET_CHIP_CLASSES}
+          title={item.label}
           data-testid={`FavoritesRenderer__item_${item.windowId}`}>
           {item.label}
         </button>

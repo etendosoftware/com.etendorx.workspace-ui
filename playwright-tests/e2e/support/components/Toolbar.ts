@@ -1,6 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, type Response } from "@playwright/test";
-import { runAndWaitForDatasource, runAndWaitForFormInitialization, runAndWaitForResponse } from "../wait";
+import {
+  FILE_DOWNLOAD_TIMEOUT,
+  runAndWaitForDatasource,
+  runAndWaitForFormInitialization,
+  runAndWaitForResponse,
+} from "../wait";
 import { atLevel, exactText, type TabLevel } from "./level";
 
 /** Toolbar actions; each button carries the semantic class `toolbar-button-<action>`. */
@@ -14,7 +19,11 @@ export type ToolbarAction =
   | "toggle-tree-view"
   | "copy-record"
   | "save-view"
-  | "export-csv";
+  | "export-csv"
+  | "attachment"
+  | "personalize-form"
+  | "print-record"
+  | "send-mail";
 
 const PROCESS_MENU_TEST_ID = "IconButtonWithText__process-menu";
 /** AD key of the toolbar "New Record" button, rendered icon-only (`IconButton__<key>`) in form view. */
@@ -22,6 +31,8 @@ const NEW_RECORD_KEY = "33864F5267194AB99C14BD0CE9884FF5";
 /** Process menu entries: `ProcessMenuItem__<process id>`. */
 const PROCESS_MENU_ITEMS = '[data-testid^="ProcessMenuItem__"]:visible';
 const BUTTON_TIMEOUT = 15_000;
+/** How long one opening of the process menu waits for an entry before the menu is opened again. */
+const MENU_ENTRY_TIMEOUT = 2_000;
 const SAVE_TIMEOUT = 60_000;
 /** The request a form save sends: `_operationType=add` for a new record, `update` otherwise. */
 const SAVE_REQUEST = /\/api\/datasource\/.*_operationType=(add|update)/;
@@ -57,7 +68,7 @@ export class Toolbar {
 
   /** Clicks "Export to Spreadsheet" and returns the text of the CSV file it downloads. */
   async exportCsv(level: TabLevel = "header"): Promise<string> {
-    const download = this.page.waitForEvent("download");
+    const download = this.page.waitForEvent("download", { timeout: FILE_DOWNLOAD_TIMEOUT });
     await this.button("export-csv", level).click();
     return readFile(await (await download).path(), "utf8");
   }
@@ -120,15 +131,20 @@ export class Toolbar {
     await atLevel(this.scope.getByTestId(PROCESS_MENU_TEST_ID).filter({ visible: true }), level).click();
   }
 
+  /** Whether the implicit filter of the grid is on: the button shows it with an inline background color. */
+  async isImplicitFilterOn(): Promise<boolean> {
+    const toggle = this.button("filter");
+    await toggle.waitFor({ state: "visible", timeout: BUTTON_TIMEOUT });
+    return toggle.evaluate((element) => (element as HTMLElement).style.backgroundColor !== "");
+  }
+
   /**
    * Turns off the implicit filter of the grid (e.g. processed='N') when it is on, and waits
    * for the unfiltered data. The button shows it is on with an inline background color.
    */
   async disableImplicitFilter(): Promise<void> {
     const toggle = this.button("filter");
-    await toggle.waitFor({ state: "visible", timeout: BUTTON_TIMEOUT });
-    const isOn = await toggle.evaluate((element) => (element as HTMLElement).style.backgroundColor !== "");
-    if (isOn) {
+    if (await this.isImplicitFilterOn()) {
       await runAndWaitForDatasource(this.page, () => toggle.click());
     }
   }
@@ -139,10 +155,30 @@ export class Toolbar {
    */
   async process(label: string, level: TabLevel = "header"): Promise<void> {
     await this.openProcessMenu(level);
-    await this.page
+    await this.processEntry(label).click();
+  }
+
+  /**
+   * Opens the process menu until the entry `label` shows and returns it, to assert its state without running
+   * it. While a selection syncs with the session the toolbar renders the menu trigger again, which closes a
+   * menu opened meanwhile: the menu is opened again instead of waited for until the test times out.
+   */
+  async openProcessMenuAt(label: string, level: TabLevel = "header"): Promise<Locator> {
+    const entry = this.processEntry(label);
+    await expect(async () => {
+      if (!(await entry.isVisible())) {
+        await this.openProcessMenu(level);
+      }
+      await expect(entry).toBeVisible({ timeout: MENU_ENTRY_TIMEOUT });
+    }).toPass({ timeout: BUTTON_TIMEOUT });
+    return entry;
+  }
+
+  /** Entry of the open process menu, by label: to assert its state (`aria-disabled`) without running it. */
+  processEntry(label: string): Locator {
+    return this.page
       .locator(PROCESS_MENU_ITEMS)
       .filter({ hasText: exactText(label) })
-      .first()
-      .click();
+      .first();
   }
 }

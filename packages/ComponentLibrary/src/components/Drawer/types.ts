@@ -50,6 +50,12 @@ export interface DrawerProps {
   getTranslatedName?: (item: Menu) => string;
   searchContext: SearchContextType;
   VersionComponent?: React.FC<VersionProps>;
+  /** Accessible names of the button that toggles the menu: what it does when it is closed and when it is open. */
+  menuToggleLabels?: { open: string; close: string };
+  /** Accessible name of the search icon of the menu search box. */
+  searchLabel?: string;
+  /** Shown instead of the menu when a search term matches no entry that opens something. */
+  noResultsLabel?: string;
 }
 
 export interface MenuTitleProps {
@@ -61,8 +67,8 @@ export interface MenuTitleProps {
   isExpandable?: boolean;
   popperOpen?: boolean;
   isParentActive?: boolean;
-  /** Root entries get the full-width band when one of their descendants is active. */
-  isTopLevel?: boolean;
+  /** Nesting level: 0 for a top-level entry. Each level indents the entry on the left. */
+  depth?: number;
 }
 
 export interface DrawerSectionProps extends React.PropsWithChildren {
@@ -81,6 +87,8 @@ export interface DrawerSectionProps extends React.PropsWithChildren {
   windowId?: string;
   pendingWindowId?: string;
   parentId?: string;
+  /** Nesting level: 0 for a top-level section; its children are rendered one level deeper. */
+  depth?: number;
 }
 
 export interface Section {
@@ -144,6 +152,8 @@ export interface DrawerHeaderProps {
   open?: boolean;
   onClick: () => unknown;
   tabIndex?: number;
+  /** Accessible name of the toggle button. */
+  toggleLabel?: string;
 }
 
 export interface RecentlyViewedProps {

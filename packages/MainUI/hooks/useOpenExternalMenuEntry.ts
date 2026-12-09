@@ -20,15 +20,12 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useWindowStore } from "@/stores/windowStore";
 import { notifyReportPopupBlocked } from "@/utils/reportPopup";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
+import { findOpenWindowIdentifier } from "@/utils/window/showWindow";
 import {
   buildExternalPageWindowId,
   normalizeExternalUrl,
   openUrlInNewBrowserTab,
 } from "@/utils/menu/externalMenuEntry";
-
-/** Identifier of the already open in-app tab for the given `windowId`, if any. */
-const findOpenWindowIdentifier = (windowId: string): string | undefined =>
-  Object.values(useWindowStore.getState().windows).find((win) => win.windowId === windowId)?.windowIdentifier;
 
 /**
  * Returns the opener of External (external link) menu entries, mirroring Classic:
@@ -38,6 +35,9 @@ const findOpenWindowIdentifier = (windowId: string): string | undefined =>
  *   tab already open instead of duplicating it.
  *
  * Entries without a usable URL are ignored, so navigation never breaks.
+ *
+ * The opener returns `true` when it opened the entry, and `false` when the entry has no usable URL, so the
+ * caller can tell the user the entry cannot be opened.
  */
 export const useOpenExternalMenuEntry = () => {
   const { t } = useTranslation();
@@ -71,17 +71,18 @@ export const useOpenExternalMenuEntry = () => {
   );
 
   return useCallback(
-    (item: Menu) => {
+    (item: Menu): boolean => {
       const url = normalizeExternalUrl(item.url);
       if (!url) {
         console.warn(`External menu entry ${item.id} has no URL to open`);
-        return;
+        return false;
       }
       if (item.openLinkInBrowser) {
         openInBrowser(url);
-        return;
+      } else {
+        openInApp(item, url);
       }
-      openInApp(item, url);
+      return true;
     },
     [openInBrowser, openInApp]
   );
