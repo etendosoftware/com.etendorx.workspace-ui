@@ -113,10 +113,12 @@ missing is that the interface itself reads from there.
 
 | Step | Work |
 |------|------|
-| 1 | Decide the open points above (this document) |
-| 2 | Add the 764 texts (English) to `com.etendoerp.metadata` and the Spanish translation module |
-| 3 | Make `t` read the backend first, with the TypeScript fallback, and the key check |
-| 4 | Move group by group, replacing the texts written in the markup, and check each group in both languages |
-| 5 | Login endpoint and the login texts |
+| 1 | ~~Decide the open points above (this document)~~ done, see [README](README.md) |
+| 2 | ~~Add the 764 texts (English) to `com.etendoerp.metadata` and the Spanish translation module~~ done |
+| 3 | ~~Make `t` read the backend first, with the TypeScript fallback, and the key check~~ done |
+| 4 | ~~Move group by group, replacing the texts written in the markup, and check each group in both languages~~ done |
+| 5 | ~~Login endpoint and the login texts~~ done |
 | 6 | Remove the TypeScript catalogs and the fixed language type |
 | 7 | Playwright specs and the user documentation |
+
+This analysis is the starting point. What was built, how it works and how to add a text are in [README.md](README.md).
