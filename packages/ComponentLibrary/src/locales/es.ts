@@ -17,6 +17,8 @@
 
 const es = {
   common: {
+    created: "Creado",
+    saved: "Guardado",
     switchToLightMode: "Cambiar a modo claro",
     switchToDarkMode: "Cambiar a modo oscuro",
     etendo: "Etendo",

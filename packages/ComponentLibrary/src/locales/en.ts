@@ -18,6 +18,8 @@
 const en = {
   plural_suffix: "s",
   common: {
+    created: "Created",
+    saved: "Saved",
     switchToLightMode: "Switch to light mode",
     switchToDarkMode: "Switch to dark mode",
     etendo: "Etendo",

@@ -2370,7 +2370,7 @@ const DynamicTable = ({
         triggerParentRefreshes(tab.tabLevel);
       }
 
-      const successMessage = editingRowData.isNew ? "Created" : "Saved";
+      const successMessage = editingRowData.isNew ? t("common.created") : t("common.saved");
       showSuccessModal(successMessage);
 
       if (screenReaderAnnouncer) {
