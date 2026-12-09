@@ -17,7 +17,7 @@
 
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import type React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useEffect, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useLanguage } from "@/contexts/language";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -96,16 +96,24 @@ export const UnifiedNumericSelector = ({
   const formatDisplayValue = useCallback((value: number): string => formatValue(value, true), [formatValue]);
   const formatEditValue = useCallback((value: number): string => formatValue(value, false), [formatValue]);
 
+  // Whether the user typed in the field since it took the focus.
+  const typedSinceFocusRef = useRef(false);
+
   useEffect(() => {
     // An invalid entry keeps the text the user typed, so it can be corrected instead of silently replaced.
-    if (!isFocused && !entryError) {
-      if (formValue === null || formValue === undefined) {
-        setLocalValue("");
-      } else {
-        setLocalValue(formatDisplayValue(Number(formValue)));
-      }
+    if (entryError) return;
+    if (formValue === null || formValue === undefined) {
+      if (!isFocused || !typedSinceFocusRef.current) setLocalValue("");
+      return;
     }
-  }, [formValue, isFocused, formatDisplayValue, entryError]);
+    if (!isFocused) {
+      setLocalValue(formatDisplayValue(Number(formValue)));
+    } else if (!typedSinceFocusRef.current) {
+      // A value set while the field has the focus and nothing was typed (a default, a script) is shown in the
+      // editable format: leaving the field then is not a change, as in Classic.
+      setLocalValue(formatEditValue(Number(formValue)));
+    }
+  }, [formValue, isFocused, formatDisplayValue, formatEditValue, entryError]);
 
   const getValidationRegex = useCallback(() => {
     return /^-?\d*[.,]?\d*$/;
@@ -134,6 +142,7 @@ export const UnifiedNumericSelector = ({
   );
 
   const handleClear = useCallback(() => {
+    typedSinceFocusRef.current = true;
     setLocalValue("");
     setEntryError(undefined);
     setValue(field.hqlName, null, editOptions);
@@ -146,6 +155,7 @@ export const UnifiedNumericSelector = ({
   const handleChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       let value = event.target.value;
+      typedSinceFocusRef.current = true;
       setEntryError(undefined);
 
       // "=2*5" is an arithmetic expression, evaluated when the field is left.
@@ -186,6 +196,7 @@ export const UnifiedNumericSelector = ({
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLInputElement>) => {
       setIsFocused(true);
+      typedSinceFocusRef.current = false;
       setEntryError(undefined);
 
       // Back to the editable (ungrouped) format. The grouped text cannot be parsed, so start from the form value.
