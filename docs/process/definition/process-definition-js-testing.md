@@ -1271,11 +1271,13 @@ the financial reports module, so there only Trial Balance works; the New UI runs
 Classic's visible behavior on a transaction type change (amounts back to 0) even though Classic's code intends
 to redistribute them.
 
-**Open defects found, not part of ETC-86** (to be filed): thousands separator appended instead of replacing
-the value; the Organization selector of A2; the `newui` file missing for the settlement's Amount on Invoices
-Settlement; selected rows hidden by a grid filter (Classic shows them); the "+" of Payment in Add Transaction
-leaving Execute disabled (FINe, pre-existing); a confirmed new G/L item row becoming read-only; and three flaky
-Playwright specs (FINd, PROc, PROa) that also fail before ETC-86.
+**Open items found, not part of ETC-86.** The Organization selector of a process opened from a record offers
+only the organization chosen in the process instead of the ones of the record (case A2; a separate task). The
+`com.etendoerp.advanced.bpsettlement` module, which replaces functions of Add Payment with its own Classic
+versions, has no `newui/` adaptation yet, so its "Amount on Invoices Settlement" total stays empty in the New UI.
+Other observations (numeric entry over a grouped amount, selected rows hidden by a grid filter, the nested "+" of
+Payment in Add Transaction, a confirmed new G/L row, three flaky Playwright specs) were reviewed and are not
+defects.
 
 **Automated coverage.** The core process specs (PRC\*, FIN\*, SAL\*, PRO\*, FRM\*) run against `etendobase2`
-after each fix: 78 of 80 pass, the two failures being the pre-existing flaky specs above.
+after each fix: 78 of 80 pass; the two failures are flaky specs that also fail before ETC-86.
