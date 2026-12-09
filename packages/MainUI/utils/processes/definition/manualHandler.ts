@@ -120,7 +120,13 @@ export function buildManualHandlerCall(view: ManualProcessView, handler: unknown
     windowTitle: processDefinition?.name,
     uiPattern: MANUAL_UI_PATTERN,
     actionHandler: handler,
-    button: { contextView, realTitle: processDefinition?.name },
+    button: {
+      contextView,
+      realTitle: processDefinition?.name,
+      // Classic `button.closeProcessPopup()`: closes the process popup and reloads the launching tab. A manual process
+      // has no popup of its own (the dialog closes once the handler finished), so it reloads the tab.
+      closeProcessPopup: refreshGrid,
+    },
     processOwnerView: contextView,
   };
   const standardWindow = {

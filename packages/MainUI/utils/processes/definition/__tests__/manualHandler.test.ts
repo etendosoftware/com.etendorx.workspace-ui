@@ -108,8 +108,9 @@ describe("buildManualHandlerCall", () => {
     (contextView.refresh as () => void)();
     (contextView.viewGrid as { refreshGrid: () => void }).refreshGrid();
     (standardWindow.refresh as () => void)();
+    (params.button as { closeProcessPopup: () => void }).closeProcessPopup();
 
-    expect(tabRefresh).toHaveBeenCalledTimes(3);
+    expect(tabRefresh).toHaveBeenCalledTimes(4);
     expect(executeJSON).not.toHaveBeenCalled();
   });
 
