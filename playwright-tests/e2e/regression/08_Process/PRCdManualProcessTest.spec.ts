@@ -25,8 +25,15 @@ const MIGRATED_SCRIPT = `async (process, view) => ({
 const SUCCESS_TOAST = '[data-sonner-toast][data-type="success"]';
 /** The Java handler the Classic script calls: never reached, the spec checks only the client side. */
 const OPEN_CLOSE_HANDLER = /OpenClosePeriodHandler/;
-/** No migrated script, whatever the database holds: the bare core ships none. */
-const NOT_MIGRATED_SCRIPTS: ProcessDefinitionOverrides = { etmetaOnload: null, etmetaOnprocess: null };
+/**
+ * Nothing the new UI can run, whatever the database and the modules hold: no migrated script and no Classic handler
+ * name (core delivers OB.OpenClose.openClose in its newui/ files, so the name alone would be bound).
+ */
+const NOT_MIGRATED_SCRIPTS: ProcessDefinitionOverrides = {
+  etmetaOnload: null,
+  etmetaOnprocess: null,
+  javaClassName: null,
+};
 
 /**
  * Opens "Open Close Periods" for a sample period of Open/Close Period Control, with its scripts
@@ -50,9 +57,9 @@ async function openProcessFor(app: App, period: string, scripts: ProcessDefiniti
 }
 
 /**
- * Manual process definitions (UI pattern "Manual"): their Classic handler is client-side JS, so the
- * new UI runs only a migrated script (`em_etmeta_onprocess`) and says so when there is none. The
- * bare core has no migrated manual process: the second test injects one into the window metadata.
+ * Manual process definitions (UI pattern "Manual"): their Classic handler is client-side JS. The new UI runs a
+ * migrated script (`em_etmeta_onprocess`), or else the function a module file defines under the Classic handler
+ * name, and says so when there is neither. The second test injects a script into the window metadata.
  * Each test gets its own browser context, so the metadata is fetched (and overridden) again.
  */
 test.describe("Process - manual process definition @regression @process", () => {
