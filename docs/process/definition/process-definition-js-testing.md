@@ -1281,3 +1281,19 @@ defects.
 
 **Automated coverage.** The core process specs (PRC\*, FIN\*, SAL\*, PRO\*, FRM\*) run against `etendobase2`
 after each fix: 78 of 80 pass; the two failures are flaky specs that also fail before ETC-86.
+
+### 2026-12-09 — ETC-86 scope widened: every bundle process on module files, components included
+
+**Context.** ETC-86 was widened so that, at its end, all the process JavaScript of every module Etendo distributes
+lives in `newui/` files of its own module. Besides the grid and parameter functions and the Add Payment extension of
+`com.etendoerp.advanced.bpsettlement`, two more groups moved:
+
+| Group | Processes | How |
+|---|---|---|
+| Processes that depended on `em_etmeta_*` | Open Close Periods, Recalculate Role Permissions, Update Invariants, Add Multiple Payments (core); Open Swagger (OpenAPI); Connect / Reconnect Account (PSD2); Get Token (EtendoRX); Assign, Re Assign, Cancel, Process, Close and Movement Line Complete / Reject plus the Pick and Edit quantity validator (Picking List); the seven SII senders | Classic handler names in `newui/` files; their `em_etmeta_*` code was removed from `metadata.template` |
+| Process components | Validate Picking List, Create Packing, Create Packing Header, GetMiddlewareToken (the four `component` rows) | The New UI's own components moved to their modules as module components ([module-components.md](./module-components.md)); `em_etmeta_custom_component` is no longer read |
+
+**Verification.** Picking List was configured on `etendodev` (picking document types, an outbound bin, reserved
+sales orders `ETC86-PL-*`) and its processes were run with real data. The four components were captured before the
+move and after it in fixed states and compared pixel by pixel: the dialogs are identical. GetMiddlewareToken now
+shows the reason the server gives when the providers cannot be loaded (the previous `onLoad` dropped it).
