@@ -122,6 +122,9 @@ async function totalOf(api: ApiData, invoice: SavedRecord): Promise<number> {
  *
  * Add Details of a Payment In distributes the amount of the payment when the documents load, as Classic, even when
  * an invoice has the number of the payment: only the record that launches the dialog arrives selected, matched by id.
+ *
+ * A G/L item row keeps only one of Received In and Paid Out, as Classic: typing one zeroes the other, also on a row
+ * the user is adding.
  */
 test.describe("Add Payment - distribution of the actual payment @regression @process", () => {
   test("selects the invoices the actual payment covers and follows them in the totals", async ({
@@ -229,6 +232,52 @@ test.describe("Add Payment - distribution of the actual payment @regression @pro
       const amountOnInvoices = modal.locator('input[aria-label="Amount on Invoices and/or Orders"]');
       await expect.poll(async () => Number((await amountOnInvoices.inputValue()).replaceAll(",", ""))).toBe(amount);
       await expect(modal.locator('input[aria-label="There is a difference of"]')).toHaveValue("0.00");
+      await app.processModal.close();
+    } finally {
+      await api.remove(DATASOURCE.PAYMENT_IN, payment.id);
+    }
+  });
+
+  test("keeps only one of Received In and Paid Out in a G/L item row", async ({ app, api, data, page }) => {
+    const { sample } = await fetchSample(api, data.SAMPLE_DOCUMENT.SALES_INVOICE_PENDING);
+    const documentNo = data.uniqueValue("PRCk");
+    const payment = await api.add(DATASOURCE.PAYMENT_IN, {
+      organization: sample.organization,
+      documentType: data.DOCUMENT_TYPE.AR_RECEIPT.id,
+      businessPartner: sample.businessPartner,
+      paymentDate: today(),
+      currency: sample.currency,
+      amount: 0,
+      financialTransactionAmount: 0,
+      financialTransactionConvertRate: 1,
+      paymentMethod: data.PAYMENT_METHOD.SPAIN_1.id,
+      account: data.FINANCIAL_ACCOUNT.SPAIN_BANK.id,
+      receipt: true,
+      status: "RPAP",
+      documentNo,
+    });
+    try {
+      await app.sidebar.navigateTo("paymentIn");
+      await app.grid.filter("Document No.", documentNo);
+      await app.grid.openRowForm(app.grid.rowWithCell(documentNo));
+      await runAndWaitForResponse(page, DEFAULTS_URL, () => app.toolbar.process("Add Details"));
+
+      const modal = app.processModal.root;
+      const glSection = modal.getByRole("button", { name: "GL Items", exact: true });
+      if ((await glSection.getAttribute("aria-expanded")) !== "true") await glSection.click();
+      await modal.getByRole("button", { name: "Add row", exact: true }).click();
+      const receivedIn = modal.getByRole("textbox", { name: "Received In", exact: true }).first();
+      const paidOut = modal.getByRole("textbox", { name: "Paid Out", exact: true }).first();
+
+      // As Classic (glItemAmountOnChange), the amount typed on one side zeroes the other one
+      await receivedIn.fill("30");
+      await page.keyboard.press("Tab");
+      await paidOut.fill("20");
+      await page.keyboard.press("Tab");
+      await expect.poll(async () => Number(await receivedIn.inputValue())).toBe(0);
+      await receivedIn.fill("30");
+      await page.keyboard.press("Tab");
+      await expect.poll(async () => Number(await paidOut.inputValue())).toBe(0);
       await app.processModal.close();
     } finally {
       await api.remove(DATASOURCE.PAYMENT_IN, payment.id);
