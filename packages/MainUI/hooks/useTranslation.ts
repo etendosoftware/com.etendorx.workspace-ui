@@ -19,12 +19,21 @@ import type { TranslateFunction } from "./types";
 import { useCallback } from "react";
 import translations, { DEFAULT_LANGUAGE } from "@workspaceui/componentlibrary/src/locales";
 import { useLanguage } from "../contexts/language";
+import { toMessageKey } from "../utils/messageKey";
 
 export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
-  const { language } = useLanguage();
+  const { language, getLabel } = useLanguage();
 
   const t = useCallback<TranslateFunction>(
     (key) => {
+      // The text of the backend (AD_MESSAGE) comes first; the catalogs of the code are the fallback while
+      // the texts are being moved and while the backend ones are not loaded
+      const messageKey = toMessageKey(key);
+      const backendText = getLabel(messageKey);
+      if (backendText !== messageKey) {
+        return backendText;
+      }
+
       const keys = key.split(".");
       let value: unknown = translations[language ?? defaultLanguage ?? DEFAULT_LANGUAGE];
 
@@ -41,7 +50,7 @@ export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
 
       return value;
     },
-    [language, defaultLanguage]
+    [language, defaultLanguage, getLabel]
   );
 
   return { t };

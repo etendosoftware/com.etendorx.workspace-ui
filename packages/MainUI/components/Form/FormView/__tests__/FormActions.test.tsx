@@ -161,9 +161,11 @@ jest.mock("@/contexts/UnsavedChangesTabGuard", () => ({
   useUnsavedChangesTabGuard: () => ({ guardTransition: mockGuardTransition }),
 }));
 
-jest.mock("@/contexts/language", () => ({
-  useLanguage: () => ({ language: "en_US" }),
-}));
+jest.mock("@/contexts/language", () => {
+  // Stable references, as the real context keeps them between renders
+  const languageContext = { language: "en_US", getLabel: (label: string) => label };
+  return { useLanguage: () => languageContext };
+});
 
 jest.mock("@/hooks/useFormValidation", () => ({
   useFormValidation: jest.fn(),
@@ -872,7 +874,7 @@ describe("FormActions", () => {
       pressSaveShortcut();
 
       await waitFor(() => expect(onFieldErrors).toHaveBeenCalledWith(["url"]));
-      expect(mockShowErrorModal).toHaveBeenCalledWith(en.form.link.invalidUrlFields.replace("{{fields}}", "URL"));
+      expect(mockShowErrorModal).toHaveBeenCalledWith(en.form.link.invalidUrlFields.replace("%0", "URL"));
       expect(props.onSave).not.toHaveBeenCalled();
     });
 

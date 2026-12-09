@@ -26,7 +26,7 @@ jest.mock("@/hooks/useOpenAlertManagement", () => ({ useOpenAlertManagement: () 
 jest.mock("@workspaceui/api-client/src/api/dashboard", () => ({ acknowledgeAlerts: jest.fn() }));
 
 jest.mock("@/hooks/useTranslation", () => ({
-  useTranslation: () => ({ t: (key: string) => (key === "dashboard.widget.more" ? "+{{count}} more" : key) }),
+  useTranslation: () => ({ t: (key: string) => (key === "dashboard.widget.more" ? "+%0 more" : key) }),
 }));
 
 const ALERT_TIME = "2026-11-18T10:00:00Z";

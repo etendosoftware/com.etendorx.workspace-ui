@@ -182,7 +182,7 @@ const es = {
     multipleDeleteConfirmation: "¿Estás seguro de que quieres eliminar los registros seleccionados?",
     selectRecordError: "Por favor, selecciona un registro primero",
     selectSingleRecordError: "Por favor, selecciona solo un registro",
-    saveSuccess: "{{entityType}} ha sido guardado correctamente",
+    saveSuccess: "%0 ha sido guardado correctamente",
     saveError: "Error al guardar el registro",
     noIdError: "No se puede borrar un registro sin identificador",
     noEntityError: "No hay una entidad especificada",
@@ -485,7 +485,7 @@ const es = {
   login: {
     title: "Iniciar sesión",
     subtitle: "Ingresa tu usuario y contraseña para continuar.",
-    logoutRedirect: "Cerrando sesión. Redirigiendo a {{url}}...",
+    logoutRedirect: "Cerrando sesión. Redirigiendo a %0...",
     loadingSession: "Cargando tu espacio de trabajo...",
     fields: {
       username: {
@@ -573,15 +573,15 @@ const es = {
   form: {
     select: {
       placeholder: "Seleccione una opción",
-      minCharsHint: "Escribe al menos {{min}} caracteres para buscar",
+      minCharsHint: "Escribe al menos %0 caracteres para buscar",
     },
     link: {
       invalidUrl: "Ingrese una URL válida, p. ej. www.ejemplo.com",
-      invalidUrlFields: "Los siguientes campos no contienen una URL válida: {{fields}}",
+      invalidUrlFields: "Los siguientes campos no contienen una URL válida: %0",
     },
     integer: {
       invalidDecimal: "Ingrese un número entero sin decimales",
-      invalidDecimalFields: "Los siguientes campos deben ser números enteros: {{fields}}",
+      invalidDecimalFields: "Los siguientes campos deben ser números enteros: %0",
     },
     expression: {
       invalid: "Ingrese una expresión aritmética válida, p. ej. =2*5",
@@ -883,41 +883,41 @@ const es = {
     },
     sizeConstraints: {
       warn: {
-        ALLOWED: "El tamaño de la imagen debe ser exactamente {{width}}x{{height}} píxeles.",
-        ALLOWED_MINIMUM: "El tamaño mínimo de la imagen es {{width}}x{{height}} píxeles.",
-        ALLOWED_MAXIMUM: "El tamaño máximo de la imagen es {{width}}x{{height}} píxeles.",
+        ALLOWED: "El tamaño de la imagen debe ser exactamente %0x%1 píxeles.",
+        ALLOWED_MINIMUM: "El tamaño mínimo de la imagen es %0x%1 píxeles.",
+        ALLOWED_MAXIMUM: "El tamaño máximo de la imagen es %0x%1 píxeles.",
         RECOMMENDED:
-          "Para un mejor resultado, se recomienda usar una imagen de exactamente {{width}}x{{height}} píxeles.",
+          "Para un mejor resultado, se recomienda usar una imagen de exactamente %0x%1 píxeles.",
         RECOMMENDED_MINIMUM:
-          "Para un mejor resultado, se recomienda usar una imagen de al menos {{width}}x{{height}} píxeles.",
+          "Para un mejor resultado, se recomienda usar una imagen de al menos %0x%1 píxeles.",
         RECOMMENDED_MAXIMUM:
-          "Para un mejor resultado, se recomienda usar una imagen de {{width}}x{{height}} píxeles o menos.",
+          "Para un mejor resultado, se recomienda usar una imagen de %0x%1 píxeles o menos.",
         RESIZE_NOASPECTRATIO:
-          "La imagen será redimensionada a {{width}}x{{height}} píxeles. Para evitar distorsión, se recomienda subir una imagen con la misma proporción.",
+          "La imagen será redimensionada a %0x%1 píxeles. Para evitar distorsión, se recomienda subir una imagen con la misma proporción.",
         RESIZE_ASPECTRATIO:
-          "La imagen será redimensionada a un tamaño máximo de {{width}}x{{height}} píxeles (manteniendo la proporción).",
+          "La imagen será redimensionada a un tamaño máximo de %0x%1 píxeles (manteniendo la proporción).",
         RESIZE_ASPECTRATIONL:
-          "La imagen será redimensionada a un tamaño máximo de {{width}}x{{height}} píxeles (manteniendo la proporción) si tiene un tamaño mayor.",
+          "La imagen será redimensionada a un tamaño máximo de %0x%1 píxeles (manteniendo la proporción) si tiene un tamaño mayor.",
       },
       error: {
         WRONGFORMAT: "Formato de archivo no compatible.\nLos formatos soportados son JPG, PNG, GIF, BMP y SVG.",
-        ERROR_UPLOADING: "Error al subir la imagen: {{error}}",
+        ERROR_UPLOADING: "Error al subir la imagen: %0",
         ALLOWED:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) no coincide con el tamaño requerido ({{configWidth}}x{{configHeight}} píxeles).",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) no coincide con el tamaño requerido (%2x%3 píxeles).",
         ALLOWED_MINIMUM:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) es menor que el tamaño mínimo requerido ({{configWidth}}x{{configHeight}} píxeles).",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) es menor que el tamaño mínimo requerido (%2x%3 píxeles).",
         ALLOWED_MAXIMUM:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) supera el tamaño máximo permitido ({{configWidth}}x{{configHeight}} píxeles).",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) supera el tamaño máximo permitido (%2x%3 píxeles).",
       },
       confirm: {
         RECOMMENDED:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) no coincide con el tamaño recomendado ({{configWidth}}x{{configHeight}} píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) no coincide con el tamaño recomendado (%2x%3 píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
         RECOMMENDED_MINIMUM:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) es menor que el tamaño mínimo recomendado ({{configWidth}}x{{configHeight}} píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) es menor que el tamaño mínimo recomendado (%2x%3 píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
         RECOMMENDED_MAXIMUM:
-          "El tamaño de la imagen cargada ({{actualWidth}}x{{actualHeight}} píxeles) supera el tamaño máximo recomendado ({{configWidth}}x{{configHeight}} píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
+          "El tamaño de la imagen cargada (%0x%1 píxeles) supera el tamaño máximo recomendado (%2x%3 píxeles).\nEsto puede generar un efecto visual no deseado.\n\n¿Desea continuar?",
         RESIZE:
-          "La imagen cargada de {{originalWidth}}x{{originalHeight}} píxeles será redimensionada automáticamente a {{targetWidth}}x{{targetHeight}} píxeles.\nEsto puede resultar en una pérdida de calidad de imagen.\n\n¿Desea continuar?",
+          "La imagen cargada de %0x%1 píxeles será redimensionada automáticamente a %2x%3 píxeles.\nEsto puede resultar en una pérdida de calidad de imagen.\n\n¿Desea continuar?",
       },
     },
   },
@@ -941,7 +941,7 @@ const es = {
     },
     widget: {
       unavailable: "Módulo no instalado",
-      more: "+{{count}} más",
+      more: "+%0 más",
       markRead: "Marcar como leída",
       markAllRead: "Marcar todas como leídas",
       viewAllAlerts: "Ver todas",

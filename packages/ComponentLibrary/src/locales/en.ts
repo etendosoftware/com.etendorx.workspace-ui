@@ -182,7 +182,7 @@ const en = {
     multipleDeleteConfirmation: "Are you sure you want to delete the selected",
     selectRecordError: "Please select a record first",
     selectSingleRecordError: "Please select only one record",
-    saveSuccess: "{{entityType}} has been saved successfully",
+    saveSuccess: "%0 has been saved successfully",
     saveError: "Error saving record",
     noIdError: "Cannot delete a record without ID",
     noEntityError: "No entity has been specified",
@@ -478,7 +478,7 @@ const en = {
     title: "Log In",
     subtitle: "Enter your username and password to continue.",
     loadingSession: "Loading your workspace...",
-    logoutRedirect: "Logging out. Redirecting to {{url}}...",
+    logoutRedirect: "Logging out. Redirecting to %0...",
     fields: {
       username: {
         label: "Username",
@@ -562,15 +562,15 @@ const en = {
   form: {
     select: {
       placeholder: "Select an option",
-      minCharsHint: "Type at least {{min}} characters to search",
+      minCharsHint: "Type at least %0 characters to search",
     },
     link: {
       invalidUrl: "Enter a valid URL, e.g. www.example.com",
-      invalidUrlFields: "The following fields do not contain a valid URL: {{fields}}",
+      invalidUrlFields: "The following fields do not contain a valid URL: %0",
     },
     integer: {
       invalidDecimal: "Enter a whole number without decimals",
-      invalidDecimalFields: "The following fields must be whole numbers: {{fields}}",
+      invalidDecimalFields: "The following fields must be whole numbers: %0",
     },
     expression: {
       invalid: "Enter a valid arithmetic expression, e.g. =2*5",
@@ -877,40 +877,40 @@ const en = {
     },
     sizeConstraints: {
       warn: {
-        ALLOWED: "The image size must be exactly {{width}}x{{height}} pixels.",
-        ALLOWED_MINIMUM: "The minimum image size is {{width}}x{{height}} pixels.",
-        ALLOWED_MAXIMUM: "The maximum image size is {{width}}x{{height}} pixels.",
-        RECOMMENDED: "For the best fit, it is recommended to use an image of exactly {{width}}x{{height}} pixels.",
+        ALLOWED: "The image size must be exactly %0x%1 pixels.",
+        ALLOWED_MINIMUM: "The minimum image size is %0x%1 pixels.",
+        ALLOWED_MAXIMUM: "The maximum image size is %0x%1 pixels.",
+        RECOMMENDED: "For the best fit, it is recommended to use an image of exactly %0x%1 pixels.",
         RECOMMENDED_MINIMUM:
-          "For the best fit, it is recommended to use an image of at least {{width}}x{{height}} pixels.",
+          "For the best fit, it is recommended to use an image of at least %0x%1 pixels.",
         RECOMMENDED_MAXIMUM:
-          "For the best fit, it is recommended to use an image equal or smaller than {{width}}x{{height}} pixels.",
+          "For the best fit, it is recommended to use an image equal or smaller than %0x%1 pixels.",
         RESIZE_NOASPECTRATIO:
-          "The image will be resized to {{width}}x{{height}} pixels. To avoid distortion, it is recommended to upload an image with the same aspect ratio.",
+          "The image will be resized to %0x%1 pixels. To avoid distortion, it is recommended to upload an image with the same aspect ratio.",
         RESIZE_ASPECTRATIO:
-          "The image will be resized to a maximum size of {{width}}x{{height}} pixels (maintaining the aspect ratio).",
+          "The image will be resized to a maximum size of %0x%1 pixels (maintaining the aspect ratio).",
         RESIZE_ASPECTRATIONL:
-          "The image will be resized to a maximum size of {{width}}x{{height}} pixels (maintaining the aspect ratio) if it has a larger size.",
+          "The image will be resized to a maximum size of %0x%1 pixels (maintaining the aspect ratio) if it has a larger size.",
       },
       error: {
         WRONGFORMAT: "Unsupported file format.\nSupported file formats are JPG, PNG, GIF, BMP and SVG.",
-        ERROR_UPLOADING: "Error uploading image: {{error}}",
+        ERROR_UPLOADING: "Error uploading image: %0",
         ALLOWED:
-          "The size of the uploaded image ({{actualWidth}}x{{actualHeight}} pixels) is different than the required size ({{configWidth}}x{{configHeight}} pixels).",
+          "The size of the uploaded image (%0x%1 pixels) is different than the required size (%2x%3 pixels).",
         ALLOWED_MINIMUM:
-          "The size of the uploaded image ({{actualWidth}}x{{actualHeight}} pixels) is smaller than the required minimum size ({{configWidth}}x{{configHeight}} pixels).",
+          "The size of the uploaded image (%0x%1 pixels) is smaller than the required minimum size (%2x%3 pixels).",
         ALLOWED_MAXIMUM:
-          "The size of the uploaded image ({{actualWidth}}x{{actualHeight}} pixels) is larger than the allowed maximum size ({{configWidth}}x{{configHeight}} pixels).",
+          "The size of the uploaded image (%0x%1 pixels) is larger than the allowed maximum size (%2x%3 pixels).",
       },
       confirm: {
         RECOMMENDED:
-          "The uploaded image size ({{actualWidth}}x{{actualHeight}} pixels) has a different size than is recommended ({{configWidth}}x{{configHeight}} pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
+          "The uploaded image size (%0x%1 pixels) has a different size than is recommended (%2x%3 pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
         RECOMMENDED_MINIMUM:
-          "The uploaded image size ({{actualWidth}}x{{actualHeight}} pixels) is smaller than is recommended ({{configWidth}}x{{configHeight}} pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
+          "The uploaded image size (%0x%1 pixels) is smaller than is recommended (%2x%3 pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
         RECOMMENDED_MAXIMUM:
-          "The uploaded image size ({{actualWidth}}x{{actualHeight}} pixels) is larger than is recommended ({{configWidth}}x{{configHeight}} pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
+          "The uploaded image size (%0x%1 pixels) is larger than is recommended (%2x%3 pixels).\nThis could result in an unwanted visual effect.\n\nDo you want to continue?",
         RESIZE:
-          "Your {{originalWidth}}x{{originalHeight}} pixels uploaded image is going to be resized automatically to {{targetWidth}}x{{targetHeight}} pixels.\nThis could result in a loss of image quality.\n\nDo you want to continue?",
+          "Your %0x%1 pixels uploaded image is going to be resized automatically to %2x%3 pixels.\nThis could result in a loss of image quality.\n\nDo you want to continue?",
       },
     },
   },
@@ -934,7 +934,7 @@ const en = {
     },
     widget: {
       unavailable: "Module not installed",
-      more: "+{{count}} more",
+      more: "+%0 more",
       markRead: "Mark as read",
       markAllRead: "Mark all as read",
       viewAllAlerts: "View all",

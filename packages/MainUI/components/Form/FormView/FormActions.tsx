@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { formatMessage } from "@/utils/formatMessage";
 import { useCallback, useEffect, useRef, useMemo } from "react";
 import { useShortcutBindings } from "@/hooks/useShortcutBindings";
 import { SHORTCUT_IDS } from "@/utils/keyboard/shortcutIds";
@@ -38,7 +39,6 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { releaseFocusedFormField, restoreFormFieldFocus } from "@/utils/form/focus";
 
 /** Placeholder of the field list in the invalid-URL message. */
-const FIELDS_PLACEHOLDER = "{{fields}}";
 
 /** Field reported by a validation that blocks the save. */
 interface InvalidField {
@@ -233,20 +233,14 @@ export function FormActions({
 
         const invalidLinkFields = validateLinkFields();
         if (invalidLinkFields.length > 0) {
-          const message = t("form.link.invalidUrlFields").replace(
-            FIELDS_PLACEHOLDER,
-            joinFieldLabels(invalidLinkFields)
-          );
+          const message = formatMessage(t("form.link.invalidUrlFields"), joinFieldLabels(invalidLinkFields));
           reportFieldErrors(message, invalidLinkFields);
           return false;
         }
 
         const invalidIntegerFields = validateIntegerFields?.() ?? [];
         if (invalidIntegerFields.length > 0) {
-          const message = t("form.integer.invalidDecimalFields").replace(
-            FIELDS_PLACEHOLDER,
-            joinFieldLabels(invalidIntegerFields)
-          );
+          const message = formatMessage(t("form.integer.invalidDecimalFields"), joinFieldLabels(invalidIntegerFields));
           reportFieldErrors(message, invalidIntegerFields);
           return false;
         }

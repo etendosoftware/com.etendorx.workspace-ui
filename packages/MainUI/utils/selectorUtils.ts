@@ -1,3 +1,4 @@
+import { formatMessage } from "./formatMessage";
 import { useCallback, useEffect, useState, type RefObject } from "react";
 import useDebounce from "@/hooks/useDebounce";
 import { AD_LIST_DATASOURCE, COMBO_TABLE_DATASOURCE } from "@/hooks/datasource/constants";
@@ -107,7 +108,7 @@ export const isSearchSelectorDatasource = (datasourceName?: string): boolean =>
 
 /** Hint telling the user how many characters a search selector needs; empty when there is no minimum. */
 export const getMinCharsHint = (t: (key: "form.select.minCharsHint") => string, minSearchChars = 0): string =>
-  minSearchChars > 0 ? t("form.select.minCharsHint").replace("{{min}}", String(minSearchChars)) : "";
+  minSearchChars > 0 ? formatMessage(t("form.select.minCharsHint"), minSearchChars) : "";
 
 export const useSearchHandler = (onSearch?: (term: string) => void) => {
   const debouncedSetSearchTerm = useDebounce(onSearch);
