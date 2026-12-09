@@ -122,6 +122,7 @@ async function totalOf(api: ApiData, invoice: SavedRecord): Promise<number> {
  *
  * Add Details of a Payment In distributes the amount of the payment when the documents load, as Classic, even when
  * an invoice has the number of the payment: only the record that launches the dialog arrives selected, matched by id.
+ * The dialog opens on Actual Payment, which can be left unchanged without redistributing.
  *
  * A G/L item row keeps only one of Received In and Paid Out, as Classic: typing one zeroes the other, also on a row
  * the user is adding.
@@ -232,6 +233,10 @@ test.describe("Add Payment - distribution of the actual payment @regression @pro
       const amountOnInvoices = modal.locator('input[aria-label="Amount on Invoices and/or Orders"]');
       await expect.poll(async () => Number((await amountOnInvoices.inputValue()).replaceAll(",", ""))).toBe(amount);
       await expect(modal.locator('input[aria-label="There is a difference of"]')).toHaveValue("0.00");
+      // As Classic, the dialog of a receipt opens on Actual Payment, and leaving it unchanged distributes nothing again
+      await expect(modal.locator('input[aria-label="Actual Payment"]')).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect.poll(async () => Number((await amountOnInvoices.inputValue()).replaceAll(",", ""))).toBe(amount);
       await app.processModal.close();
     } finally {
       await api.remove(DATASOURCE.PAYMENT_IN, payment.id);
