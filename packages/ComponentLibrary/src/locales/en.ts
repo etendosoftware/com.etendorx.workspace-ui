@@ -438,6 +438,7 @@ const en = {
       contextClient: "Client",
       contextOrganization: "Organization",
       contextWarehouse: "Warehouse",
+      contextLanguage: "Language",
       passwordMismatch: "Passwords do not match",
       passwordRequired: "All password fields are required",
       errorCurrentPwdIncorrect: "Current password is incorrect",

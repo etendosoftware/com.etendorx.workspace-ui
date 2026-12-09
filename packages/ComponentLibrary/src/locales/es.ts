@@ -445,6 +445,7 @@ const es = {
       contextClient: "Entidad",
       contextOrganization: "Organización",
       contextWarehouse: "Almacén",
+      contextLanguage: "Idioma",
       passwordMismatch: "Las contraseñas no coinciden",
       passwordRequired: "Todos los campos de contraseña son requeridos",
       errorCurrentPwdIncorrect: "La contraseña actual es incorrecta",
