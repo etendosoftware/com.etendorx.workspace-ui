@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import type { MRT_Row } from "material-react-table";
 import { IconButton } from "@workspaceui/componentlibrary/src/components";
@@ -109,11 +110,13 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
     const cancelButtonAttrs = generateAriaAttributes.actionButton("Cancel", String(row.original.id), isSaving);
 
     return (
-      <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label={t("table.actions.rowEditingActions")}>
+      <fieldset
+        className="flex items-center justify-center gap-1 min-w-[80px]"
+        aria-label={t("table.actions.rowEditingActions")}>
         <IconButton
           onClick={onSave}
           disabled={isSaving || hasErrors}
-          title={hasErrors ? "Fix validation errors before saving" : "Save"}
+          title={hasErrors ? t("table.actions.fixValidationErrorsBeforeSaving") : t("common.save")}
           className={`
             ${ROW_ACTION_BUTTON_CLASSES} border border-gray-200
             ${hasErrors ? "text-gray-400 cursor-not-allowed" : "text-green-600 hover:text-green-800 hover:bg-green-200"}
@@ -143,9 +146,9 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
             data-testid={`error-indicator-${String(row.original.id)}`}
             role="alert"
             aria-live="assertive"
-            aria-label={`Validation errors for row ${String(row.original.id)}`}>
+            aria-label={formatMessage(t("table.actions.rowValidationErrors"), String(row.original.id))}>
             <AlertCircleIcon className="w-4 h-4" data-testid="AlertCircleIcon__6c559a" />
-            {hasServerErrors && <span className="text-xs ml-1 font-medium">SERVER</span>}
+            {hasServerErrors && <span className="text-xs ml-1 font-medium">{t("table.actions.serverErrorBadge")}</span>}
           </div>
         )}
       </fieldset>
@@ -156,11 +159,13 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
   const formButtonAttrs = generateAriaAttributes.actionButton("Open form view", String(row.original.id));
 
   return (
-    <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label={t("table.actions.rowActions")}>
+    <fieldset
+      className="flex items-center justify-center gap-1 min-w-[80px]"
+      aria-label={t("table.actions.rowActions")}>
       <IconButton
         onClick={onEdit}
         disabled={isReadOnly}
-        title={isReadOnly ? "Edit disabled (Read Only)" : "Edit in grid"}
+        title={isReadOnly ? t("table.actions.editDisabledReadOnly") : t("table.actions.editInGrid")}
         className={`${ROW_ACTION_BUTTON_CLASSES} ${isReadOnly ? "text-gray-300 cursor-not-allowed" : "text-blue-600"}`}
         data-testid={`edit-button-${String(row.original.id)}`}
         {...editButtonAttrs}>

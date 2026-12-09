@@ -223,7 +223,7 @@ export default function WidgetCard({
             type="button"
             onClick={() => onRemove(instance.instanceId)}
             className={`${theme.icon} transition-colors cursor-pointer rounded p-0.5`}
-            title={isLocked ? "Ocultar widget" : "Eliminar widget"}
+            title={isLocked ? t("dashboard.widget.hide") : t("dashboard.widget.remove")}
             data-testid={`WidgetCard__remove_${instance.instanceId}`}>
             <CloseIcon data-testid="CloseIcon__cb8729" />
           </button>

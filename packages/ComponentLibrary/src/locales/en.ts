@@ -62,6 +62,9 @@ const en = {
     change: "Change",
     logout: "Log out",
     remove: "Remove",
+    selectOption: "Select %0",
+    addToFavorites: "Add to favorites",
+    removeFromFavorites: "Remove from favorites",
   },
   unsavedChanges: {
     promptTitle: "Unsaved changes",
@@ -303,6 +306,8 @@ const en = {
     },
     placeholders: {
       search: "Search...",
+      filterBy: "Filter %0...",
+      enterValue: "Enter %0...",
     },
     labels: {
       noIdentifier: "No item selected",
@@ -334,6 +339,12 @@ const en = {
       rowEditingActions: "Row editing actions",
       rowActions: "Row actions",
       openFormView: "Open form view",
+      fixValidationErrorsBeforeSaving: "Fix validation errors before saving",
+      editDisabledReadOnly: "Edit disabled (Read Only)",
+      editInGrid: "Edit in grid",
+      openDatePickerFor: "Open date picker for %0",
+      rowValidationErrors: "Validation errors for row %0",
+      serverErrorBadge: "SERVER",
     },
     setSummaryFunction: "Set summary function",
     removeSummaryFunction: "Remove summary function",
@@ -352,6 +363,28 @@ const en = {
       selected: "Selected",
       openDatePicker: "Open date picker",
       validationError: "Validation error - please fix before editing",
+      hasValidationErrors: "This field has validation errors",
+      timeInput: "Time input",
+    },
+    confirmation: {
+      discardTitle: "Discard Changes",
+      discardMessage: "You have unsaved changes that will be lost. Are you sure you want to continue?",
+      discard: "Discard",
+      keepEditing: "Keep Editing",
+      validationTitle: "Validation Errors",
+      validationMessage:
+        "The following validation errors were found:\n\n• %0\n\nPlease fix these errors before saving.",
+      fixErrors: "Fix Errors",
+      saveFailedTitle: "Save Failed",
+      saveFailedMessage: "Failed to save the record:\n\n%0\n\nWould you like to try again?",
+      retry: "Retry",
+      successTitle: "Success",
+      ok: "OK",
+      unsavedTitle: "Unsaved Changes",
+      unsavedMessage:
+        "You have unsaved changes in the grid. Navigating away will discard these changes. Do you want to continue?",
+      leavePage: "Leave Page",
+      stay: "Stay",
     },
     editingState: {
       editing: "Editing",
@@ -587,6 +620,8 @@ const en = {
   form: {
     select: {
       placeholder: "Select an option",
+      selectField: "Select %0",
+      selectFieldEllipsis: "Select %0...",
       minCharsHint: "Type at least %0 characters to search",
     },
     link: {
@@ -605,6 +640,12 @@ const en = {
     richText: {
       fontFamily: "Font family",
       fontSize: "Font size",
+      alignLeft: "Align left",
+      alignCenter: "Align center",
+      alignRight: "Align right",
+      bold: "Bold",
+      italic: "Italic",
+      underline: "Underline",
     },
   },
   copilot: {
@@ -985,6 +1026,8 @@ const en = {
       expand: "Expand",
       drag: "Drag widget",
       configure: "Configure widget",
+      hide: "Hide widget",
+      remove: "Remove widget",
       currentPeriod: "Current period",
     },
     noWidgets: "No widgets configured for this dashboard.",

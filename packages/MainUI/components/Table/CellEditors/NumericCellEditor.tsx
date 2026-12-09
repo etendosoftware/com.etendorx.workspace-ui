@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import React, { useEffect, useRef, useState } from "react";
 import { FieldType } from "@workspaceui/api-client/src/api/types";
 import { useLanguage } from "@/contexts/language";
@@ -79,6 +80,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   // Seeded with the value: the cell that is auto-focused on mount (the first editable column) skips the
   // sync effect below because it is already focused, so an empty seed left it blank (the Line No. default).
@@ -372,7 +374,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
           }
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
         `}
-        title={hasValidationError ? validationError || "This field has validation errors" : field.name}
+        title={hasValidationError ? validationError || t("table.cellEditor.hasValidationErrors") : field.name}
         aria-label={field.name}
         aria-invalid={hasValidationError}
         aria-describedby={hasValidationError ? `${field.name}-error` : undefined}

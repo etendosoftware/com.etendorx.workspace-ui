@@ -264,7 +264,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
           ${hasValidationError ? "border-red-500 bg-red-50 text-red-900" : "border-gray-300 bg-white"}
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
         `}
-        title={hasValidationError ? validationError || "This field has validation errors" : field.name}
+        title={hasValidationError ? validationError || t("table.cellEditor.hasValidationErrors") : field.name}
         aria-label={field.name}
         aria-invalid={hasValidationError}
         aria-describedby={hasValidationError ? `${field.name}-error` : undefined}

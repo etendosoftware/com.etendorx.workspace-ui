@@ -1,3 +1,5 @@
+import { useTranslation } from "@/hooks/useTranslation";
+import { formatMessage } from "@/utils/formatMessage";
 import { useState, useCallback, useMemo } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import Modal from "@workspaceui/componentlibrary/src/components/BasicModal";
@@ -16,6 +18,7 @@ export const ModalSelector = ({
   isReadOnly: boolean;
   customColumns?: any[];
 }) => {
+  const { t } = useTranslation();
   const { setValue, getValues } = useFormContext();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -210,9 +213,11 @@ export const ModalSelector = ({
           onFocus={() => !isReadOnly && setIsFocused(true)}
           onBlur={() => !isReadOnly && setIsFocused(false)}
           disabled={isReadOnly}
-          aria-label={`Select ${fieldLabel}`}>
+          aria-label={formatMessage(t("form.select.selectField"), fieldLabel)}>
           <span className={textClassNames}>
-            {identifier || (typeof value === "string" ? value : value?._identifier) || `Select ${fieldLabel}...`}
+            {identifier ||
+              (typeof value === "string" ? value : value?._identifier) ||
+              formatMessage(t("form.select.selectFieldEllipsis"), fieldLabel)}
           </span>
           <div className="flex items-center flex-shrink-0 ml-2">
             <SearchIcon fill="currentColor" className="w-5 h-5" data-testid={"SearchIcon__" + field.id} />

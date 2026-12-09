@@ -243,8 +243,10 @@ export default function Sidebar() {
       toggle: (item: Menu) => {
         if (item.windowId) toggle(item.id, item.windowId);
       },
+      addLabel: t("common.addToFavorites"),
+      removeLabel: t("common.removeFromFavorites"),
     }),
-    [isFavorite, toggle]
+    [isFavorite, toggle, t]
   );
 
   return (

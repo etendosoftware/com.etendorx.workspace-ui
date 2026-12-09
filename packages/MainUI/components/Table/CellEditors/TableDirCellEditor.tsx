@@ -631,7 +631,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
           ${anchorEl ? "ring-2 ring-blue-500 border-blue-500" : ""}
         `}
-        title={showTooltip && hasError ? "This field has validation errors" : undefined}
+        title={showTooltip && hasError ? t("table.cellEditor.hasValidationErrors") : undefined}
         aria-label={field.name}
         aria-invalid={hasError}
         aria-expanded={!!anchorEl}

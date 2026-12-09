@@ -3,6 +3,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import DOMPurify from "dompurify";
 import { useTranslation } from "@/hooks/useTranslation";
+import type { TranslationKeys } from "@workspaceui/componentlibrary/src/locales/types";
 
 interface RichTextSelectorProps {
   field: Field;
@@ -12,7 +13,8 @@ interface RichTextSelectorProps {
 type ToolbarAction = {
   command: string;
   label: string;
-  ariaLabel: string;
+  /** Translation key of the accessible name of the button. */
+  ariaLabel: TranslationKeys;
 };
 
 const INLINE_TAG_MAP: Record<string, string> = {
@@ -109,15 +111,15 @@ const FONT_SIZES = [
 ];
 
 const BUTTON_ACTIONS: ToolbarAction[] = [
-  { command: "bold", label: "B", ariaLabel: "Bold" },
-  { command: "italic", label: "I", ariaLabel: "Italic" },
-  { command: "underline", label: "U", ariaLabel: "Underline" },
+  { command: "bold", label: "B", ariaLabel: "form.richText.bold" },
+  { command: "italic", label: "I", ariaLabel: "form.richText.italic" },
+  { command: "underline", label: "U", ariaLabel: "form.richText.underline" },
 ];
 
 const ALIGN_ACTIONS: ToolbarAction[] = [
-  { command: "justifyLeft", label: "L", ariaLabel: "Align left" },
-  { command: "justifyCenter", label: "C", ariaLabel: "Align center" },
-  { command: "justifyRight", label: "R", ariaLabel: "Align right" },
+  { command: "justifyLeft", label: "L", ariaLabel: "form.richText.alignLeft" },
+  { command: "justifyCenter", label: "C", ariaLabel: "form.richText.alignCenter" },
+  { command: "justifyRight", label: "R", ariaLabel: "form.richText.alignRight" },
 ];
 
 const sanitize = (html: string): string => DOMPurify.sanitize(html);
@@ -237,7 +239,7 @@ const RichTextSelector = ({ field, isReadOnly }: RichTextSelectorProps) => {
               applyCommand(action.command);
             }}
             className={buttonClass}
-            aria-label={action.ariaLabel}
+            aria-label={t(action.ariaLabel)}
             data-testid={`RichTextSelector__toolbar__${action.command}`}>
             {action.label}
           </button>
@@ -254,7 +256,7 @@ const RichTextSelector = ({ field, isReadOnly }: RichTextSelectorProps) => {
               applyCommand(action.command);
             }}
             className={buttonClass}
-            aria-label={action.ariaLabel}
+            aria-label={t(action.ariaLabel)}
             data-testid={`RichTextSelector__toolbar__${action.command}`}>
             {action.label}
           </button>

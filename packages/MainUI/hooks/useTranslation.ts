@@ -29,7 +29,8 @@ export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
       // The text of the backend (AD_MESSAGE) comes first; the catalogs of the code are the fallback while
       // the texts are being moved and while the backend ones are not loaded
       const messageKey = toMessageKey(key);
-      const backendText = getLabel(messageKey);
+      // Without a language provider (isolated renders) there is no backend dictionary
+      const backendText = getLabel ? getLabel(messageKey) : messageKey;
       if (backendText !== messageKey) {
         return backendText;
       }

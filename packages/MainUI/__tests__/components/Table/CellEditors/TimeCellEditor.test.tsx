@@ -236,11 +236,11 @@ describe("TimeCellEditor", () => {
       expect(input).toBeInTheDocument();
     });
 
-    it("should use 'Time Input' as default aria-label when field.name is not provided", () => {
+    it("should use 'Time input' as default aria-label when field.name is not provided", () => {
       const fieldWithoutName = createMockTimeField({ name: undefined as unknown as string });
       render(<TimeCellEditor {...defaultProps} field={fieldWithoutName} />);
 
-      const input = screen.getByLabelText("Time Input");
+      const input = screen.getByLabelText("Time input");
       expect(input).toBeInTheDocument();
     });
 

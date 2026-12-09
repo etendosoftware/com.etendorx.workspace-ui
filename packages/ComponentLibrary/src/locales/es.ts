@@ -61,6 +61,9 @@ const es = {
     change: "Cambiar",
     logout: "Cerrar sesión",
     remove: "Quitar",
+    selectOption: "Seleccionar %0",
+    addToFavorites: "Agregar a favoritos",
+    removeFromFavorites: "Quitar de favoritos",
   },
   unsavedChanges: {
     promptTitle: "Cambios sin guardar",
@@ -304,6 +307,8 @@ const es = {
     },
     placeholders: {
       search: "Buscar...",
+      filterBy: "Filtrar %0...",
+      enterValue: "Ingresa %0...",
     },
     labels: {
       noIdentifier: "Ningún elemento seleccionado",
@@ -336,6 +341,12 @@ const es = {
       rowEditingActions: "Acciones de edición de la fila",
       rowActions: "Acciones de la fila",
       openFormView: "Abrir vista de formulario",
+      fixValidationErrorsBeforeSaving: "Corrige los errores de validación antes de guardar",
+      editDisabledReadOnly: "Edición deshabilitada (solo lectura)",
+      editInGrid: "Editar en la grilla",
+      openDatePickerFor: "Abrir selector de fecha para %0",
+      rowValidationErrors: "Errores de validación de la fila %0",
+      serverErrorBadge: "SERVIDOR",
     },
     setSummaryFunction: "Establecer función de resumen",
     removeSummaryFunction: "Eliminar función de resumen",
@@ -355,6 +366,28 @@ const es = {
       selected: "Seleccionado",
       openDatePicker: "Abrir selector de fecha",
       validationError: "Error de validación: corríjalo antes de editar",
+      hasValidationErrors: "Este campo tiene errores de validación",
+      timeInput: "Entrada de hora",
+    },
+    confirmation: {
+      discardTitle: "Descartar cambios",
+      discardMessage: "Tienes cambios sin guardar que se perderán. ¿Seguro que quieres continuar?",
+      discard: "Descartar",
+      keepEditing: "Seguir editando",
+      validationTitle: "Errores de validación",
+      validationMessage:
+        "Se encontraron los siguientes errores de validación:\n\n• %0\n\nCorrige estos errores antes de guardar.",
+      fixErrors: "Corregir errores",
+      saveFailedTitle: "Error al guardar",
+      saveFailedMessage: "No se pudo guardar el registro:\n\n%0\n\n¿Quieres intentarlo de nuevo?",
+      retry: "Reintentar",
+      successTitle: "Éxito",
+      ok: "Aceptar",
+      unsavedTitle: "Cambios sin guardar",
+      unsavedMessage:
+        "Tienes cambios sin guardar en la grilla. Si sales de esta página se descartarán. ¿Quieres continuar?",
+      leavePage: "Salir de la página",
+      stay: "Quedarme",
     },
     editingState: {
       editing: "Editando",
@@ -598,6 +631,8 @@ const es = {
   form: {
     select: {
       placeholder: "Seleccione una opción",
+      selectField: "Seleccionar %0",
+      selectFieldEllipsis: "Seleccionar %0...",
       minCharsHint: "Escribe al menos %0 caracteres para buscar",
     },
     link: {
@@ -616,6 +651,12 @@ const es = {
     richText: {
       fontFamily: "Familia de fuente",
       fontSize: "Tamaño de fuente",
+      alignLeft: "Alinear a la izquierda",
+      alignCenter: "Centrar",
+      alignRight: "Alinear a la derecha",
+      bold: "Negrita",
+      italic: "Cursiva",
+      underline: "Subrayado",
     },
   },
   copilot: {
@@ -991,6 +1032,8 @@ const es = {
       expand: "Expandir",
       drag: "Arrastrar widget",
       configure: "Configurar widget",
+      hide: "Ocultar widget",
+      remove: "Eliminar widget",
       currentPeriod: "Período actual",
     },
     noWidgets: "No hay widgets configurados para este panel.",

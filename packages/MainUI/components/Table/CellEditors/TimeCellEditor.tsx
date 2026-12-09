@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import type React from "react";
 import { useRef, useState, useEffect, useMemo } from "react";
 import type { CellEditorProps } from "../types/inlineEditing";
@@ -31,6 +32,7 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
   shouldAutoFocus,
   field,
 }) => {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [displayValue, setDisplayValue] = useState<string>("");
@@ -112,7 +114,7 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
         disabled={disabled}
         readOnly={disabled}
         className={inputClassNames}
-        aria-label={field?.name || "Time Input"}
+        aria-label={field?.name || t("table.cellEditor.timeInput")}
       />
       {!disabled && (
         <button
