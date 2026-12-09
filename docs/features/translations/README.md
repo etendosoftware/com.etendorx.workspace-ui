@@ -60,6 +60,14 @@ Add the messages `ETMETA_<CODE>_<key>` of that language (`CODE` is the language 
 and enable the language in Classic. The lookup of the texts does not change; the typed `Language` of the code still
 lists the languages of the catalogs, which are the fallback.
 
+## Widgets
+
+The widgets of the home (`etmeta_widget_class`) are data of `com.etendoerp.metadata` with a title and a description in
+English, and the table has no translation table. Their text in another language is a message of the module named after
+the English title in camel case: `ETMETA_ES_widget_title_myFavorites` and `ETMETA_ES_widget_description_myFavorites`
+(`toWidgetMessageKey`, `useWidgetText`). A widget without message, such as one a user created, shows its own text.
+A new widget class needs its messages for each language.
+
 ## What is not moved
 
 Developer-facing error messages, the definitions of the sample reports in `reports/`, font names and texts that

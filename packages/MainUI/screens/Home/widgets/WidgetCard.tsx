@@ -20,6 +20,7 @@
 import { useState } from "react";
 import type { WidgetInstance, WidgetDataResponse } from "@workspaceui/api-client/src/api/dashboard";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useWidgetText } from "@/hooks/useWidgetText";
 import { logger } from "@/utils/logger";
 import WidgetRenderer from "./WidgetRenderer";
 import { WidgetTypeIcon } from "./widgetTypeVisuals";
@@ -157,6 +158,7 @@ export default function WidgetCard({
   onToggleCollapsed,
 }: WidgetCardProps) {
   const { t } = useTranslation();
+  const widgetText = useWidgetText();
   const { isRefreshing, refreshCount, refresh } = useManualRefresh(instance.instanceId, onRefresh);
   const isLocked = instance.layer !== "USER";
   const isCollapsed = instance.collapsed === true;
@@ -181,7 +183,7 @@ export default function WidgetCard({
             <DragIcon data-testid="DragIcon__cb8729" />
           </span>
           <WidgetTypeIcon type={instance.type} data-testid="WidgetTypeIcon__cb8729" />
-          <span className={`text-sm font-semibold ${theme.title} truncate`}>{instance.title}</span>
+          <span className={`text-sm font-semibold ${theme.title} truncate`}>{widgetText("title", instance.title)}</span>
         </span>
         <div className="flex items-center gap-1 shrink-0">
           {onToggleCollapsed && (

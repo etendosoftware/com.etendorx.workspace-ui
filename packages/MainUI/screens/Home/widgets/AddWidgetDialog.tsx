@@ -21,6 +21,7 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WidgetClass } from "@workspaceui/api-client/src/api/dashboard";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useWidgetText } from "@/hooks/useWidgetText";
 import { CloseIcon, SpinnerIcon } from "./icons";
 import WidgetParamFields, { useUrlErrors } from "./WidgetParamFields";
 import { WIDGET_TYPE_COLOR, WIDGET_TYPE_ICONS } from "./widgetTypeVisuals";
@@ -75,6 +76,7 @@ export default function AddWidgetDialog({
   onAdd,
 }: AddWidgetDialogProps) {
   const { t } = useTranslation();
+  const widgetText = useWidgetText();
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<WidgetClass | null>(null);
   const [step, setStep] = useState<"select" | "configure">("select");
@@ -162,7 +164,9 @@ export default function AddWidgetDialog({
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-transparent-neutral-10 shrink-0">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-base font-semibold text-baseline-100" data-testid="AddWidgetDialog__title">
-              {step === "configure" && selected ? selected.title || selected.name : t("dashboard.addWidget.title")}
+              {step === "configure" && selected
+                ? widgetText("title", selected.title || selected.name)
+                : t("dashboard.addWidget.title")}
             </h2>
             <p className="text-xs text-baseline-70">
               {step === "configure" ? t("dashboard.addWidget.configureSubtitle") : t("dashboard.addWidget.subtitle")}
@@ -205,7 +209,7 @@ export default function AddWidgetDialog({
             <div className="flex flex-col gap-4" data-testid="AddWidgetDialog__configure">
               {selected.description && (
                 <p className="text-xs text-baseline-70 leading-relaxed" data-testid="AddWidgetDialog__configure_desc">
-                  {selected.description}
+                  {widgetText("description", selected.description, selected.title || selected.name)}
                 </p>
               )}
               <WidgetParamFields
@@ -287,10 +291,12 @@ export default function AddWidgetDialog({
                         {/* Text */}
                         <div className="flex flex-col gap-1 min-w-0 flex-1">
                           <span className="text-sm font-medium text-baseline-100 leading-snug truncate">
-                            {wc.title || wc.name}
+                            {widgetText("title", wc.title || wc.name)}
                           </span>
                           {wc.description && (
-                            <span className="text-xs text-baseline-70 leading-snug line-clamp-2">{wc.description}</span>
+                            <span className="text-xs text-baseline-70 leading-snug line-clamp-2">
+                              {widgetText("description", wc.description, wc.title || wc.name)}
+                            </span>
                           )}
                           <span
                             className={[

@@ -46,3 +46,23 @@ export const toLocalizedMessageKey = (key: string, language?: string): string | 
   if (!code || code === BASE_LANGUAGE_CODE) return undefined;
   return `${MESSAGE_PREFIX}${code}_${nameOf(key)}`;
 };
+
+/**
+ * Search key of the message with the text of a widget (its title or its description) in a language other than
+ * English. The widgets are data of the module, with their English text: the key is made of the kind and of that text
+ * in camel case, so `My Favorites` in `es_ES` is `ETMETA_ES_widget_title_myFavorites`. English has no message of its
+ * own and a text without message is shown as it is.
+ */
+export const toWidgetMessageKey = (
+  kind: "title" | "description",
+  text: string,
+  language?: string
+): string | undefined => {
+  const code = language?.split("_")[0]?.toUpperCase();
+  if (!code || code === BASE_LANGUAGE_CODE) return undefined;
+  const words = text.match(/[A-Za-z0-9]+/g) ?? [];
+  const name = words
+    .map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase()))
+    .join("");
+  return `${MESSAGE_PREFIX}${code}_widget_${kind}_${name}`;
+};
