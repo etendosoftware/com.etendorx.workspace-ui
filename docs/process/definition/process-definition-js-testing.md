@@ -245,6 +245,7 @@ the classic single-file module, expressed declaratively in metadata.
 | Total legacy JS to migrate (distinct files) | **~7,600 lines · ~250 KB** |
 | Largest files | `ob-aprm-addPayment.js` (1,935 lines), `OBWPACK_PackingComponent.js` (1,033), `OBWPL_ValidateComponent.js` (714) |
 | Difficulty distribution (by lines) | **8 easy** (<100) · **25 medium** (100–500) · **4 hard** (>500) |
+| Status of the §6 rows (2026-12-09) | **31 qa-passed** · 4 component · 1 blocked · 1 invalid (see Updates, 2026-12-09) |
 
 `uipattern` distribution (re-counted 2026-08-10 against `etendodev`, active rows only):
 `OBUIAPP_PickAndExecute` 115 · `A` 96 · **`M` 26** · `OBUIAPP_Report` 11 · `ETRX_RxAction` 1.
@@ -276,43 +277,43 @@ Distribution: **8 easy · 25 medium · 4 hard.**
 
 | # | id | name | signal | mechanisms (signal 1) | difficulty | size (lines · KB) | `.js` file(s) | status |
 |---|---|---|---|---|---|---|---|---|
-| 1 | C044DDAA929E40D780C36154FBB968F7 | Create Invoices from Orders | 1 | `onchangefunction` ×1 | easy | 15 · 0.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/createFromOrders.js` | migrated |
+| 1 | C044DDAA929E40D780C36154FBB968F7 | Create Invoices from Orders | 1 | `onchangefunction` ×1 | easy | 15 · 0.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/createFromOrders.js` | qa-passed |
 | 2 | 31ED9333E46C419D92E9F1B10F821B91 | Clone | 3 |  | easy | 25 · 1.2 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/ob-clone-record.js` | invalid |
-| 3 | 71E00A0E964E43AE81C5AFBCDCA5F87C | Valued Stock Report | 1 | `onchangefunction` ×1 | easy | 27 · 0.7 KB | `modules_core/com.etendoerp.reportvaluationstock/web/com.etendoerp.reportvaluationstock/js/etrvs-onchange.js` | migrated |
-| 4 | B57A0126F38B428F936FA2B52186EB97 | Consulta de Facturas en Verifactu | 1 | `onchangefunction` ×2 | easy | 41 · 1.0 KB | `WebContent/web/com.etendoerp.verifactu/js/etvfac-organization-info.js` ⚠ deploy | migrated |
-| 5 | 45ED6D0400FD42BEA9771C549A9AE8AB | Validate Costing Rule | 1 | `on_load_function`, `clientsidevalidation` | easy | 47 · 1.9 KB | `web/js/validateCostingRuleProcess.js` | migrated |
-| 6 | CC73C4845CDC487395804946EACB225F | Funds Transfer | 1 | `on_load_function`, `onchangefunction` ×1 | easy | 49 · 1.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-fundsTransfer.js` | migrated |
-| 7 | 20D69FFD251A481BA75F33538EDFCF76 | VAT Regularization | 1 | `on_load_function`, `ongridloadfunction` ×1 | easy | 57 · 2.0 KB | `WebContent/web/com.etendoerp.vat.regularization/js/etvatr_regularization_utilities.js` ⚠ deploy | migrated |
-| 8 | B5C942145F354ABEBC9F16235D80D776 | Set New Currency | 1 | `on_load_function`, `clientsidevalidation` | easy | 64 · 2.8 KB | `web/js/checkAvailableCredit.js` | migrated |
-| 9 | 154CB4F9274A479CB38A285E16984539 | Find Transactions to Match | 1,3 | `clientsidevalidation` | medium | 106 · 3.6 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-findTransaction.js` | migrated |
-| 10 | C88AB6CBA1694000AFF5706A31B08AE1 | Select Payments Pick and Edit | 1 | `ongridloadfunction` ×1 | medium | 112 · 3.9 KB ³ | `WebContent/web/org.openbravo.module.remittance/js/ob-rem-utilities.js` ⚠ deploy ³ | migrated |
-| 11 | EB4C4053F3B94A17A08D1DD7E89CEB7E | Aging Balance Process Definition for Payables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `modules_core/org.openbravo.client.application/web/…/js/utilities/ob-onchange-functions.js` ¹ | migrated |
-| 12 | 0D37A9F6109549DEB058373EF2DAEB6A | Aging Balance Process Definition for Receivables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `…/js/utilities/ob-onchange-functions.js` ¹ | migrated |
-| 13 | AB2EFCAABB7B4EC0A9B30CFB82963FB6 | Create Lines From Order | 1 | `on_load_function` | medium | 119 · 3.7 KB | `modules_core/org.openbravo.client.application/web/…/js/procurement/ob-procurement.js` | migrated |
-| 14 | D37588FFC6264BED91FA7611DBFFC679 | Balance Sheet and P&L Structure advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `WebContent/web/com.etendoerp.financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 15 | 56E951BB13A44AFBB642291081613E46 | General Ledger Report Advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 16 | 636EF6F0F8B64E94A8247930569B98CA | Journal Entries Report Advanced | 1 | `onchangefunction` ×2 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 17 | D8E8015B1478473799E47F84796C481C | Trial Balance | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 18 | 99E532BA0306450A839F5DE238375238 | Select Invoices and Orders | 1 | `ongridloadfunction` ×1 | medium | 163 · 5.6 KB (2 files) | `WebContent/web/org.openbravo.module.remittance/js/rem_addinvandord_utilities.js` · `ob-rem-utilities.js` ⚠ deploy | migrated |
+| 3 | 71E00A0E964E43AE81C5AFBCDCA5F87C | Valued Stock Report | 1 | `onchangefunction` ×1 | easy | 27 · 0.7 KB | `modules_core/com.etendoerp.reportvaluationstock/web/com.etendoerp.reportvaluationstock/js/etrvs-onchange.js` | qa-passed |
+| 4 | B57A0126F38B428F936FA2B52186EB97 | Consulta de Facturas en Verifactu | 1 | `onchangefunction` ×2 | easy | 41 · 1.0 KB | `WebContent/web/com.etendoerp.verifactu/js/etvfac-organization-info.js` ⚠ deploy | qa-passed |
+| 5 | 45ED6D0400FD42BEA9771C549A9AE8AB | Validate Costing Rule | 1 | `on_load_function`, `clientsidevalidation` | easy | 47 · 1.9 KB | `web/js/validateCostingRuleProcess.js` | qa-passed |
+| 6 | CC73C4845CDC487395804946EACB225F | Funds Transfer | 1 | `on_load_function`, `onchangefunction` ×1 | easy | 49 · 1.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-fundsTransfer.js` | qa-passed |
+| 7 | 20D69FFD251A481BA75F33538EDFCF76 | VAT Regularization | 1 | `on_load_function`, `ongridloadfunction` ×1 | easy | 57 · 2.0 KB | `WebContent/web/com.etendoerp.vat.regularization/js/etvatr_regularization_utilities.js` ⚠ deploy | qa-passed |
+| 8 | B5C942145F354ABEBC9F16235D80D776 | Set New Currency | 1 | `on_load_function`, `clientsidevalidation` | easy | 64 · 2.8 KB | `web/js/checkAvailableCredit.js` | qa-passed |
+| 9 | 154CB4F9274A479CB38A285E16984539 | Find Transactions to Match | 1,3 | `clientsidevalidation` | medium | 106 · 3.6 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-findTransaction.js` | qa-passed |
+| 10 | C88AB6CBA1694000AFF5706A31B08AE1 | Select Payments Pick and Edit | 1 | `ongridloadfunction` ×1 | medium | 112 · 3.9 KB ³ | `WebContent/web/org.openbravo.module.remittance/js/ob-rem-utilities.js` ⚠ deploy ³ | qa-passed |
+| 11 | EB4C4053F3B94A17A08D1DD7E89CEB7E | Aging Balance Process Definition for Payables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `modules_core/org.openbravo.client.application/web/…/js/utilities/ob-onchange-functions.js` ¹ | qa-passed |
+| 12 | 0D37A9F6109549DEB058373EF2DAEB6A | Aging Balance Process Definition for Receivables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `…/js/utilities/ob-onchange-functions.js` ¹ | qa-passed |
+| 13 | AB2EFCAABB7B4EC0A9B30CFB82963FB6 | Create Lines From Order | 1 | `on_load_function` | medium | 119 · 3.7 KB | `modules_core/org.openbravo.client.application/web/…/js/procurement/ob-procurement.js` | qa-passed |
+| 14 | D37588FFC6264BED91FA7611DBFFC679 | Balance Sheet and P&L Structure advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `WebContent/web/com.etendoerp.financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 15 | 56E951BB13A44AFBB642291081613E46 | General Ledger Report Advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 16 | 636EF6F0F8B64E94A8247930569B98CA | Journal Entries Report Advanced | 1 | `onchangefunction` ×2 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 17 | D8E8015B1478473799E47F84796C481C | Trial Balance | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 18 | 99E532BA0306450A839F5DE238375238 | Select Invoices and Orders | 1 | `ongridloadfunction` ×1 | medium | 163 · 5.6 KB (2 files) | `WebContent/web/org.openbravo.module.remittance/js/rem_addinvandord_utilities.js` · `ob-rem-utilities.js` ⚠ deploy | qa-passed |
 | 19 | B7B1D4F53D4249C5A10D3AD0865D909F | Manage PickingList Action | 3 |  | medium | 173 · 5.6 KB | `WebContent/web/org.openbravo.warehouse.pickinglist/js/OBWPL_Process.js` ⚠ deploy ⁴ | blocked |
-| 20 | 60F1E2DEB1B544908CDD4CF99ACA80EB | Etendo Payment Execution | 1,2 | `onchangefunction` ×2 | medium | 178 · 5.1 KB (2 files) | `modules_core/com.etendoerp.advpaymentmngt/web/com.etendoerp.advpaymentmngt/js/received_in-paid_out-onchange.js` · `…/js/payment-action-popup.js` (signal 2: `EAPM_Popup`) | migrated |
-| 21 | A5A9B914DEAF4C16B028C9D8A4F39A6F | Create Inverse document for Invoice | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/processRecords.js` | migrated |
-| 22 | B4A21A617AD64137BF8C9A6770F65AD2 | Create Inverse document for Order | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁵ |
-| 23 | 8DF818E471394C01A6546A4AB7F5E529 | Process Orders | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁵ |
-| 24 | 33338B1F2C4F499EBA4F5547BE0B2A4E | Process Shipment | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁶ |
-| 25 | 272C8D38EF3245BF882E623CE92AB4E7 | Process Invoices | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁷ |
-| 26 | DF7F70B82C514F639F06495E0B818A53 | Add Credit Payments | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 205 · 6.3 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addpayments.js` ⚠ deploy | migrated |
-| 27 | C4265E27C8134096B49DFBF69369DFC6 | Service Order Line Relation Pick and Edit | 1 | `on_load_function`, `ongridloadfunction` ×1 | medium | 206 · 10.7 KB | `web/js/productServices.js` | migrated ⁸ |
-| 28 | 9C260D0E9C054A6F88AFC8E3B23A0E9A | Add Invoices | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 215 · 6.5 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addinvoices.js` ⚠ deploy | migrated |
-| 29 | E68790A7B65F4D45AB35E2BAE34C1F39 | Add Transaction | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×7 | medium | 216 · 6.2 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-addTransaction.js` | migrated ¹¹ |
+| 20 | 60F1E2DEB1B544908CDD4CF99ACA80EB | Etendo Payment Execution | 1,2 | `onchangefunction` ×2 | medium | 178 · 5.1 KB (2 files) | `modules_core/com.etendoerp.advpaymentmngt/web/com.etendoerp.advpaymentmngt/js/received_in-paid_out-onchange.js` · `…/js/payment-action-popup.js` (signal 2: `EAPM_Popup`) | qa-passed |
+| 21 | A5A9B914DEAF4C16B028C9D8A4F39A6F | Create Inverse document for Invoice | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/processRecords.js` | qa-passed |
+| 22 | B4A21A617AD64137BF8C9A6770F65AD2 | Create Inverse document for Order | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁵ |
+| 23 | 8DF818E471394C01A6546A4AB7F5E529 | Process Orders | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁵ |
+| 24 | 33338B1F2C4F499EBA4F5547BE0B2A4E | Process Shipment | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁶ |
+| 25 | 272C8D38EF3245BF882E623CE92AB4E7 | Process Invoices | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁷ |
+| 26 | DF7F70B82C514F639F06495E0B818A53 | Add Credit Payments | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 205 · 6.3 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addpayments.js` ⚠ deploy | qa-passed |
+| 27 | C4265E27C8134096B49DFBF69369DFC6 | Service Order Line Relation Pick and Edit | 1 | `on_load_function`, `ongridloadfunction` ×1 | medium | 206 · 10.7 KB | `web/js/productServices.js` | qa-passed ⁸ |
+| 28 | 9C260D0E9C054A6F88AFC8E3B23A0E9A | Add Invoices | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 215 · 6.5 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addinvoices.js` ⚠ deploy | qa-passed |
+| 29 | E68790A7B65F4D45AB35E2BAE34C1F39 | Add Transaction | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×7 | medium | 216 · 6.2 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-addTransaction.js` | qa-passed ¹¹ |
 | 30 | A832A5DA28FB4BB391BDE883E928DFC5 | Open Close Periods | 3 |  | medium | 256 · 7.4 KB | `web/js/periodControlStatus.js` | component ⁹ |
-| 31 | FE3A8C134D41488DB3A69837BD54B56A | Manage Variants | 1 | `ongridloadfunction` ×1 | medium | 322 · 10.9 KB | `web/js/productCharacteristicsProcess.js` | migrated |
-| 32 | 86F0B1EBE2BC48E3ACF458768D14CC99 | Match Statement | 1 | `on_load_function`, `clientsidevalidation`, `on_refresh_function` | medium | 377 · 11.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-matchStatement.js` | migrated ¹² |
-| 33 | A2C19D0EF6594D14A64BC62E99A89CC3 | RFC/RTV HQL Pick and Edit Lines | 1 | `on_load_function`, `em_obuiapp_selection` ×2, `em_obuiapp_validator` ×2 | medium | 470 · 14.5 KB | `modules_core/org.openbravo.client.application/web/…/js/return-material/ob-return-material.js` | migrated ¹⁰ |
+| 31 | FE3A8C134D41488DB3A69837BD54B56A | Manage Variants | 1 | `ongridloadfunction` ×1 | medium | 322 · 10.9 KB | `web/js/productCharacteristicsProcess.js` | qa-passed |
+| 32 | 86F0B1EBE2BC48E3ACF458768D14CC99 | Match Statement | 1 | `on_load_function`, `clientsidevalidation`, `on_refresh_function` | medium | 377 · 11.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-matchStatement.js` | qa-passed ¹² |
+| 33 | A2C19D0EF6594D14A64BC62E99A89CC3 | RFC/RTV HQL Pick and Edit Lines | 1 | `on_load_function`, `em_obuiapp_selection` ×2, `em_obuiapp_validator` ×2 | medium | 470 · 14.5 KB | `modules_core/org.openbravo.client.application/web/…/js/return-material/ob-return-material.js` | qa-passed ¹⁰ |
 | 34 | 50D2EB7B24B44EA39C4735AC51CA8E0A | Validate Barcode Action | 3 |  | hard | 714 · 24.3 KB | `WebContent/web/org.openbravo.warehouse.pickinglist/js/OBWPL_ValidateComponent.js` ⚠ deploy | component |
 | 35 | 71DEE8098CE74C939575FF57609952CC | Validate Barcode Action | 3 |  | hard | 1033 · 31.6 KB | `modules/org.openbravo.warehouse.packing/web/org.openbravo.warehouse.packing/js/OBWPACK_PackingComponent.js` | component |
 | 36 | 83AD8A78FB1C4EDBB4A222A276498938 | Manage Packing Action | 3 |  | hard | 1201 · 36.9 KB (2 files) | `…/warehouse.packing/js/OBWPACK_PackingComponent.js` · `OBWPACK_Process.js` | component |
-| 37 | 9BED7889E1034FE68BD85D5D16857320 | Add Payment | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×13, `ongridloadfunction` ×3 | hard | 1935 · 63.2 KB | `modules_core/org.openbravo.advpaymentmngt/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js` | migrated ¹³ |
+| 37 | 9BED7889E1034FE68BD85D5D16857320 | Add Payment | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×13, `ongridloadfunction` ×3 | hard | 1935 · 63.2 KB | `modules_core/org.openbravo.advpaymentmngt/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js` | qa-passed ¹³ |
 
 **Notes:**
 - ¹ `ob-onchange-functions.js` is a **shared core utilities** file; for Aging Balance only the
@@ -1225,3 +1226,56 @@ Scope kept to `id`/`name`/`userName` deliberately — a full-ERP grep of Defined
 (pending manual QA) — see the report's `## Updates`. `3B85498FECA646F19AD0E5D416C36776`
 (GetMiddlewareToken, #50) shares the same `OB.User.id` read; it stayed `blocked` on its other defects
 at the time, and was migrated on 2026-08-19 through the custom-component path (note ³).
+
+### 2026-12-09 — ETC-86 manual test campaign: 31 processes `qa-passed`
+
+**Context.** In ETC-86 the client logic of the §6 processes moved out of the `em_etmeta_*` columns into **one
+`newui/` file per Classic file**, inside each module (`web/<module>/newui/*.js`, listed by its
+`newui/manifest.json` and served by `meta/ui-extensions`). Each file adapts its Classic counterpart and keeps the
+function names the Application Dictionary references, so the platform binds them by their Classic name. The
+target described in §1 and §4 (the six `em_etmeta_*` columns) is therefore superseded for these processes; which
+of those columns are dropped is still to be decided. The platform contract is in
+[`new-javascript-code.md`](./new-javascript-code.md).
+
+**Campaign.** 75 manual cases, run on `etendodev` (F&B International Group Admin) against Classic, between
+2026-12-03 and 2026-12-09. All 75 passed in the end:
+
+| Block | Cases | What they cover |
+|---|---|---|
+| Platform | 7 | Loading of the module files: once at login, revalidation (304), logout/login, a deployed change, a file with a syntax error, a role without System/Client access, an unbound function name |
+| Reports | 14 | Parameter change functions by Classic name: Valued Stock, Aging (payables/receivables), Etendo Payment Execution, Verifactu, Journal Entries / General Ledger / Balance Sheet and P&L advanced, Trial Balance |
+| `com.smf.jobs.defaults` / intercompany | 7 | Process Orders / Shipment / Invoices (onLoad, document action), Create Invoices from Orders, Create Inverse document |
+| Core Pick & Execute | 16 | Create Lines From Order, Manage Variants, RFC/RTV lines (return reason, quantity validator), Service Order Line Relation, Validate Costing Rule, Set New Currency |
+| APRM | 18 | Add Payment (distribution, transaction type change, payment method filter, G/L items, sections, focus, select all), Add Transaction, Find Transactions, Funds Transfer, Match Statement |
+| Bundles | 13 | Generate Bank Payment (PSD2), Add Credit Payments / Add Invoices (settlement), Select Payments / Select Invoices and Orders (remittance), VAT Regularization |
+
+The case-by-case log (steps, data and result) is kept outside the repository, in the ETC-86 test log. The
+processes of the blocks above are marked `qa-passed` in §6 (31 rows). Not covered: Clone (`invalid`), Manage
+PickingList Action (`blocked`) and the four warehouse/manual `component` rows.
+
+**Defects found and fixed during the campaign.** Every fix is generic (Classic parity of the platform) or an
+adaptation of the process file, with unit tests; the ones in core flows also have a Playwright case.
+
+| Case | Defect | Fix |
+|---|---|---|
+| A7 (Add Payment) | Expected Payment and the totals differed from Classic when an invoice shared the document number of the launching record | The launching record is matched by id only (`findMatchingRecord`); Playwright PRCk |
+| A10 (Match Statement) | The matching algorithm never ran: the launching tab context carried display data and Tomcat rejected the URL (400) | `sourceView.getContextInfo()` leaves out display data, as Classic |
+| B12 (Select Invoices and Orders) | Editing Real Payment did not update Total Count | Column functions are found by the field key the grid uses, not only by `hqlName` (HQL-based tables) |
+| A13 (Add Payment) | Changing Transaction Type kept the edited amounts; Classic shows the reselected documents with amount 0 | `transformData` reads the grid of the script scope; rows emptied while a request is in flight are not a delivery; the process file keeps the server amount (decided: as Classic) |
+| A15 (Add Payment G/L items) | Received In and Paid Out could both be non-zero | Classic grid edit item (`item.columnName` = DB column, `item.rowNum`); the row being added is visible to scripts; a script's `setEditValue` also writes the DB column; Playwright PRCk |
+| A16 (Add Payment) | The G/L Items section did not open expanded | Rows delivered selected are the grid's selection when `onGridLoad` runs |
+| A17 (Add Payment) | Focus on Actual Payment redistributed 0 when the field was left | A focused numeric field shows a value set before the user types, so leaving it is not a change; focus back on Actual Payment as Classic; Playwright PRCk |
+
+**Decisions recorded.** Fixes of Classic bugs kept on purpose (Classic resets `OB.ETFRA` when it loads each file of
+the financial reports module, so there only Trial Balance works; the New UI runs all four). Add Payment keeps
+Classic's visible behavior on a transaction type change (amounts back to 0) even though Classic's code intends
+to redistribute them.
+
+**Open defects found, not part of ETC-86** (to be filed): thousands separator appended instead of replacing
+the value; the Organization selector of A2; the `newui` file missing for the settlement's Amount on Invoices
+Settlement; selected rows hidden by a grid filter (Classic shows them); the "+" of Payment in Add Transaction
+leaving Execute disabled (FINe, pre-existing); a confirmed new G/L item row becoming read-only; and three flaky
+Playwright specs (FINd, PROc, PROa) that also fail before ETC-86.
+
+**Automated coverage.** The core process specs (PRC\*, FIN\*, SAL\*, PRO\*, FRM\*) run against `etendobase2`
+after each fix: 78 of 80 pass, the two failures being the pre-existing flaky specs above.
