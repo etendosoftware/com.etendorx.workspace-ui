@@ -14,6 +14,9 @@ jest.mock("@/hooks/useTranslation", () => ({
         "table.actions.cancel": "Cancel",
         "table.actions.editInGrid": "Edit in grid",
         "table.actions.openFormView": "Open form view",
+        "table.actions.rowEditingActions": "Row editing actions",
+        "table.actions.rowActions": "Row actions",
+        "common.cancel": "Cancel",
         "table.actions.saveDisabledErrors": "Fix validation errors before saving",
         "table.actions.validationErrors": "Validation errors present",
       };

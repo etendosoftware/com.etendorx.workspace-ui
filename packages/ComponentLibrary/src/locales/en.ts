@@ -61,6 +61,7 @@ const en = {
     cloneWithChildren: "Clone With Children",
     change: "Change",
     logout: "Log out",
+    remove: "Remove",
   },
   unsavedChanges: {
     promptTitle: "Unsaved changes",
@@ -294,6 +295,7 @@ const en = {
       implicitFilterOn: "Filters applied. Click to remove filters",
       implicitFilterOff: "Filters deactivated. Click to apply filters",
       copy: "Copy!",
+      exitFullscreen: "Exit fullscreen",
     },
     selection: {
       single: "Element selected",
@@ -329,6 +331,9 @@ const en = {
     insertRow: "Insert Row",
     actions: {
       createRecordInGrid: "Create Record in Grid",
+      rowEditingActions: "Row editing actions",
+      rowActions: "Row actions",
+      openFormView: "Open form view",
     },
     setSummaryFunction: "Set summary function",
     removeSummaryFunction: "Remove summary function",
@@ -342,6 +347,18 @@ const en = {
       count: "Count",
       sum: "Sum",
       avg: "Avg",
+    },
+    cellEditor: {
+      selected: "Selected",
+      openDatePicker: "Open date picker",
+      validationError: "Validation error - please fix before editing",
+    },
+    editingState: {
+      editing: "Editing",
+    },
+    columns: {
+      navigateToWindow: "Navigate to referenced window",
+      navigateToRecord: "Navigate to referenced record",
     },
   },
   navigation: {
@@ -395,11 +412,16 @@ const en = {
       linkSuccess: "Account linked successfully",
       linkError: "Failed to link account",
       configSaveError: "Failed to save profile configuration",
+      backgroundAlt: "Background gradient",
     },
+    copilotTooltip: "Copilot",
   },
   breadcrumb: {
     home: "Home",
     newRecord: "Creating a new Record",
+    showHidden: "Show hidden breadcrumb items",
+    goBack: "Go back",
+    label: "Breadcrumb",
   },
   process: {
     confirmationMessage: "Want to execute this process?",
@@ -461,6 +483,9 @@ const en = {
         unreachable: "The middleware could not be reached. Contact the system administrator.",
       },
     },
+    defaultsError: "Process defaults error",
+    previousBox: "Previous box",
+    nextBox: "Next box",
   },
   drawer: {
     recentlyViewed: "Recently Viewed",
@@ -576,6 +601,11 @@ const en = {
       invalid: "Enter a valid arithmetic expression, e.g. =2*5",
     },
     saving: "Saving...",
+    encryptedField: "Encrypted field",
+    richText: {
+      fontFamily: "Font family",
+      fontSize: "Font size",
+    },
   },
   copilot: {
     copilotProfile: "Copilot Profile",
@@ -595,9 +625,11 @@ const en = {
       learnMoreText: "Learn more about Copilot →",
       filterPlaceholder: "Filter profiles...",
       toggleFeaturedFilter: "Show only featured profiles",
+      loadingAssistants: "Loading assistants...",
     },
     messageInput: {
       placeholder: "Chat with Copilot...",
+      attachFiles: "Attach files",
     },
     messageList: {
       contextRecords: "Selected Context",
@@ -666,6 +698,7 @@ const en = {
     dashboard: "Dashboard",
     closeWindow: "Close Window",
     showTabs: "Show Tabs",
+    label: "Primary tabs",
   },
   multiselect: {
     searchPlaceholder: "Search...",
@@ -815,6 +848,12 @@ const en = {
       and: "AND",
       or: "OR",
     },
+    search: "Search...",
+    noOptions: "No options found",
+    select: "Select...",
+    remove: "Remove",
+    removeGroup: "Remove group",
+    appliedFilters: "Applied filters:",
   },
   pickValidate: {
     title: "Pick & Validate",
@@ -881,10 +920,8 @@ const en = {
         ALLOWED_MINIMUM: "The minimum image size is %0x%1 pixels.",
         ALLOWED_MAXIMUM: "The maximum image size is %0x%1 pixels.",
         RECOMMENDED: "For the best fit, it is recommended to use an image of exactly %0x%1 pixels.",
-        RECOMMENDED_MINIMUM:
-          "For the best fit, it is recommended to use an image of at least %0x%1 pixels.",
-        RECOMMENDED_MAXIMUM:
-          "For the best fit, it is recommended to use an image equal or smaller than %0x%1 pixels.",
+        RECOMMENDED_MINIMUM: "For the best fit, it is recommended to use an image of at least %0x%1 pixels.",
+        RECOMMENDED_MAXIMUM: "For the best fit, it is recommended to use an image equal or smaller than %0x%1 pixels.",
         RESIZE_NOASPECTRATIO:
           "The image will be resized to %0x%1 pixels. To avoid distortion, it is recommended to upload an image with the same aspect ratio.",
         RESIZE_ASPECTRATIO:
@@ -895,8 +932,7 @@ const en = {
       error: {
         WRONGFORMAT: "Unsupported file format.\nSupported file formats are JPG, PNG, GIF, BMP and SVG.",
         ERROR_UPLOADING: "Error uploading image: %0",
-        ALLOWED:
-          "The size of the uploaded image (%0x%1 pixels) is different than the required size (%2x%3 pixels).",
+        ALLOWED: "The size of the uploaded image (%0x%1 pixels) is different than the required size (%2x%3 pixels).",
         ALLOWED_MINIMUM:
           "The size of the uploaded image (%0x%1 pixels) is smaller than the required minimum size (%2x%3 pixels).",
         ALLOWED_MAXIMUM:
@@ -913,6 +949,7 @@ const en = {
           "Your %0x%1 pixels uploaded image is going to be resized automatically to %2x%3 pixels.\nThis could result in a loss of image quality.\n\nDo you want to continue?",
       },
     },
+    selectedItemAlt: "Selected item",
   },
   dashboard: {
     title: "Dashboard",
@@ -946,6 +983,9 @@ const en = {
       refresh: "Refresh",
       collapse: "Collapse",
       expand: "Expand",
+      drag: "Drag widget",
+      configure: "Configure widget",
+      currentPeriod: "Current period",
     },
     noWidgets: "No widgets configured for this dashboard.",
     loadError: "Could not load the dashboard. Please try again.",
@@ -1023,6 +1063,9 @@ const en = {
     selectTemplate: "Select a template",
     successMessage: "Email sent successfully",
     errorMessage: "Failed to send email",
+    fileName: "File name",
+    archive: "Archive",
+    removeAttachment: "Remove attachment",
   },
   formPersonalization: {
     title: "Personalize Form",
@@ -1098,6 +1141,15 @@ const en = {
     toast: {
       failed: 'Process "%0" failed',
     },
+  },
+  attributeSetInstance: {
+    lotName: "Lot name",
+    serialNumber: "Serial number",
+    expirationDate: "Expiration date",
+    guaranteeDate: "Guarantee date",
+  },
+  tabs: {
+    label: "Tabs",
   },
 };
 

@@ -2,6 +2,7 @@ import { useCallback, useRef, useEffect } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import DOMPurify from "dompurify";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface RichTextSelectorProps {
   field: Field;
@@ -126,6 +127,7 @@ const selectClass =
 const buttonClass = "px-2 py-1 text-xs font-medium text-gray-600 rounded hover:bg-gray-200 transition-colors";
 
 const RichTextSelector = ({ field, isReadOnly }: RichTextSelectorProps) => {
+  const { t } = useTranslation();
   const { setValue } = useFormContext();
   const editorRef = useRef<HTMLDivElement>(null);
   const fieldName = field.hqlName || field.columnName;
@@ -194,7 +196,7 @@ const RichTextSelector = ({ field, isReadOnly }: RichTextSelectorProps) => {
             if (e.target.value) applyCommand("fontName", e.target.value);
           }}
           defaultValue=""
-          aria-label="Font family"
+          aria-label={t("form.richText.fontFamily")}
           data-testid="RichTextSelector__toolbar__fontName">
           <option value="" disabled>
             Font
@@ -212,7 +214,7 @@ const RichTextSelector = ({ field, isReadOnly }: RichTextSelectorProps) => {
             if (e.target.value) applyCommand("fontSize", e.target.value);
           }}
           defaultValue=""
-          aria-label="Font size"
+          aria-label={t("form.richText.fontSize")}
           data-testid="RichTextSelector__toolbar__fontSize">
           <option value="" disabled>
             Size

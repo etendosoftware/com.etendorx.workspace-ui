@@ -39,6 +39,7 @@ import { useSelected } from "@/hooks/useSelected";
 import { useLanguage } from "@/contexts/language";
 import { COMBO_TABLE_DATASOURCE } from "@/hooks/datasource/constants";
 import { addRowContextToParams, buildCellEditorField, buildGridRowContext } from "./utils/gridCellContext";
+import { useTranslation } from "@/hooks/useTranslation";
 
 // Field name used to attach the user's incremental search query as a criteria
 // to selector-definition-backed datasource fetches. Matches the column shown in
@@ -241,6 +242,7 @@ const GridCellEditorBase = ({
   forceError,
   onCellEdit,
 }: GridCellEditorProps) => {
+  const { t } = useTranslation();
   const { effectiveRecordValuesRef, parametersRef, tabId, tab, session, fieldReadOnlyMap, shouldSendOrg } =
     useWindowReferenceGridContext();
   const { graph } = useSelected();
@@ -505,7 +507,7 @@ const GridCellEditorBase = ({
           <IconButton
             onClick={() => setIsSearchModalOpen(true)}
             className="w-8 h-8 flex-shrink-0"
-            tooltip="Search"
+            tooltip={t("table.tooltips.search")}
             tooltipPosition="top"
             data-testid={`grid-cell-search-${col.columnName}`}>
             <SearchIcon className="w-5 h-5 fill-current" data-testid="SearchIcon__618d78" />

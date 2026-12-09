@@ -1,4 +1,5 @@
 import React, { Component, type ErrorInfo, type ReactNode } from "react";
+import { useTranslation } from "@/hooks/useTranslation";
 import { logger } from "@/utils/logger";
 
 interface ProcessDefaultsErrorBoundaryProps {
@@ -18,6 +19,12 @@ interface ProcessDefaultsErrorBoundaryState {
  * Error boundary specifically for process defaults functionality
  * Provides graceful error handling and recovery options
  */
+/** Title of the default error panel: a function component, as the boundary is a class and cannot use the hook. */
+const DefaultsErrorTitle = () => {
+  const { t } = useTranslation();
+  return <h3 className="text-sm font-medium text-red-800">{t("processModal.defaultsError")}</h3>;
+};
+
 export class ProcessDefaultsErrorBoundary extends Component<
   ProcessDefaultsErrorBoundaryProps,
   ProcessDefaultsErrorBoundaryState
@@ -118,7 +125,7 @@ export class ProcessDefaultsErrorBoundary extends Component<
                 </svg>
               </div>
               <div className="flex-1">
-                <h3 className="text-sm font-medium text-red-800">Process Defaults Error</h3>
+                <DefaultsErrorTitle />
                 <p className="mt-1 text-sm text-red-700">
                   Failed to load default values for this process. You can continue without defaults or try again.
                 </p>

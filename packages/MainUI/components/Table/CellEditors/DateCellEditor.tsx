@@ -21,6 +21,7 @@ import type { CellEditorProps } from "../types/inlineEditing";
 import { useKeyboardNavigation } from "../utils/keyboardNavigation";
 import { formatClassicDate, getLocaleDatePlaceholder } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import CalendarIcon from "../../../../ComponentLibrary/src/assets/icons/calendar.svg";
+import { useTranslation } from "@/hooks/useTranslation";
 
 /**
  * Date input editor for date/datetime fields
@@ -41,6 +42,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const visibleInputRef = useRef<HTMLInputElement>(null);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const [displayValue, setDisplayValue] = useState<string>("");
@@ -287,7 +289,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
         onClick={handleCalendarClick}
         disabled={disabled}
         className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center justify-center text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        aria-label="Open date picker">
+        aria-label={t("table.cellEditor.openDatePicker")}>
         <CalendarIcon fill="currentColor" className="h-4 w-4" data-testid={"CalendarIcon__" + field.id} />
       </button>
       {/* Show validation error message */}

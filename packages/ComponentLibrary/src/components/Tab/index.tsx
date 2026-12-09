@@ -24,8 +24,10 @@ import { useTheme } from "@mui/material";
 
 interface TabsMUIProps {
   tabArray: TabContent[];
+  /** Accessible name of the tab list. */
+  ariaLabel?: string;
 }
-const TabsMUI = ({ tabArray }: TabsMUIProps) => {
+const TabsMUI = ({ tabArray, ariaLabel = "Tabs" }: TabsMUIProps) => {
   const [value, setValue] = useState("0");
   const theme = useTheme();
 
@@ -39,7 +41,7 @@ const TabsMUI = ({ tabArray }: TabsMUIProps) => {
         <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
           <TabList
             onChange={handleChange}
-            aria-label="lab API tabs example"
+            aria-label={ariaLabel}
             textColor="primary"
             indicatorColor="primary"
             variant="scrollable"

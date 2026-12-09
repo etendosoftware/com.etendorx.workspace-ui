@@ -373,7 +373,7 @@ const MultiSelect = memo(function MultiSelectCmp({
               {!isReadOnly && (
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={t("common.remove")}
                   tabIndex={NOT_TABBABLE}
                   onClick={(e) => {
                     e.stopPropagation();

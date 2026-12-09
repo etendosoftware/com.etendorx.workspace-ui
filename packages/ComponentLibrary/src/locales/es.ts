@@ -60,6 +60,7 @@ const es = {
     cloneWithChildren: "Clonar con hijos",
     change: "Cambiar",
     logout: "Cerrar sesión",
+    remove: "Quitar",
   },
   unsavedChanges: {
     promptTitle: "Cambios sin guardar",
@@ -295,6 +296,7 @@ const es = {
       implicitFilterOn: "Filtros aplicados. Click para quitar filtros",
       implicitFilterOff: "Filtros desactivados. Click para aplicar filtros",
       copy: "¡Copiado!",
+      exitFullscreen: "Salir de pantalla completa",
     },
     selection: {
       single: "Elemento selecccionado",
@@ -331,6 +333,9 @@ const es = {
     insertRow: "Insertar Fila",
     actions: {
       createRecordInGrid: "Crear Registro en Grilla",
+      rowEditingActions: "Acciones de edición de la fila",
+      rowActions: "Acciones de la fila",
+      openFormView: "Abrir vista de formulario",
     },
     setSummaryFunction: "Establecer función de resumen",
     removeSummaryFunction: "Eliminar función de resumen",
@@ -345,6 +350,18 @@ const es = {
       count: "Recuento",
       sum: "Suma",
       avg: "Promedio",
+    },
+    cellEditor: {
+      selected: "Seleccionado",
+      openDatePicker: "Abrir selector de fecha",
+      validationError: "Error de validación: corríjalo antes de editar",
+    },
+    editingState: {
+      editing: "Editando",
+    },
+    columns: {
+      navigateToWindow: "Ir a la ventana referenciada",
+      navigateToRecord: "Ir al registro referenciado",
     },
   },
   navigation: {
@@ -403,11 +420,16 @@ const es = {
       linkSuccess: "Cuenta vinculada correctamente",
       linkError: "No se pudo vincular la cuenta",
       configSaveError: "No se pudo guardar la configuración del perfil",
+      backgroundAlt: "Fondo degradado",
     },
+    copilotTooltip: "Copilot",
   },
   breadcrumb: {
     home: "Inicio",
     newRecord: "Crando un nuevo registro",
+    showHidden: "Mostrar los elementos ocultos de la ruta",
+    goBack: "Volver",
+    label: "Ruta de navegación",
   },
   process: {
     confirmationMessage: "¿Deseas ejecutar este proceso?",
@@ -468,6 +490,9 @@ const es = {
         unreachable: "No se pudo contactar al middleware. Contacta al administrador del sistema.",
       },
     },
+    defaultsError: "Error en los valores por defecto del proceso",
+    previousBox: "Caja anterior",
+    nextBox: "Caja siguiente",
   },
   drawer: {
     recentlyViewed: "Visto recientemente",
@@ -587,6 +612,11 @@ const es = {
       invalid: "Ingrese una expresión aritmética válida, p. ej. =2*5",
     },
     saving: "Guardando...",
+    encryptedField: "Campo cifrado",
+    richText: {
+      fontFamily: "Familia de fuente",
+      fontSize: "Tamaño de fuente",
+    },
   },
   copilot: {
     copilotProfile: "Perfil Copilot",
@@ -606,9 +636,11 @@ const es = {
       learnMoreText: "Conoce más sobre Copilot →",
       filterPlaceholder: "Filtrar perfiles...",
       toggleFeaturedFilter: "Mostrar solo perfiles destacados",
+      loadingAssistants: "Cargando asistentes...",
     },
     messageInput: {
       placeholder: "Conversa con Copilot...",
+      attachFiles: "Adjuntar archivos",
     },
     messageList: {
       contextRecords: "Contexto seleccionado",
@@ -677,6 +709,7 @@ const es = {
     dashboard: "Panel",
     closeWindow: "Cerrar ventana",
     showTabs: "Mostrar pestañas",
+    label: "Pestañas principales",
   },
   multiselect: {
     searchPlaceholder: "Buscar...",
@@ -821,6 +854,12 @@ const es = {
       and: "Y",
       or: "O",
     },
+    search: "Buscar...",
+    noOptions: "No se encontraron opciones",
+    select: "Seleccionar...",
+    remove: "Eliminar",
+    removeGroup: "Eliminar grupo",
+    appliedFilters: "Filtros aplicados:",
   },
   pickValidate: {
     title: "Pick & Validar",
@@ -886,12 +925,9 @@ const es = {
         ALLOWED: "El tamaño de la imagen debe ser exactamente %0x%1 píxeles.",
         ALLOWED_MINIMUM: "El tamaño mínimo de la imagen es %0x%1 píxeles.",
         ALLOWED_MAXIMUM: "El tamaño máximo de la imagen es %0x%1 píxeles.",
-        RECOMMENDED:
-          "Para un mejor resultado, se recomienda usar una imagen de exactamente %0x%1 píxeles.",
-        RECOMMENDED_MINIMUM:
-          "Para un mejor resultado, se recomienda usar una imagen de al menos %0x%1 píxeles.",
-        RECOMMENDED_MAXIMUM:
-          "Para un mejor resultado, se recomienda usar una imagen de %0x%1 píxeles o menos.",
+        RECOMMENDED: "Para un mejor resultado, se recomienda usar una imagen de exactamente %0x%1 píxeles.",
+        RECOMMENDED_MINIMUM: "Para un mejor resultado, se recomienda usar una imagen de al menos %0x%1 píxeles.",
+        RECOMMENDED_MAXIMUM: "Para un mejor resultado, se recomienda usar una imagen de %0x%1 píxeles o menos.",
         RESIZE_NOASPECTRATIO:
           "La imagen será redimensionada a %0x%1 píxeles. Para evitar distorsión, se recomienda subir una imagen con la misma proporción.",
         RESIZE_ASPECTRATIO:
@@ -902,8 +938,7 @@ const es = {
       error: {
         WRONGFORMAT: "Formato de archivo no compatible.\nLos formatos soportados son JPG, PNG, GIF, BMP y SVG.",
         ERROR_UPLOADING: "Error al subir la imagen: %0",
-        ALLOWED:
-          "El tamaño de la imagen cargada (%0x%1 píxeles) no coincide con el tamaño requerido (%2x%3 píxeles).",
+        ALLOWED: "El tamaño de la imagen cargada (%0x%1 píxeles) no coincide con el tamaño requerido (%2x%3 píxeles).",
         ALLOWED_MINIMUM:
           "El tamaño de la imagen cargada (%0x%1 píxeles) es menor que el tamaño mínimo requerido (%2x%3 píxeles).",
         ALLOWED_MAXIMUM:
@@ -920,6 +955,7 @@ const es = {
           "La imagen cargada de %0x%1 píxeles será redimensionada automáticamente a %2x%3 píxeles.\nEsto puede resultar en una pérdida de calidad de imagen.\n\n¿Desea continuar?",
       },
     },
+    selectedItemAlt: "Elemento seleccionado",
   },
   dashboard: {
     title: "Panel",
@@ -953,6 +989,9 @@ const es = {
       refresh: "Actualizar",
       collapse: "Contraer",
       expand: "Expandir",
+      drag: "Arrastrar widget",
+      configure: "Configurar widget",
+      currentPeriod: "Período actual",
     },
     noWidgets: "No hay widgets configurados para este panel.",
     loadError: "No se pudo cargar el panel. Intente nuevamente.",
@@ -1031,6 +1070,9 @@ const es = {
     selectTemplate: "Seleccionar plantilla",
     successMessage: "Email enviado correctamente",
     errorMessage: "Error al enviar el email",
+    fileName: "Nombre del archivo",
+    archive: "Archivar",
+    removeAttachment: "Quitar adjunto",
   },
   formPersonalization: {
     title: "Personalizar formulario",
@@ -1107,6 +1149,15 @@ const es = {
     toast: {
       failed: 'El proceso "%0" terminó con error',
     },
+  },
+  attributeSetInstance: {
+    lotName: "Nombre del lote",
+    serialNumber: "Número de serie",
+    expirationDate: "Fecha de caducidad",
+    guaranteeDate: "Fecha de garantía",
+  },
+  tabs: {
+    label: "Pestañas",
   },
 };
 

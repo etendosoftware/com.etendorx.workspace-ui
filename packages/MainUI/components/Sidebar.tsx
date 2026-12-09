@@ -258,6 +258,7 @@ export default function Sidebar() {
           title={t("common.etendo")}
           menuToggleLabels={{ open: t("drawer.openMenu"), close: t("drawer.closeMenu") }}
           searchLabel={t("drawer.search")}
+          searchPlaceholder={t("table.tooltips.search")}
           items={menu}
           onClick={handleClick}
           onReportClick={handleClick}

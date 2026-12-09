@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { parseCsvIds, parseCsvIdentifiers, toCsv, toCsvIdentifiers } from "@/utils/form/selectors/multiSelectorCsv";
 import SelectorModal from "./SelectorModal";
+import { useTranslation } from "@/hooks/useTranslation";
 
 type MultiRecordSelectorProps = {
   field: Field;
@@ -28,6 +29,7 @@ const IDENTIFIER_SUFFIX = "$_identifier";
  * fetch is intentionally out of scope here.
  */
 const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorProps) => {
+  const { t } = useTranslation();
   const { setValue } = useFormContext();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -104,7 +106,7 @@ const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorP
           <IconButton
             onClick={() => setIsModalOpen(true)}
             className="w-8 h-8 flex-shrink-0"
-            tooltip="Search"
+            tooltip={t("table.tooltips.search")}
             tooltipPosition="top"
             data-testid={`MultiRecordSelectorOpen__${field.id}`}>
             <SearchIcon className="w-5 h-5 fill-current" data-testid={"SearchIcon__" + field.id} />

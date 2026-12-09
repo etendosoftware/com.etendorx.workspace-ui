@@ -304,6 +304,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
   tabFields,
   parentContext,
 }) => {
+  const { t } = useTranslation();
   const currentValue =
     fieldKey in editingData.modifiedData ? editingData.modifiedData[fieldKey] : editingData.originalData[fieldKey];
 
@@ -333,7 +334,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
       <React.Suspense
         fallback={
           <div className="inline-edit-loading">
-            <span className="text-gray-500 text-sm">Loading...</span>
+            <span className="text-gray-500 text-sm">{t("common.loading")}</span>
           </div>
         }>
         <CellEditorFactory
@@ -844,7 +845,7 @@ const renderGridTopToolbar = ({
           type="button"
           onClick={() => mrtTable.setIsFullScreen(false)}
           className="ml-1 p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-900 text-lg leading-none"
-          aria-label="Exit fullscreen">
+          aria-label={t("table.tooltips.exitFullscreen")}>
           ✕
         </button>
       </div>

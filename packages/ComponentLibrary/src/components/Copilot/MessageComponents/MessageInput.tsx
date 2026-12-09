@@ -160,7 +160,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
           multiple
           onChange={handleFileChange}
           className="hidden"
-          aria-label="Attach files"
+          aria-label={translations?.attachFiles ?? "Attach files"}
         />
 
         <textarea

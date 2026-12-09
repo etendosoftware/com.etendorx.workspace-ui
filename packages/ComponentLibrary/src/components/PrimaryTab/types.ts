@@ -29,4 +29,6 @@ export interface PrimaryTabsProps {
   tabs: TabItem[];
   onChange?: (tabId: string) => void;
   selectedTab?: string;
+  /** Accessible name of the tab list. */
+  ariaLabel?: string;
 }

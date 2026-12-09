@@ -325,6 +325,11 @@ const AppBreadcrumb: React.FC<BreadcrumbProps> = ({ allTabs }) => {
         onHomeClick={handleHomeClick}
         onBackClick={handleBackClick}
         afterFirstItem={favoriteButton}
+        labels={{
+          breadcrumb: t("breadcrumb.label"),
+          goBack: t("breadcrumb.goBack"),
+          showHidden: t("breadcrumb.showHidden"),
+        }}
         items={breadcrumbItems || []}
         data-testid="Breadcrumb__50ef19"
       />

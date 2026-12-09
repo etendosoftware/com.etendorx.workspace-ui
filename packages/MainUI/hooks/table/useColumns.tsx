@@ -396,7 +396,7 @@ export const useColumns = (tab: Tab, options?: UseColumnsOptions) => {
               <button
                 type="button"
                 tabIndex={0}
-                aria-label="Navigate to referenced window"
+                aria-label={t("table.columns.navigateToWindow")}
                 className={`${CELL_LINK_CLASSES} ${usePlainLinkStyle ? "text-(--ui-link) hover:underline" : ""}`}
                 onClick={(e) => {
                   const selectedId = String(selectedRecordId ?? "");
@@ -479,7 +479,7 @@ export const useColumns = (tab: Tab, options?: UseColumnsOptions) => {
               <button
                 type="button"
                 tabIndex={0}
-                aria-label="Navigate to referenced record"
+                aria-label={t("table.columns.navigateToRecord")}
                 className={`${CELL_LINK_CLASSES} text-(--ui-link) hover:underline`}
                 onClick={(e) => {
                   e.stopPropagation();

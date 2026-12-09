@@ -28,6 +28,7 @@ import CheckIcon from "../../../ComponentLibrary/src/assets/icons/check.svg";
 import XIcon from "../../../ComponentLibrary/src/assets/icons/x.svg";
 import ExternalLinkIcon from "../../../ComponentLibrary/src/assets/icons/external-link.svg";
 import AlertCircleIcon from "../../../ComponentLibrary/src/assets/icons/alert-circle.svg";
+import { useTranslation } from "@/hooks/useTranslation";
 
 /**
  * Row action buttons. Transparent at rest: the default white circle of the icon button looked like a hover
@@ -77,6 +78,7 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
   onOpenForm,
   uIPattern,
 }) => {
+  const { t } = useTranslation();
   const isReadOnly = uIPattern === UIPatternEnum.READ_ONLY;
   const getErrorTooltip = (): string => {
     if (!validationErrors) return "Validation errors present";
@@ -107,7 +109,7 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
     const cancelButtonAttrs = generateAriaAttributes.actionButton("Cancel", String(row.original.id), isSaving);
 
     return (
-      <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label="Row editing actions">
+      <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label={t("table.actions.rowEditingActions")}>
         <IconButton
           onClick={onSave}
           disabled={isSaving || hasErrors}
@@ -128,7 +130,7 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
         <IconButton
           onClick={onCancel}
           disabled={isSaving}
-          title="Cancel"
+          title={t("common.cancel")}
           className={`${ROW_ACTION_BUTTON_CLASSES} border border-gray-200 text-red-600 hover:text-red-800 hover:bg-red-200 transition-colors duration-200`}
           data-testid={`cancel-button-${String(row.original.id)}`}
           {...cancelButtonAttrs}>
@@ -154,7 +156,7 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
   const formButtonAttrs = generateAriaAttributes.actionButton("Open form view", String(row.original.id));
 
   return (
-    <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label="Row actions">
+    <fieldset className="flex items-center justify-center gap-1 min-w-[80px]" aria-label={t("table.actions.rowActions")}>
       <IconButton
         onClick={onEdit}
         disabled={isReadOnly}
@@ -166,7 +168,7 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
       </IconButton>
       <IconButton
         onClick={onOpenForm}
-        title="Open form view"
+        title={t("table.actions.openFormView")}
         className={`${ROW_ACTION_BUTTON_CLASSES} text-gray-600`}
         data-testid={`form-button-${String(row.original.id)}`}
         {...formButtonAttrs}>

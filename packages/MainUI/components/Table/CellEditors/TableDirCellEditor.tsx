@@ -582,7 +582,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
                 width={16}
                 height={16}
                 className={SELECTED_CHECK_CLASSES}
-                aria-label="Selected"
+                aria-label={t("table.cellEditor.selected")}
                 data-testid={`Image__${field.id}`}
               />
             )}
@@ -687,7 +687,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
                   width={16}
                   height={16}
                   className={SELECTED_CHECK_CLASSES}
-                  aria-label="Selected"
+                  aria-label={t("table.cellEditor.selected")}
                   data-testid={"Image__" + field.id}
                 />
               )}

@@ -164,7 +164,7 @@ const EmailSendModal: React.FC<EmailSendModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-1 rounded-full hover:bg-(--color-baseline-10)"
-              aria-label="Close">
+              aria-label={t("common.close")}>
               <CloseIcon className="w-4 h-4" data-testid="CloseIcon__387282" />
             </button>
           </div>
@@ -413,8 +413,8 @@ const EmailSendModal: React.FC<EmailSendModalProps> = ({
                 <table className="w-full border border-gray-200 text-sm rounded-md overflow-hidden">
                   <thead>
                     <tr className="bg-gray-50">
-                      <th className="text-left px-3 py-1 border-b border-gray-200 font-semibold">File name</th>
-                      <th className="text-center px-3 py-1 border-b border-gray-200 font-semibold w-20">Archive</th>
+                      <th className="text-left px-3 py-1 border-b border-gray-200 font-semibold">{t("email.fileName")}</th>
+                      <th className="text-center px-3 py-1 border-b border-gray-200 font-semibold w-20">{t("email.archive")}</th>
                       <th className="w-8 border-b border-gray-200" />
                     </tr>
                   </thead>
@@ -452,7 +452,7 @@ const EmailSendModal: React.FC<EmailSendModalProps> = ({
                             type="button"
                             onClick={() => handleRemoveRecordAttachment(att.id)}
                             className="p-1 text-gray-400 hover:text-red-500 rounded"
-                            aria-label="Remove attachment">
+                            aria-label={t("email.removeAttachment")}>
                             <CloseIcon className="w-3 h-3" data-testid="CloseIcon__387282" />
                           </button>
                         </td>
@@ -468,7 +468,7 @@ const EmailSendModal: React.FC<EmailSendModalProps> = ({
                             type="button"
                             onClick={() => handleRemoveLocalFile(idx)}
                             className="p-1 text-gray-400 hover:text-red-500 rounded"
-                            aria-label="Remove attachment">
+                            aria-label={t("email.removeAttachment")}>
                             <CloseIcon className="w-3 h-3" data-testid="CloseIcon__387282" />
                           </button>
                         </td>

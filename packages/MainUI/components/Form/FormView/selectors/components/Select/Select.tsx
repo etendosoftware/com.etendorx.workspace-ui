@@ -523,7 +523,7 @@ function SelectCmp({
                 onKeyDown={(e) => handleKeyboardActivation(e, () => handleClear(e as unknown as React.MouseEvent))}
                 className={clearButtonClassNames}
                 tabIndex={NOT_TABBABLE}
-                aria-label="Clear selection">
+                aria-label={t("multiselect.clearSelection")}>
                 <XIcon data-testid={`XIcon__${field.id}`} />
               </button>
             )}

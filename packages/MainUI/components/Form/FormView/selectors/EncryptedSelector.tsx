@@ -17,6 +17,7 @@
 
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { PasswordSelector } from "./PasswordSelector";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface EncryptedSelectorProps {
   field: Field;
@@ -35,11 +36,12 @@ const MASKED_DISPLAY = "●●●●●●";
  *   - deencryptable=false: always masked, no toggle.
  */
 export function EncryptedSelector({ field, isReadOnly, deencryptable }: EncryptedSelectorProps) {
+  const { t } = useTranslation();
   if (isReadOnly) {
     return (
       <span
         className="text-sm select-none tracking-widest"
-        aria-label="encrypted field"
+        aria-label={t("form.encryptedField")}
         data-testid={`EncryptedSelector__masked__${field.id}`}>
         {MASKED_DISPLAY}
       </span>

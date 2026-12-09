@@ -125,7 +125,7 @@ export const AddAttachmentModal = ({
             {previewUrl && (
               <div className="mb-3 flex justify-center bg-white rounded border border-gray-100 overflow-hidden h-[150px]">
                 {selectedFile?.type.startsWith("image/") && (
-                  <img src={previewUrl} alt="Preview" className="max-h-full max-w-full object-contain" />
+                  <img src={previewUrl} alt={t("image.preview.altText")} className="max-h-full max-w-full object-contain" />
                 )}
 
                 {selectedFile?.type === "application/pdf" && (

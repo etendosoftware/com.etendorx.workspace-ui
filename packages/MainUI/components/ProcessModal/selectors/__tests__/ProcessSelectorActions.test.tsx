@@ -62,8 +62,8 @@ const FIELD_NAME = "Payment";
 const PROCESS_ID = "E68790A7B65F4D45AB35E2BAE34C1F39";
 const ADD_PROCESS_ID = "9BED7889E1034FE68BD85D5D16857320";
 const PAYMENT_ID = "PAY-1";
-const SEARCH_BUTTON = { name: "Search" };
-const ADD_BUTTON = { name: "Add" };
+const SEARCH_BUTTON = { name: "table.tooltips.search" };
+const ADD_BUTTON = { name: "dashboard.addWidget.add" };
 const PROCESS_CONTEXT = { processId: PROCESS_ID, values: { trxtype: "BPW", fin_payment_id: "" } };
 
 const buildField = (selector: Record<string, unknown>): Field =>
