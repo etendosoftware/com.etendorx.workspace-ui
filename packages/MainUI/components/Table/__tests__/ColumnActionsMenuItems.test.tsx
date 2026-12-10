@@ -103,6 +103,21 @@ describe("buildColumnActionsMenuItems", () => {
     expect(closeMenu).toHaveBeenCalled();
   });
 
+  it("offers no summary items when the tab does not allow summary functions, as classic", () => {
+    renderItems({ allowSummaries: false, activeSummary: { [COLUMN_ID]: "sum" } });
+
+    expect(screen.getByTestId("internal-item")).toBeInTheDocument();
+    expect(screen.queryByText("table.setSummaryFunction")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(REMOVE_SUMMARY_ITEM)).not.toBeInTheDocument();
+  });
+
+  it("keeps the grouping items when the tab does not allow summary functions", () => {
+    renderItems({ allowSummaries: false, grouping: makeGrouping() });
+
+    expect(screen.queryByText("table.setSummaryFunction")).not.toBeInTheDocument();
+    expect(screen.getByTestId(GROUP_BY_ITEM)).toBeInTheDocument();
+  });
+
   it("groups by the column", () => {
     const grouping = makeGrouping();
     const { closeMenu } = renderItems({ grouping });

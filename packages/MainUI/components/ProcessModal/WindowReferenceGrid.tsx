@@ -15,6 +15,11 @@
  *************************************************************************
  */
 
+import { useLanguage } from "@/contexts/language";
+import { useFieldSummaryDefaults } from "@/hooks/table/useFieldSummaryDefaults";
+import { computeClientSummaries, formatSummaryValue } from "@/utils/table/summaries";
+import { SummaryRow } from "@/components/Table/SummaryRow";
+import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 import { FilterAlt, FilterAltOff } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import PlusIcon from "../../../ComponentLibrary/src/assets/icons/plus.svg";
@@ -2313,6 +2318,7 @@ const WindowReferenceGrid = ({
   externalParams,
 }: WindowReferenceGridProps & { originTab?: Tab }) => {
   const { t } = useTranslation();
+  const { language } = useLanguage();
   // ... rest of component
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -3304,6 +3310,22 @@ const WindowReferenceGrid = ({
   }, [gridSelection, parameter.dBColumnName]); // localRecords omitted to prevent cycle
 
   const records = localRecords;
+
+  // Summary row: as classic Pick and Edit grids, the dictionary summary functions computed on the rows the grid
+  // holds, edits and added rows included. No summary menu, as in classic.
+  const summaryState = useFieldSummaryDefaults(stableWindowReferenceTab);
+  const summaryResult = useMemo(
+    () => computeClientSummaries(records, summaryState, columns as Column[]),
+    [records, summaryState, columns]
+  );
+  const getSummaryLabel = useCallback((type: SummaryType) => t(`table.summary.${type}`), [t]);
+  const formatSummary = useCallback(
+    (columnId: string, type: SummaryType, value: number | string) => {
+      const column = (columns as Column[]).find((candidate) => candidate.id === columnId) ?? {};
+      return formatSummaryValue(type, value, column, language);
+    },
+    [columns, language]
+  );
 
   // Populate _allRows when records are loaded
   useEffect(() => {
@@ -4604,6 +4626,16 @@ const WindowReferenceGrid = ({
         style={getFullScreenWrapperStyle(isGridFullScreen, TABLE_PAPER_HEIGHT)}
         ref={contentRef}>
         <MaterialReactTable table={table} data-testid="MaterialReactTable__ce8544" />
+        <SummaryRow
+          table={table}
+          summaryState={summaryState}
+          summaryResult={summaryResult}
+          isSummaryLoading={false}
+          tableContainerRef={contentRef as React.RefObject<HTMLDivElement>}
+          getSummaryLabel={getSummaryLabel}
+          formatSummary={formatSummary}
+          data-testid="SummaryRow__ce8544"
+        />
       </div>
     </WindowReferenceGridProvider>
   );

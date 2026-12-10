@@ -131,6 +131,9 @@ import type {
 import { createEditingRowStateUtils, getMergedRowData, hasRowsWithUnsavedChanges } from "./utils/editingRowUtils";
 import { ActionsColumn } from "./ActionsColumn";
 import { SummaryRow } from "./SummaryRow";
+import { formatSummaryValue } from "@/utils/table/summaries";
+import { useFieldSummaryDefaults } from "@/hooks/table/useFieldSummaryDefaults";
+import { useLanguage } from "@/contexts/language";
 import { validateFieldRealTime } from "./utils/validationUtils";
 import { getFieldReference, buildPayloadByInputName } from "@/utils";
 import { deriveStandardInputName } from "@/utils/form/extensionFieldUtils";
@@ -1116,6 +1119,7 @@ const DynamicTable = ({
 }: DynamicTableProps) => {
   const { sx } = useStyle();
   const { t } = useTranslation();
+  const { language } = useLanguage();
   const { graph } = useSelected();
   const user = useUserStore((s) => s.user);
 
@@ -1213,6 +1217,9 @@ const DynamicTable = ({
     tab: tab,
   });
 
+  // Summary functions of the dictionary fields: the grid starts with them, as classic preloads them in its fields.
+  const fieldSummaryDefaults = useFieldSummaryDefaults(tab);
+
   const {
     tableColumnFilters,
     tableColumnVisibility,
@@ -1227,6 +1234,7 @@ const DynamicTable = ({
     windowIdentifier,
     tabId: tab.id,
     tabLevel: tab.tabLevel,
+    defaultSummaries: fieldSummaryDefaults,
   });
   const tabId = tab.id;
   const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -1330,6 +1338,15 @@ const DynamicTable = ({
 
   // Summary State (the summary functions live in the window store so saved views can capture them)
   const [summaryResult, setSummaryResult] = useState<Record<string, number | string>>({});
+  // The summary row shows the translated function and the value with its column's format.
+  const getSummaryLabel = useCallback((type: SummaryType) => t(`table.summary.${type}`), [t]);
+  const formatSummary = useCallback(
+    (columnId: string, type: SummaryType, value: number | string) => {
+      const column = baseColumns.find((candidate) => candidate.id === columnId) ?? {};
+      return formatSummaryValue(type, value, column, language);
+    },
+    [baseColumns, language]
+  );
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   const [headerContextMenuAnchor, setHeaderContextMenuAnchor] = useState<HTMLElement | null>(null);
   const [headerContextMenuColumn, setHeaderContextMenuColumn] = useState<MRT_Column<EntityData> | null>(null);
@@ -1349,11 +1366,15 @@ const DynamicTable = ({
 
   const handleHeaderContextMenu = useCallback(
     (event: React.MouseEvent<HTMLElement>, column: MRT_Column<EntityData>) => {
+      // As classic, a tab that does not allow summary functions has no summary menu: the browser's menu shows.
+      if (tab.allowSummaryFunctions === false) {
+        return;
+      }
       event.preventDefault();
       setHeaderContextMenuAnchor(event.currentTarget);
       setHeaderContextMenuColumn(column);
     },
-    []
+    [tab.allowSummaryFunctions]
   );
 
   const handleCloseHeaderContextMenu = useCallback(() => {
@@ -3620,8 +3641,9 @@ const DynamicTable = ({
         onSetSummary: handleSetSummary,
         onRemoveSummary: handleRemoveSummary,
         grouping: groupingMenuActions,
+        allowSummaries: tab.allowSummaryFunctions,
       }),
-    [summaryState, handleSetSummary, handleRemoveSummary, groupingMenuActions]
+    [summaryState, handleSetSummary, handleRemoveSummary, groupingMenuActions, tab.allowSummaryFunctions]
   );
 
   // Memoize the expanded state to avoid creating new empty objects
@@ -4520,6 +4542,8 @@ const DynamicTable = ({
         summaryResult={summaryResult}
         isSummaryLoading={isSummaryLoading}
         tableContainerRef={tableContainerRef as React.RefObject<HTMLDivElement>}
+        getSummaryLabel={getSummaryLabel}
+        formatSummary={formatSummary}
         data-testid="SummaryRow__8ca888"
       />
       <ColumnVisibilityMenu

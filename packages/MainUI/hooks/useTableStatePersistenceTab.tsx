@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type {
   MRT_ColumnFiltersState,
   MRT_VisibilityState,
@@ -73,10 +73,16 @@ export const useTableStatePersistenceTab = ({
   windowIdentifier,
   tabId,
   tabLevel = 0,
+  defaultSummaries = DEFAULT_TABLE_SUMMARIES,
 }: {
   windowIdentifier: string;
   tabId: string;
   tabLevel?: number;
+  /**
+   * Summary functions the grid starts with while the tab has none of its own (the dictionary's, as classic
+   * preloads them); once the user changes the summaries, even to none, the stored ones apply.
+   */
+  defaultSummaries?: Record<string, SummaryType>;
 }): UseTableStatePersistenceTabReturn => {
   // Zustand store — stable action references
   const setTableFilters = useWindowStore((s) => s.setTableFilters);
@@ -169,9 +175,13 @@ export const useTableStatePersistenceTab = ({
     [windowIdentifier, tabId, tabLevel, getTableState, setTablePinning]
   );
 
+  // Read by the summaries setter, so a first change starts from the defaults the grid shows (not from none).
+  const defaultSummariesRef = useRef(defaultSummaries);
+  defaultSummariesRef.current = defaultSummaries;
+
   const setTableColumnSummaries = useCallback(
     (updaterOrValue: MRT_Updater<Record<string, SummaryType>>) => {
-      const current = getTableState(windowIdentifier, tabId).summaries ?? DEFAULT_TABLE_SUMMARIES;
+      const current = getTableState(windowIdentifier, tabId).summaries ?? defaultSummariesRef.current;
       setTableSummaries(windowIdentifier, tabId, resolveUpdater(updaterOrValue, current), tabLevel);
     },
     [windowIdentifier, tabId, tabLevel, getTableState, setTableSummaries]
@@ -222,7 +232,7 @@ export const useTableStatePersistenceTab = ({
     tableColumnGrouping: currentTableState.grouping ?? DEFAULT_TABLE_GROUPING,
     tableColumnSizing: currentTableState.sizing ?? DEFAULT_COLUMN_SIZING,
     tableColumnPinning: currentTableState.pinning ?? DEFAULT_COLUMN_PINNING,
-    tableColumnSummaries: currentTableState.summaries ?? DEFAULT_TABLE_SUMMARIES,
+    tableColumnSummaries: currentTableState.summaries ?? defaultSummaries,
     tableTreeView: currentTableState.treeView ?? false,
     isImplicitFilterApplied: currentTableState.isImplicitFilterApplied,
     advancedCriteria: currentTableState.advancedCriteria,

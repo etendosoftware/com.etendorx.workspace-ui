@@ -62,6 +62,8 @@ export interface ColumnActionsMenuOptions {
   onRemoveSummary: (columnId: string) => void;
   /** Present only when the window enables grouping. */
   grouping?: GroupingMenuActions;
+  /** Whether the tab allows summary functions (classic `allowSummaryFunctions`); allowed when absent. */
+  allowSummaries?: boolean;
 }
 
 interface MenuItemProps {
@@ -189,14 +191,12 @@ const buildGroupingMenuItems = (
  * @param args - Arguments MRT passes to `renderColumnActionsMenuItems`
  * @param options - Summary state/handlers and grouping actions
  */
-export const buildColumnActionsMenuItems = (
-  { closeMenu, column, internalColumnMenuItems, table }: ColumnActionsMenuArgs,
-  { activeSummary, onSetSummary, onRemoveSummary, grouping }: ColumnActionsMenuOptions
+/** The "Set summary function" item and, for a column with a summary, the "Remove summary function" one. */
+const buildSummaryMenuItems = (
+  itemProps: MenuItemProps,
+  { activeSummary, onSetSummary, onRemoveSummary }: ColumnActionsMenuOptions
 ): React.ReactNode[] => {
-  const itemProps = { column, table, closeMenu };
   const items: React.ReactNode[] = [
-    ...internalColumnMenuItems,
-    <Divider key="etendo-divider" data-testid="Divider__24ecc7" />,
     <SummaryActionMenuItem
       key="etendo-set-summary"
       {...itemProps}
@@ -204,8 +204,7 @@ export const buildColumnActionsMenuItems = (
       data-testid="SummaryActionMenuItem__24ecc7"
     />,
   ];
-
-  if (activeSummary[column.id]) {
+  if (activeSummary[itemProps.column.id]) {
     items.push(
       <RemoveSummaryActionMenuItem
         key="etendo-remove-summary"
@@ -215,8 +214,24 @@ export const buildColumnActionsMenuItems = (
       />
     );
   }
-  if (grouping) {
-    items.push(...buildGroupingMenuItems(itemProps, grouping));
-  }
   return items;
+};
+
+export const buildColumnActionsMenuItems = (
+  { closeMenu, column, internalColumnMenuItems, table }: ColumnActionsMenuArgs,
+  options: ColumnActionsMenuOptions
+): React.ReactNode[] => {
+  const itemProps = { column, table, closeMenu };
+  const etendoItems: React.ReactNode[] = [];
+  // As classic, a tab that does not allow summary functions offers none.
+  if (options.allowSummaries !== false) {
+    etendoItems.push(...buildSummaryMenuItems(itemProps, options));
+  }
+  if (options.grouping) {
+    etendoItems.push(...buildGroupingMenuItems(itemProps, options.grouping));
+  }
+  if (etendoItems.length === 0) {
+    return [...internalColumnMenuItems];
+  }
+  return [...internalColumnMenuItems, <Divider key="etendo-divider" data-testid="Divider__24ecc7" />, ...etendoItems];
 };

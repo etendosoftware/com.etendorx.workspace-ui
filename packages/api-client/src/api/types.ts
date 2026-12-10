@@ -561,6 +561,12 @@ export interface Tab {
    */
   tableFullyAudited?: boolean;
   /**
+   * Whether the tab's grid may show summary functions (the summary row), with the classic rule
+   * (OBViewGridComponent#getAllowSummaryFunctions): never for HQL or datasource based tables, otherwise as the
+   * tab or system grid configuration says, allowed by default. Absent from older backends: treated as allowed.
+   */
+  allowSummaryFunctions?: boolean;
+  /**
    * Mirrors AD_Tab.EM_OBUIAPP_CAN_DELETE. When true, the P&E grid shows a
    * per-row trash icon that removes the row from the local grid buffer
    * (no backend call) — matches classic UI behavior for tabs like APRM GL Items.

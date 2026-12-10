@@ -109,4 +109,13 @@ describe("SaveViewMenu widths, pinning, layout and summaries", () => {
     expect(standardState).not.toHaveProperty("layout");
     expect(onResetToStandard).toHaveBeenCalledTimes(1);
   });
+
+  it("brings back the dictionary summary functions with the standard view, as classic", async () => {
+    const defaultSummaries = { [COLUMN]: "sum" as const };
+    const props = renderSaveViewMenu({ ...COLUMN_STATE, defaultSummaries });
+
+    await resetToStandardView();
+
+    expect((props.onApplyView as jest.Mock).mock.calls[0][0].summaries).toEqual(defaultSummaries);
+  });
 });
