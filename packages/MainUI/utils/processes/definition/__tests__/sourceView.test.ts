@@ -16,7 +16,13 @@
  */
 
 import { createMockField, createMockTab } from "@/utils/tests/mockHelpers";
-import { buildAncestorsContext, buildSourceView, rootSelectedRecord, withoutDisplayData } from "../sourceView";
+import {
+  buildAncestorsContext,
+  buildSourceView,
+  byEntityProperty,
+  rootSelectedRecord,
+  withoutDisplayData,
+} from "../sourceView";
 
 const RECORD_ID = "FA-1";
 const KEY_COLUMN = "Fin_Financial_Account_ID";
@@ -180,5 +186,54 @@ describe("context of the tabs above the launching one (Classic parentView.getCon
     expect(rootSelectedRecord([{ tab }, invoice])).toEqual(invoice.values);
     expect(rootSelectedRecord([{ tab: invoiceTab }])).toBeNull();
     expect(rootSelectedRecord(undefined)).toBeNull();
+  });
+});
+
+describe("context keyed by entity property (Classic getContextInfo with classicMode false)", () => {
+  const lineTab = createMockTab({
+    id: "291",
+    window: "183",
+    table: "333",
+    entityName: "InvoiceLine",
+    fields: {
+      id: createMockField({ hqlName: "id", columnName: "C_InvoiceLine_ID", inputName: "inpcInvoicelineId" }),
+      lineNetAmount: createMockField({
+        hqlName: "lineNetAmount",
+        columnName: "LineNetAmt",
+        inputName: "inplinenetamt",
+      }),
+    },
+  });
+  const invoiceTab = createMockTab({ id: "290", window: "183", table: "318", entityName: "Invoice", fields: {} });
+  const line = { id: "L-1", lineNetAmount: 100, product$_identifier: "Transport" };
+
+  it("keys the record values as @Entity.property@ and keeps the auxiliary inputs by name", () => {
+    const view = buildSourceView(lineTab, line, { LC_MATCHED: "N" }, [
+      { tab: invoiceTab, values: { id: "INV-1", grandTotalAmount: 100 } },
+    ]);
+
+    const context = view?.getContextInfo(false, false, false, true) ?? {};
+
+    expect(context).toEqual(
+      expect.objectContaining({
+        "@InvoiceLine.lineNetAmount@": 100,
+        "@InvoiceLine.id@": "L-1",
+        "@Invoice.grandTotalAmount@": 100,
+        LC_MATCHED: "N",
+      })
+    );
+    expect(context).not.toHaveProperty("inplinenetamt");
+    expect(context).not.toHaveProperty(["@InvoiceLine.product$_identifier@"]);
+  });
+
+  it("keeps the input names in classic mode and when the mode is not given", () => {
+    const view = buildSourceView(lineTab, line);
+
+    expect(view?.getContextInfo()).toEqual(expect.objectContaining({ inplinenetamt: 100 }));
+    expect(view?.getContextInfo(false, true)).toEqual(expect.objectContaining({ inplinenetamt: 100 }));
+  });
+
+  it("gives no entity keys without a record", () => {
+    expect(byEntityProperty(lineTab, null)).toEqual({});
   });
 });

@@ -26,6 +26,7 @@
  * clearly instead of with a cryptic "undefined is not a function".
  */
 
+import type { GetContextInfo } from "./sourceView";
 import type { FieldValues, UseFormReturn, UseFormSetValue } from "react-hook-form";
 import type {
   EntityData,
@@ -327,7 +328,7 @@ export interface CallerField extends Record<string, unknown> {
  */
 export interface LaunchingTab {
   /** The tab metadata and the Classic context of its record (see `buildSourceView`). */
-  sourceView: object & { getContextInfo: () => Record<string, unknown> };
+  sourceView: object & { getContextInfo: GetContextInfo };
   /** The records selected in the tab. */
   getSelectedRecords: () => EntityData[];
   /** Reloads the tab: its grid and, when it shows one, its form. */
