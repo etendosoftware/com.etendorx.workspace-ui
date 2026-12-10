@@ -845,6 +845,22 @@ labels included (`buildDiscardedEdits`, from the rows kept on each delivery). `a
 the delivered value too; only the selection fields (`obSelected`, `payment`) stay with the deselect reset of
 `buildDeselectedRecord`. No validator or cell hook runs, as in Classic.
 
+**Every row is validated again when an edit ends.** In grids where rows can be added or removed (`obuiappCanAdd` or
+`obuiappCanDelete`, Classic `neverValidate`), leaving a cell, saving a new row or removing one runs the column
+validators of every row with the values they hold now (`validateAllRows`, Classic `validateRows`). A value rejected
+against the other rows is cleared once another row completes it: in Modify Payment Plan, 50 + 34.99 add up to the
+invoice's outstanding 84.99, so the 50 marked before the new row is no longer marked.
+
+**Adding or removing a row keeps the other rows' edits.** The new row goes into the datasource (`addRecordLocally`),
+which changes its records. The grid takes that change as an echo of its own (`mergeLocalRowsEcho`): the rows keep the
+user's edits and the load hooks (`dataArrived`, `onGridLoad`) do not run again, as Classic, which adds the row without
+reloading. The values of a new row from the tab's `newFn` are also written under the DB columns
+(`withDbColumnKeys`): a row copied from another one (Modify Payment Plan copies the first) would otherwise show that
+row's edited value.
+
+**A number being typed is not an error.** `-` or `.` alone is the start of a number: the cell is marked
+"Invalid number format" only if it is left that way.
+
 **The platform never zeroes an amount.** As Classic, a row out of the selection keeps the `amount` / `paymentAmount`
 the datasource delivered, on load and on deselect. A payment grid gets `0` for its unselected rows from its own
 datasource (Add Payment, credit to use) and its selection script writes the paid amount. A grid whose `amount` is a

@@ -51,6 +51,9 @@ import {
   hasSelectedValidatorErrors,
   isValidatorError,
   updateValidatorErrors,
+  updateAllValidatorErrors,
+  mergeLocalRowsEcho,
+  revalidatesAllRows,
   withoutRowErrors,
   gridWrapperStateClass,
   applyButtonOwnerViewTabId,
@@ -996,6 +999,34 @@ describe("isFieldVisibleForContext", () => {
 
       const cleared = updateValidatorErrors(marked, "R-1", { amount: true });
       expect(cleared.has("R-1")).toBe(false);
+    });
+
+    it("validates every row at once, as Classic validateRows: a row completed by another one is cleared", () => {
+      const errors = new Map([["R-1", new Set(["outstanding"])]]);
+      const results = new Map([
+        ["R-1", { outstanding: true }],
+        ["R-2", { outstanding: false }],
+      ]);
+      const updated = updateAllValidatorErrors(errors, results);
+      expect(isValidatorError(updated, "R-1", "outstanding")).toBe(false);
+      expect(isValidatorError(updated, "R-2", "outstanding")).toBe(true);
+      expect(updateAllValidatorErrors(errors, new Map())).toBe(errors);
+    });
+
+    it("keeps the user's edits when the datasource echoes a row added or removed in the grid", () => {
+      const edited = { id: "R-1", outstanding: 50 };
+      const added = { id: "NEW", outstanding: 34.99, _locallyAdded: true };
+      const delivered = [added, { id: "R-1", outstanding: 84.99 }];
+      expect(mergeLocalRowsEcho(delivered, [edited])).toEqual([added, edited]);
+      // A removed row is gone from both: the rest keep their edits.
+      expect(mergeLocalRowsEcho([{ id: "R-1", outstanding: 84.99 }], [edited])).toEqual([edited]);
+    });
+
+    it("validates all rows again only in grids where rows can be added or removed (Classic neverValidate)", () => {
+      expect(revalidatesAllRows({ obuiappCanAdd: true })).toBe(true);
+      expect(revalidatesAllRows({ obuiappCanDelete: true })).toBe(true);
+      expect(revalidatesAllRows({ obuiappCanAdd: false, obuiappCanDelete: false })).toBe(false);
+      expect(revalidatesAllRows(undefined)).toBe(false);
     });
 
     it("returns the same map when nothing changes", () => {

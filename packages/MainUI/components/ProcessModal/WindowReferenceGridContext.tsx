@@ -62,6 +62,8 @@ interface WindowReferenceGridContextValue {
    * (which aren't in `localRecords` and so don't trigger re-render via state).
    */
   siblingPatchVersion: number;
+  /** Called when the user leaves a cell: the grid validates its rows again, as Classic `validateRows`. */
+  onCellEditEnd?: () => void;
 }
 
 const WindowReferenceGridContext = createContext<WindowReferenceGridContextValue | undefined>(undefined);

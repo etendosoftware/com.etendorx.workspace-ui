@@ -398,6 +398,29 @@ export const updateValidatorErrors = (
 };
 
 /**
+ * The validator errors after validating every row, as Classic `OBPickAndExecuteGrid.validateRows`.
+ *
+ * @param errors - The current errors, by row id
+ * @param resultsByRow - Whether each validated column of each row was accepted
+ */
+export const updateAllValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  resultsByRow: Map<string, Record<string, boolean>>
+): Map<string, Set<string>> => {
+  let updated = errors;
+  for (const [rowId, results] of resultsByRow) updated = updateValidatorErrors(updated, rowId, results);
+  return updated;
+};
+
+/**
+ * Whether a grid validates all its rows again when an edit ends or a row is removed: Classic does it
+ * (`validateRows`) only in the grids where rows can be added or removed (`neverValidate`), where a value is
+ * checked against the other rows (e.g. Modify Payment Plan: the outstanding amounts must add up to the invoice's).
+ */
+export const revalidatesAllRows = (tab?: { obuiappCanAdd?: boolean; obuiappCanDelete?: boolean } | null): boolean =>
+  tab?.obuiappCanAdd === true || tab?.obuiappCanDelete === true;
+
+/**
  * The validator marks without those of a row, as Classic `discardEdits` drops the errors of the row it discards.
  *
  * @param errors - The rejected columns, by row id
@@ -1506,6 +1529,19 @@ export const seedDeliveredSelection = (selection: Map<string, EntityData>, rows:
   for (const record of rows) {
     if (record?.obSelected) selection.set(String(record.id), record);
   }
+};
+
+/**
+ * The rows after the datasource echoes a row the user added or removed in the grid: the rows still there keep the
+ * values the user edited (Classic adds and removes rows of a Pick and Edit grid without reloading it), in the
+ * datasource's order (an added row comes first).
+ *
+ * @param delivered - The rows as the datasource holds them now
+ * @param local - The rows of the grid, with the user's edits
+ */
+export const mergeLocalRowsEcho = (delivered: EntityData[], local: EntityData[]): EntityData[] => {
+  const localById = new Map(local.map((record) => [String(record.id), record]));
+  return delivered.map((record) => localById.get(String(record.id)) ?? record);
 };
 
 export const publishDeliveredRows = (
@@ -3180,6 +3216,9 @@ const WindowReferenceGrid = ({
   // never enter `localRecords` and so never trigger re-render via state.
   const [siblingPatchVersion, setSiblingPatchVersion] = useState(0);
 
+  // Set when the grid adds or removes a row in the datasource itself, so the sync below takes it as an echo.
+  const localRowsEchoRef = useRef(false);
+
   // Sync with datasource (rawRecords)
   useEffect(() => {
     // Run only once a real fetch has delivered a result and the content changed
@@ -3193,7 +3232,11 @@ const WindowReferenceGrid = ({
       datasourceLoading
     );
     rawRecordsStringRef.current = signature;
-    if (!shouldSync) return;
+    if (!shouldSync) {
+      // A removed row the datasource never held changes nothing: no echo is coming.
+      localRowsEchoRef.current = false;
+      return;
+    }
     // Apply the same default-payment logic that `handleRowSelection` runs on
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
@@ -3204,6 +3247,15 @@ const WindowReferenceGrid = ({
     const delivered = applyRowsTransform(rowsTransformRef.current ?? scopeTransform, rawRecords || []);
     rememberDeliveredRows(deliveredRowsRef.current, delivered);
     const prepared = delivered.map((record: EntityData) => (record?.obSelected ? buildSelectedRecord(record) : record));
+    // The datasource only echoes a row the user added or removed: not a new load, so no load hooks run again and
+    // the other rows keep their edits.
+    if (localRowsEchoRef.current) {
+      localRowsEchoRef.current = false;
+      const merged = mergeLocalRowsEcho(prepared, localRecordsRef.current);
+      setLocalRecords(merged);
+      publishDeliveredRows(gridApiRef, localRecordsRef, merged);
+      return;
+    }
     setLocalRecords(prepared);
     publishDeliveredRows(gridApiRef, localRecordsRef, prepared);
     // The rows the datasource delivers selected are the grid's selection before `dataArrived` and `onGridLoad` run,
@@ -3591,6 +3643,7 @@ const WindowReferenceGrid = ({
     (row: MRT_Row<EntityData>) => {
       const idStr = String(row.original?.id ?? "");
       if (!idStr) return;
+      localRowsEchoRef.current = true;
       removeRecordLocally(idStr);
       setLocalRecords((prev) => prev.filter((r) => String(r.id) !== idStr));
       persistentSelectionRef.current.delete(idStr);
@@ -3617,6 +3670,9 @@ const WindowReferenceGrid = ({
 
   // Process id (used by field-interactions lookups in the handlers below).
   const processId = processDefinition?.id;
+
+  // Declared below (it needs the cell-hook proxies); adding and removing rows reach it through this ref.
+  const validateAllRowsRef = useRef<() => void>(() => {});
 
   const handleCreateRow = useCallback(
     ({ values, table, row }: any) => {
@@ -3660,9 +3716,12 @@ const WindowReferenceGrid = ({
       }
       setCreateRowErrors((prev) => (prev.size === 0 ? prev : new Set()));
       const { id, record } = buildLocalGridRecord(mergedWithDefaults, row?.original);
+      localRowsEchoRef.current = true;
       addRecordLocally({ ...record, _locallyAdded: true });
       applyRowSelection((prev) => ({ ...prev, [id]: true }));
       table.setCreatingRow(null);
+      // The rows are validated again with the new one once it is rendered (Classic `hideInlineEditor`).
+      setTimeout(() => validateAllRowsRef.current(), 0);
     },
     [
       stableWindowReferenceTab,
@@ -3752,16 +3811,18 @@ const WindowReferenceGrid = ({
 
   // The row the user removes goes through the tab's Classic remove function (`removeFn(grid, rowNum, record)`, which
   // may keep it) and, before that, through the `removeRecordClick` a script assigned to the grid, whose
-  // `this.Super('removeRecordClick', rowNum, record)` removes it.
+  // `this.Super('removeRecordClick', rowNum, record)` removes it. Either way the rows are validated again afterwards,
+  // as Classic `removeRecord`.
   const removeRowAt = useCallback(
     (rowNum: number) => {
       const record = localRecordsRef.current[rowNum];
       if (!record) return;
       const scriptGrid = buildCellHookProxies()?.grid;
-      if (dictionaryHooks?.removeRow && scriptGrid && dictionaryHooks.removeRow(scriptGrid, rowNum, record) === false) {
-        return;
-      }
-      removeRow({ original: record } as MRT_Row<EntityData>);
+      const kept =
+        !!dictionaryHooks?.removeRow && !!scriptGrid && dictionaryHooks.removeRow(scriptGrid, rowNum, record) === false;
+      if (!kept) removeRow({ original: record } as MRT_Row<EntityData>);
+      // Once the removal is rendered.
+      setTimeout(() => validateAllRowsRef.current(), 0);
     },
     [buildCellHookProxies, dictionaryHooks, removeRow]
   );
@@ -3785,8 +3846,11 @@ const WindowReferenceGrid = ({
     const newRow = dictionaryHooks?.newRow;
     const scriptGrid = buildCellHookProxies()?.grid;
     if (!newRow || !scriptGrid) return undefined;
-    return withoutRecordIdentity(newRow(scriptGrid));
-  }, [dictionaryHooks, buildCellHookProxies]);
+    const values = withoutRecordIdentity(newRow(scriptGrid));
+    // A row copied from another one (Modify Payment Plan copies the first) also carries that row's values under the
+    // DB columns, where the grid keeps the user's edits; the properties the script set win over them.
+    return values && withDbColumnKeys(stableWindowReferenceTab?.fields, values);
+  }, [dictionaryHooks, buildCellHookProxies, stableWindowReferenceTab]);
 
   // Runs registered per-column validators on the changed columns. On rejection it
   // reverts the edited cell to its prior value (the script already showed its own
@@ -3820,6 +3884,34 @@ const WindowReferenceGrid = ({
     },
     [buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]
   );
+
+  // Classic `validateRows`: once an edit ends (and after a row is removed) every row's validated columns are checked
+  // again with the values the rows hold now, so a cell rejected against the other rows (a total that did not add up
+  // yet) is cleared when another row completes it. Only in the grids where rows can be added or removed.
+  const validateAllRows = useCallback(() => {
+    if (!revalidatesAllRows(stableWindowReferenceTab)) return;
+    const columns = new Set([
+      ...columnValidatorRef.current.keys(),
+      ...(dictionaryHooksRef.current?.validators.keys() ?? []),
+    ]);
+    if (columns.size === 0) return;
+    const proxies = buildCellHookProxies();
+    if (!proxies || !gridLoadFormHandle) return;
+    const { grid, view } = proxies;
+    const resultsByRow = new Map<string, Record<string, boolean>>();
+    for (const record of localRecordsRef.current) {
+      const results: Record<string, boolean> = {};
+      for (const colName of columns) {
+        const validator = columnValidatorFor(dictionaryHooksRef.current, columnValidatorRef.current, colName);
+        if (!validator) continue;
+        const item = buildColumnItemProxy(gridLoadFormHandle, record, colName, grid, view);
+        results[colName] = runColumnValidator(validator, item, record, colName) !== false;
+      }
+      resultsByRow.set(String(record.id), results);
+    }
+    setValidatorErrors((errors) => updateAllValidatorErrors(errors, resultsByRow));
+  }, [stableWindowReferenceTab, buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]);
+  validateAllRowsRef.current = validateAllRows;
 
   // Fires the cell-edit hooks on every real edit (both create-rows and existing
   // rows): script `grid.onRecordChange` subscribers, then per-column onChange
@@ -4181,6 +4273,7 @@ const WindowReferenceGrid = ({
       validatorErrors,
       clearCellError,
       siblingPatchVersion,
+      onCellEditEnd: validateAllRows,
     }),
     [
       tabId,
@@ -4193,6 +4286,7 @@ const WindowReferenceGrid = ({
       validatorErrors,
       clearCellError,
       siblingPatchVersion,
+      validateAllRows,
     ]
   );
 

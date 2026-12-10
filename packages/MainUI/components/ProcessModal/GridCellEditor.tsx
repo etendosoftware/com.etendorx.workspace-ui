@@ -241,8 +241,16 @@ const GridCellEditorBase = ({
   forceError,
   onCellEdit,
 }: GridCellEditorProps) => {
-  const { effectiveRecordValuesRef, parametersRef, tabId, tab, session, fieldReadOnlyMap, shouldSendOrg } =
-    useWindowReferenceGridContext();
+  const {
+    effectiveRecordValuesRef,
+    parametersRef,
+    tabId,
+    tab,
+    session,
+    fieldReadOnlyMap,
+    shouldSendOrg,
+    onCellEditEnd,
+  } = useWindowReferenceGridContext();
   const { graph } = useSelected();
   const { language } = useLanguage();
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -495,7 +503,7 @@ const GridCellEditorBase = ({
             disabled={isFieldReadOnly}
             hasError={hasError}
             showTooltip={false}
-            onBlur={() => {}}
+            onBlur={() => onCellEditEnd?.()}
             id={fieldId}
             name={col.columnName}
             data-testid={`grid-cell-editor-${col.columnName}`}
