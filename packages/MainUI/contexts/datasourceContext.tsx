@@ -40,6 +40,9 @@ interface DatasourceContextValue {
   setRecordCount: (tabId: string, count: number | undefined) => void;
   subscribeRecordCount: (listener: () => void) => () => void;
   getRecordCount: (tabId: string) => number | undefined;
+  /** Notifies when a refetch of any tab ends; `getRefetchCount` tells how many refetches of a tab ended. */
+  subscribeRefetch: (listener: () => void) => () => void;
+  getRefetchCount: (tabId: string) => number;
 }
 
 const DatasourceContext = createContext<DatasourceContextValue | undefined>(undefined);
@@ -79,12 +82,34 @@ export function DatasourceProvider({ children }: { children: ReactNode }) {
     refetchFunctionsRef.current[tabId] = refetchFunction;
   }, []);
 
-  const refetchDatasource = useCallback(async (tabId: string) => {
-    const refetchFunction = refetchFunctionsRef.current[tabId];
-    if (refetchFunction) {
-      await refetchFunction();
-    }
+  // Ended refetches per tab: values derived from the records on the server (like the toolbar's auxiliary
+  // inputs) are read again after an explicit refresh, as Classic does, even when the rows did not change.
+  const refetchCountsRef = useRef<Record<string, number>>({});
+  const refetchListenersRef = useRef(new Set<() => void>());
+
+  const subscribeRefetch = useCallback((listener: () => void) => {
+    refetchListenersRef.current.add(listener);
+    return () => {
+      refetchListenersRef.current.delete(listener);
+    };
   }, []);
+
+  const getRefetchCount = useCallback((tabId: string) => refetchCountsRef.current[tabId] ?? 0, []);
+
+  const refetchDatasource = useCallback(
+    async (tabId: string) => {
+      const refetchFunction = refetchFunctionsRef.current[tabId];
+      if (refetchFunction) {
+        try {
+          await refetchFunction();
+        } finally {
+          refetchCountsRef.current[tabId] = getRefetchCount(tabId) + 1;
+          for (const listener of refetchListenersRef.current) listener();
+        }
+      }
+    },
+    [getRefetchCount]
+  );
 
   const registerDatasource = useCallback((tabId: string, removeRecordLocally: (recordId: string) => void) => {
     datasourcesRef.current[tabId] = removeRecordLocally;
@@ -186,6 +211,8 @@ export function DatasourceProvider({ children }: { children: ReactNode }) {
       setRecordCount,
       subscribeRecordCount,
       getRecordCount,
+      subscribeRefetch,
+      getRefetchCount,
     }),
     [
       registerDatasource,
@@ -206,6 +233,8 @@ export function DatasourceProvider({ children }: { children: ReactNode }) {
       setRecordCount,
       subscribeRecordCount,
       getRecordCount,
+      subscribeRefetch,
+      getRefetchCount,
     ]
   );
 
@@ -244,4 +273,19 @@ export function useGridHasRows(tabId?: string): boolean | undefined {
     countUnknown
   );
   return count === undefined ? undefined : count > 0;
+}
+
+const noRefetch = () => 0;
+
+/**
+ * How many explicit refetches of a tab's grid ended (0 without a provider). Changes after the toolbar Refresh,
+ * a process refresh or any other `refetchDatasource` call, also when the rows came back unchanged.
+ */
+export function useRefetchCount(tabId?: string): number {
+  const context = useContext(DatasourceContext);
+  return useSyncExternalStore(
+    context?.subscribeRefetch ?? subscribeNothing,
+    () => (tabId && context ? context.getRefetchCount(tabId) : 0),
+    noRefetch
+  );
 }

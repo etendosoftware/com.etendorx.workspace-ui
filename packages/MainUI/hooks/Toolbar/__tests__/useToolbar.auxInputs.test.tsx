@@ -23,6 +23,8 @@ import { buildFormInitializationParams, fetchFormInitialization } from "@/utils/
 import { useWindowStore } from "@/stores/windowStore";
 import { TAB_MODES } from "@/utils/url/constants";
 import { SELECTION_SETTLE_MS } from "@/hooks/useSettledValue";
+import { DatasourceProvider, useDatasourceContext } from "@/contexts/datasourceContext";
+import type { ReactNode } from "react";
 import { useToolbar } from "../useToolbar";
 
 jest.mock("@workspaceui/api-client/src/api/metadata");
@@ -115,6 +117,26 @@ describe("useToolbar auxiliary inputs", () => {
     // R2's own response applies.
     await act(async () => pending.R2(paid));
     expect(result.current.processButtons).toHaveLength(0);
+  });
+
+  it("fetches them again for the same record after the grid is refetched (process refresh, Refresh)", async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => <DatasourceProvider>{children}</DatasourceProvider>;
+    const { result, rerender } = renderHook(() => ({ toolbar: useToolbar("W1", "tab1"), ds: useDatasourceContext() }), {
+      wrapper,
+    });
+    act(() => select(rerender, "R1"));
+    expect(fetchCount()).toBe(1);
+    expect(result.current.toolbar.processButtons).toHaveLength(1);
+
+    // The process paid the order: the record looks the same, its context does not.
+    (fetchFormInitialization as jest.Mock).mockResolvedValue({
+      auxiliaryInputValues: { APRM_OrderIsPaid: { value: "Y" } },
+    });
+    act(() => result.current.ds.registerRefetchFunction("tab1", jest.fn()));
+    await act(() => result.current.ds.refetchDatasource("tab1"));
+
+    expect(fetchCount()).toBe(2);
+    expect(result.current.toolbar.processButtons).toHaveLength(0);
   });
 
   it("does not fetch them while the tab is in form view", () => {

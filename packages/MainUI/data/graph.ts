@@ -28,6 +28,18 @@ type GraphNode<T> = {
   records?: EntityData[];
 };
 
+const hasId = (record?: EntityData) => record?.id !== undefined && record.id !== null && record.id !== "";
+
+/** Both are the same saved record (a refreshed copy counts); records without an id are never the same. */
+export const isSameRecordId = (previous: EntityData | undefined, next: EntityData): boolean =>
+  hasId(previous) && hasId(next) && String(previous?.id) === String(next.id);
+
+/** Both lists hold the same saved records, in the same order. */
+export const isSameRecordIds = (previous: EntityData[], next: EntityData[]): boolean =>
+  previous.length > 0 &&
+  previous.length === next.length &&
+  previous.every((record, index) => isSameRecordId(record, next[index]));
+
 export type GraphEvents = {
   selected: [tab: Tab, record: EntityData];
   unselected: [tab: Tab];
@@ -182,8 +194,10 @@ export class Graph<T extends Tab> extends EventEmitter<GraphEvents> {
       const node = this.nodes.get(tab.id);
 
       if (node) {
+        const sameRecord = isSameRecordId(node.selected, record);
         node.selected = record;
-        node.neighbors.forEach(this.clearSelectedNode);
+        // A refreshed copy of the same record keeps its children's selection: they still belong to it.
+        if (!sameRecord) node.neighbors.forEach(this.clearSelectedNode);
 
         this.emit("selected", tab, record);
       }
@@ -217,8 +231,9 @@ export class Graph<T extends Tab> extends EventEmitter<GraphEvents> {
       const node = this.nodes.get(tab.id);
 
       if (node) {
+        const sameRecords = isSameRecordIds(node.selectedMultiple, records);
         node.selectedMultiple = records;
-        node.neighbors.forEach(this.clearSelectedMultipleNode);
+        if (!sameRecords) node.neighbors.forEach(this.clearSelectedMultipleNode);
 
         this.emit("selectedMultiple", tab, records);
       }

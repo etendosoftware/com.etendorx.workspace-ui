@@ -45,6 +45,7 @@ import { getEvaluationContext } from "@/utils/evaluation/sharedEvaluationContext
 import { registerSessionReset } from "@/utils/session/resetSessionState";
 import { buttonNeedsContext } from "@/utils/toolbar/process-button/utils";
 import { collectReadOnlyButtonIds } from "@/utils/toolbar/process-button/readOnlyLogic";
+import { useRefetchCount } from "@/contexts/datasourceContext";
 
 // NOTE: this need a fix in the future
 // Save the same toolbar for the same windowIdentifier using the windowIdentifierentifier
@@ -102,7 +103,7 @@ export function useToolbar(windowIdentifier: string, tabId?: string) {
     recordId: null,
     values: {},
   });
-  // Tracks the record ID for which toolbarAux was last fetched.
+  // Tracks the record ID and grid refetch for which toolbarAux was last fetched.
   const lastFetchedAuxIdRef = useRef<string | null>(null);
 
   // Like Classic's toolbar refresh, the context of the last selected record is shared by every selected one.
@@ -110,6 +111,10 @@ export function useToolbar(windowIdentifier: string, tabId?: string) {
   const contextRecordId = contextRecord ? String(contextRecord.id) : null;
   // Moving fast over records fetches the first and the last one only (Classic waits the same pause).
   const settledSelectedId = useSettledValue(contextRecordId, SELECTION_SETTLE_MS);
+  // Like Classic, refreshing the grid (toolbar Refresh, a process that ended) reads the context again: a
+  // process can change it (e.g. a line got matched) without changing the record's own values.
+  const refetchCount = useRefetchCount(tab?.id);
+  const auxFetchKey = contextRecordId === null ? null : `${contextRecordId}#${refetchCount}`;
   // The form's own initialization provides the auxiliary inputs in form view.
   // The window store is keyed by the identifier of the window this toolbar lives in.
   const currentWindowIdentifier = useCurrentWindowIdentifier();
@@ -126,9 +131,9 @@ export function useToolbar(windowIdentifier: string, tabId?: string) {
   useEffect(() => {
     // Wait until the selection has settled on this record.
     if (isFormView || settledSelectedId !== contextRecordId) return;
-    // Already have fresh data for this record — nothing to do.
-    if (contextRecordId === lastFetchedAuxIdRef.current) return;
-    lastFetchedAuxIdRef.current = contextRecordId;
+    // Already have fresh data for this record and refetch — nothing to do.
+    if (auxFetchKey === lastFetchedAuxIdRef.current) return;
+    lastFetchedAuxIdRef.current = auxFetchKey;
 
     if (!contextRecord || !contextRecordId) return;
 
@@ -154,16 +159,17 @@ export function useToolbar(windowIdentifier: string, tabId?: string) {
     );
 
     const capturedId = contextRecordId;
+    const capturedKey = auxFetchKey;
     fetchFormInitialization(params, payload)
       .then((data) => {
-        // Discard response if a different record was selected while fetching.
-        if (lastFetchedAuxIdRef.current !== capturedId) return;
+        // Discard response if a different record was selected (or the grid refetched) while fetching.
+        if (lastFetchedAuxIdRef.current !== capturedKey) return;
         // Classic's context holds the auxiliary inputs, with their own types, and the session attributes of
         // the record, which win on duplicate names.
         setToolbarAux({ recordId: capturedId, values: buildRecordContextValues(data) });
       })
       .catch((err) => logger.warn("Toolbar aux inputs fetch failed:", err));
-  }, [contextRecordId, settledSelectedId, isFormView, contextRecord, actionFields, tab, parentRecord]);
+  }, [contextRecordId, auxFetchKey, settledSelectedId, isFormView, contextRecord, actionFields, tab, parentRecord]);
 
   // Effective auxiliary inputs for display logic evaluation.
   // TabContext.auxiliaryInputs (form view / callouts) takes priority over the toolbar fetch.
