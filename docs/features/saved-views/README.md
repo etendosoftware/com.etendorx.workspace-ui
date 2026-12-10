@@ -14,7 +14,7 @@ Saved views store the grid and window state of a tab under a name, and the grid 
 | Column widths | `sizing` (column id → px) | Metadata widths |
 | Pinned columns | `pinning` (`left` / `right`, only the columns the user pinned) | Selection and actions columns only |
 | Window layout | `layout.splitHeights` (tab level → % of the viewport) and `layout.activeLevels` (tab levels shown) | 50% split, levels unchanged |
-| Summary functions | `summaries` (column id → `sum` / `avg` / `count` / `min` / `max`), classic `summaryFunctions` | No summaries |
+| Summary functions | `summaries` (column id → `sum` / `avg` / `count` / `min` / `max`), classic `summaryFunctions` | The dictionary summaries (`AD_Field` summary function) |
 | Tree view | `treeView: true` (classic `viewMode: 'tree'`), only on tabs with a tree | Flat grid |
 
 The format stays `version: 1`: new parts are optional keys that are only written when they differ from the default. Views saved before them keep applying, with the defaults above.
@@ -27,7 +27,7 @@ The format stays `version: 1`: new parts are optional keys that are only written
   - the tab levels shown. As in classic, at most two levels are on screen (parent and child tab sets): `[parent, child]` is the split, a single level is that level maximized. The levels are only restored when their shallowest level is already open, because a deeper level needs a record selected in its parent level; a collapsed child panel is reopened at the saved height. A view without saved levels brings a maximized child back to the parent/child split.
 - **Standard view** (reset) does three things:
   - unsets the default view;
-  - restores the metadata grid (visibility, order, widths, pinning, sorting, no grouping, no summaries, flat grid) and the default layout;
+  - restores the metadata grid (visibility, order, widths, pinning, sorting, no grouping, the dictionary summaries, flat grid) and the default layout (see [Grid summaries](../grid-summaries/README.md));
   - deletes the stored grid configuration of the tab. Classic does the same in `clearLastViewPersonalization`.
 
 ### Grid configuration per user

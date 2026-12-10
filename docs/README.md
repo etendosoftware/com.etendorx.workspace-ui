@@ -81,6 +81,8 @@ docs/
 │   ├── profile-menu/                 # Feature: Profile menu feedback, current context and role switch defaults
 │   │   └── README.md                # Password confirmation, context tooltip, accessible password panel
 │   ├── grid-default-sort/            # Feature: Grid default sort as classic (order-by clause or default field)
+│   ├── grid-summaries/               # Feature: Grid summary row from the dictionary, as classic
+│   │   └── README.md                # Dictionary defaults, allowSummaryFunctions, window and process grids
 │   ├── grid-paging-and-record-count/   # Feature: Grid paging without repeated records and the N+ record count
 │   │   └── README.md                # _orderBy as classic, defaultSortField, sort indicator, manual sort precedence
 │   ├── date-column-filter/           # Feature: Date column filter (one date, range, typed dates)
