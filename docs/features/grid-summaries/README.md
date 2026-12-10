@@ -44,6 +44,10 @@ send the flag is treated as allowing them (the Classic default).
 - The grid shows the dictionary summaries. There is no summary menu, as in Classic (`OBPickAndExecuteGrid`).
 - The values are computed in the browser on the rows the grid holds, edits and added rows included, as Classic does.
   Sums are rounded to the most decimals of the summed values, so `50 + 34.99` gives `84.99`.
+- The summary is drawn in the table's own footer cells (`withSummaryFooters`, MRT `Footer` + `enableTableFooter`), so
+  each total lines up with its column: process grids use the semantic table layout, where the browser sizes the
+  columns, and a separate row with the columns' nominal widths would not line up. The footer is sticky when the rows
+  scroll; with few rows it sits right under them.
 
 ### Presentation
 
@@ -80,9 +84,9 @@ The row shows the translated function label (`table.summary.*`) and the value wi
 | `packages/MainUI/utils/table/summaries.ts` | Dictionary defaults, client computation and value format |
 | `packages/MainUI/hooks/table/useFieldSummaryDefaults.ts` | The tab's dictionary summaries, shared by grid and toolbar |
 | `packages/MainUI/hooks/useTableStatePersistenceTab.tsx` | `defaultSummaries` while the tab has none of its own |
-| `packages/MainUI/components/Table/SummaryRow.tsx` | The summary row (label and formatter are optional props) |
+| `packages/MainUI/components/Table/SummaryRow.tsx` | The window summary row and `SummaryCellContent` (label and value), shared with process grids |
 | `packages/MainUI/components/Table/index.tsx` | Window grid: defaults, server summaries, menus |
 | `packages/MainUI/components/Toolbar/Menus/SaveViewMenu.tsx` | Standard view with the dictionary summaries |
-| `packages/MainUI/components/ProcessModal/WindowReferenceGrid.tsx` | Process grid: client-side summary row |
+| `packages/MainUI/components/ProcessModal/WindowReferenceGrid.tsx` | Process grid: client-side summaries in the table footer cells |
 
 Related: [Saved views](../saved-views/README.md).

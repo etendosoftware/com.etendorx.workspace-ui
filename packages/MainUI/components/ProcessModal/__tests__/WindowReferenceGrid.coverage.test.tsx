@@ -57,6 +57,7 @@ import {
   decideDatasourceSync,
   classicColumnName,
   withDbColumnKeys,
+  withSummaryFooters,
   withFieldDbColumn,
   seedDeliveredSelection,
   rowIndexOf,
@@ -1168,5 +1169,26 @@ describe("withFieldDbColumn", () => {
   it("writes only the given key when no field has another DB column", () => {
     expect(withFieldDbColumn(fields, "amount", 5)).toEqual({ amount: 5 });
     expect(withFieldDbColumn(undefined, "amount", 5)).toEqual({ amount: 5 });
+  });
+});
+
+describe("withSummaryFooters", () => {
+  const columns = [{ id: "Outstanding" }, { id: "Due Date" }, {}];
+
+  it("gives each summarized column a footer cell with its summary", () => {
+    const renderFooter = jest.fn((columnId: string, type: string) => `${type} of ${columnId}`);
+
+    const result = withSummaryFooters(columns, { Outstanding: "sum" }, renderFooter) as Array<{
+      id?: string;
+      Footer?: () => unknown;
+    }>;
+
+    expect(result[0].Footer?.()).toBe("sum of Outstanding");
+    expect(result[1]).toBe(columns[1]);
+    expect(result[2]).toBe(columns[2]);
+  });
+
+  it("returns the columns as they are without summaries", () => {
+    expect(withSummaryFooters(columns, {}, jest.fn())).toBe(columns);
   });
 });

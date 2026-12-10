@@ -18,7 +18,7 @@
 import { useLanguage } from "@/contexts/language";
 import { useFieldSummaryDefaults } from "@/hooks/table/useFieldSummaryDefaults";
 import { computeClientSummaries, formatSummaryValue } from "@/utils/table/summaries";
-import { SummaryRow } from "@/components/Table/SummaryRow";
+import { SummaryCellContent } from "@/components/Table/SummaryRow";
 import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 import { FilterAlt, FilterAltOff } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
@@ -641,6 +641,33 @@ export function buildDiscardedEdits(
     }
   }
   return Object.keys(restored).length > 0 ? restored : null;
+}
+
+/**
+ * The columns of a grid with the summary of each summarized column drawn in its own footer cell, so every total
+ * lines up with its column whatever widths the table layout gives them. Without summaries the columns are returned
+ * as they are.
+ *
+ * @param columns - The grid columns
+ * @param summaryState - The summary function of each column, by column id
+ * @param renderFooter - Renders the footer cell of a summarized column
+ */
+export function withSummaryFooters<T extends { id?: string }>(
+  columns: T[],
+  summaryState: Record<string, SummaryType>,
+  renderFooter: (columnId: string, type: SummaryType) => React.ReactNode
+): T[] {
+  if (Object.keys(summaryState).length === 0) {
+    return columns;
+  }
+  return columns.map((column) => {
+    const type = column.id ? summaryState[column.id] : undefined;
+    if (!column.id || !type) {
+      return column;
+    }
+    const columnId = column.id;
+    return { ...column, Footer: () => renderFooter(columnId, type) };
+  });
 }
 
 /**
@@ -4357,6 +4384,23 @@ const WindowReferenceGrid = ({
     return mappedColumns;
   }, [columns, handleRecordChange, parameter.window, fieldReadOnlyMap, rowActionsHostColumnId, RowActionsHostCell]);
 
+  // The summary row is drawn in the table's own footer cells: each total lines up with its column.
+  const hasSummaries = Object.keys(summaryState).length > 0;
+  const renderSummaryFooter = useCallback(
+    (columnId: string, type: SummaryType) => {
+      const result = summaryResult[columnId];
+      const value = result === undefined ? "" : formatSummary(columnId, type, result);
+      return (
+        <SummaryCellContent label={getSummaryLabel(type)} value={value} data-testid="SummaryCellContent__ce8544" />
+      );
+    },
+    [summaryResult, formatSummary, getSummaryLabel]
+  );
+  const tableColumns = useMemo(
+    () => withSummaryFooters(finalColumns, summaryState, renderSummaryFooter),
+    [finalColumns, summaryState, renderSummaryFooter]
+  );
+
   const fetchMoreOnBottomReached = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       const containerRefElement = event.currentTarget as HTMLDivElement;
@@ -4449,7 +4493,8 @@ const WindowReferenceGrid = ({
       positionToolbarAlertBanner: "none",
       enablePagination: false,
       enableStickyHeader: true,
-      enableStickyFooter: false,
+      enableStickyFooter: hasSummaries,
+      enableTableFooter: hasSummaries,
       renderBottomToolbar: () => null,
       muiBottomToolbarProps: { sx: { display: "none" } },
       enableColumnFilters: true,
@@ -4459,7 +4504,7 @@ const WindowReferenceGrid = ({
       manualFiltering: true,
       onSortingChange: setSorting,
       enableRowVirtualization: true,
-      columns: finalColumns, // Use modified columns with handler
+      columns: tableColumns, // Use modified columns with handler (and the summary footers)
       data: records || [],
       getRowId: (row) => String(row.id),
       renderTopToolbar: (props: MRT_TopToolbarProps<EntityData>) => (
@@ -4626,16 +4671,6 @@ const WindowReferenceGrid = ({
         style={getFullScreenWrapperStyle(isGridFullScreen, TABLE_PAPER_HEIGHT)}
         ref={contentRef}>
         <MaterialReactTable table={table} data-testid="MaterialReactTable__ce8544" />
-        <SummaryRow
-          table={table}
-          summaryState={summaryState}
-          summaryResult={summaryResult}
-          isSummaryLoading={false}
-          tableContainerRef={contentRef as React.RefObject<HTMLDivElement>}
-          getSummaryLabel={getSummaryLabel}
-          formatSummary={formatSummary}
-          data-testid="SummaryRow__ce8544"
-        />
       </div>
     </WindowReferenceGridProvider>
   );
