@@ -47,6 +47,39 @@ const HEADER =
   "/* Do not edit: change the components and run the tool again. */\n";
 
 /** The `@theme { … }` block of the New UI global style sheet (brace-balanced). */
+/**
+ * Attribute of the element that wraps every module component (`ModuleComponentHost`): the module CSS applies only
+ * inside it. The page and the New UI keep their own utilities and theme, whatever classes a module uses.
+ */
+export const MODULE_SCOPE_ATTRIBUTE = "data-newui-module";
+const SCOPE = `[${MODULE_SCOPE_ATTRIBUTE}]`;
+const ROOT_SELECTORS = new Set([":root", ":host"]);
+
+/** A selector of the module CSS, limited to the module components. `:where` keeps its specificity. */
+export function scopeSelector(selector) {
+  const trimmed = selector.trim();
+  if (ROOT_SELECTORS.has(trimmed)) return SCOPE;
+  return `:where(${SCOPE}) ${trimmed}`;
+}
+
+/**
+ * PostCSS plugin that limits every rule of the module CSS to the module components: the theme variables Tailwind
+ * declares on `:root` go on the wrapper, and every other selector gets the wrapper as its ancestor. Without it, the
+ * utilities of a module (`.flex`, `.relative`…) come after the New UI's ones and change the whole page.
+ */
+export function scopeModuleCss() {
+  return {
+    postcssPlugin: "scope-module-css",
+    Rule(rule) {
+      if (rule.parent?.type === "atrule" && /keyframes$/i.test(rule.parent.name)) return;
+      if (rule.selectors.every((selector) => selector === SCOPE || selector.startsWith(`:where(${SCOPE})`))) return;
+      const scoped = [...new Set(rule.selectors.map(scopeSelector))];
+      rule.selectors = scoped;
+    },
+  };
+}
+scopeModuleCss.postcss = true;
+
 export function readNewUiTheme(globalCss) {
   const start = globalCss.indexOf("@theme {");
   if (start === -1) return "";
@@ -95,9 +128,12 @@ async function main() {
   const javaPackage = path.basename(path.dirname(absolute));
   const target = path.resolve(out ?? path.join(absolute, `${javaPackage.split(".").pop()}.css`));
   // `from` inside MainUI: Tailwind resolves its own package from there.
-  const result = await postcss([tailwind()]).process(buildInput(absolute, theme, readNewUiVariants(globalCss)), {
-    from: path.join(mainUi, "app/styles/module.css"),
-  });
+  const result = await postcss([tailwind(), scopeModuleCss()]).process(
+    buildInput(absolute, theme, readNewUiVariants(globalCss)),
+    {
+      from: path.join(mainUi, "app/styles/module.css"),
+    }
+  );
   writeFileSync(target, HEADER + result.css);
   console.log(`Wrote ${path.relative(process.cwd(), target)} (${result.css.length} bytes)`);
 }

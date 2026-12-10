@@ -162,6 +162,14 @@ The New UI adds the sheets to the page once per session (one `<style data-newui-
 on logout. The generated rules are the ones the New UI itself would generate, so a class means the same inside and
 outside the New UI; theme values come from CSS variables, so the dark theme applies too.
 
+The generated rules apply **only inside module components**. Every rule is scoped to
+`:where([data-newui-module]) <selector>` and the theme variables (`:root`) move to `[data-newui-module]`; the host
+renders each component inside a `display: contents` element with that attribute. A global sheet would override the
+New UI's own utilities across the page (they share names and specificity, and the module sheet comes later), so
+unscoped rules broke other screens. `:where()` adds no specificity, so a class weighs the same as in the New UI.
+Elements a component renders outside its own tree (a portal to `document.body`) do not get the module rules: use
+`kit.ui` pieces for overlays. Plain CSS files in `styles` are not scoped: prefix them as described below.
+
 **Plain CSS** works as well (any file in `styles`): prefix its class names with the module prefix
 (`.acme-scanner-row`) so they cannot collide, and use the New UI variables (`var(--color-baseline-10)`) to follow the
 theme.

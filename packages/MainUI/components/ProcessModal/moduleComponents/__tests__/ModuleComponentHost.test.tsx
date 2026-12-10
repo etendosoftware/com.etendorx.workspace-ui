@@ -23,7 +23,7 @@ import {
   type ModuleComponent,
   type ModuleComponentProps,
 } from "@/utils/processes/definition/moduleComponentStore";
-import ModuleComponentHost, { useModuleComponentRequest } from "../ModuleComponentHost";
+import ModuleComponentHost, { MODULE_SCOPE_ATTRIBUTE, useModuleComponentRequest } from "../ModuleComponentHost";
 import type { ModuleComponentKit } from "../kit";
 
 jest.mock("@/contexts/language", () => ({ useLanguage: () => ({ language: "es_ES" }) }));
@@ -73,6 +73,16 @@ describe("ModuleComponentHost", () => {
 
     await expect(result).resolves.toEqual({ packed: "R1" });
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("renders the component inside the element its module CSS is scoped to", () => {
+    render(<Dialog />);
+    act(() => {
+      openWith(PackButton, { recordId: "R1" });
+    });
+
+    const button = screen.getByRole("button", { name: "Empacar 100" });
+    expect(button.closest(`[${MODULE_SCOPE_ATTRIBUTE}]`)).not.toBeNull();
   });
 
   it("closes a component that fails while rendering, without breaking the dialog", async () => {

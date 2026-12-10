@@ -74,6 +74,9 @@ interface ModuleComponentHostProps {
   openTab: (tabId: string, recordId: string) => void;
 }
 
+/** Attribute of the element around a module component: the module CSS is scoped to it (see module-css.mjs). */
+export const MODULE_SCOPE_ATTRIBUTE = "data-newui-module";
+
 export default function ModuleComponentHost({ request, openTab }: ModuleComponentHostProps) {
   const { language } = useLanguage();
   const userId = useUserStore((state) => state.user?.id ?? "");
@@ -86,7 +89,10 @@ export default function ModuleComponentHost({ request, openTab }: ModuleComponen
 
   return (
     <ModuleComponentBoundary key={request.id} request={request} data-testid="ModuleComponentBoundary__a3f1c2">
-      <ModuleComponent {...request.props} onClose={onClose} kit={kit} data-testid="ModuleComponent__a3f1c2" />
+      {/* The module CSS applies only inside this element (module-css.mjs scopes it); it adds no box of its own. */}
+      <div {...{ [MODULE_SCOPE_ATTRIBUTE]: "" }} className="contents" data-testid="ModuleComponentScope__a3f1c2">
+        <ModuleComponent {...request.props} onClose={onClose} kit={kit} data-testid="ModuleComponent__a3f1c2" />
+      </div>
     </ModuleComponentBoundary>
   );
 }
