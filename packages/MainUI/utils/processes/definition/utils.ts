@@ -601,6 +601,21 @@ function normalizeCriteria(criteria: unknown): GridCriteria {
 }
 
 /**
+ * The criteria of a grid as Classic `grid.getCriteria()` returns them: always an advanced criteria
+ * (`{ _constructor, operator, criteria: [...] }`), empty when the grid has no filter. Scripts test it before
+ * reloading a grid (the settlement grid of Add Payment only reloads when it has criteria), so it is never empty.
+ *
+ * @param criteria - The criteria the grid's datasource sends: a list, an advanced criteria or nothing
+ */
+export function toGridCriteria(criteria: unknown): GridCriteria {
+  if (Array.isArray(criteria)) {
+    return { _constructor: "AdvancedCriteria", operator: CRITERIA_AND_OPERATOR, criteria: [...criteria] };
+  }
+  if (criteria && typeof criteria === "object") return { ...(criteria as GridCriteria) };
+  return { _constructor: "AdvancedCriteria", operator: CRITERIA_AND_OPERATOR, criteria: [] };
+}
+
+/**
  * Merges the given record ids into an advanced-criteria object as an `id IN (…)`
  * sub-criterion, mirroring the classic grid `addSelectedIDsToCriteria`. Returns
  * the criteria unchanged when there is nothing to add (no ids or not preserving

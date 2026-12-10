@@ -30,6 +30,7 @@ import {
   shouldClearSeedValidationErrors,
   EMPTY_SCRIPT_BUTTON_STATE,
   addSelectedIDsToCriteria,
+  toGridCriteria,
   type ScriptButtonState,
   type DynamicParameter,
   type ParametersMap,
@@ -993,6 +994,24 @@ describe("Process Definition Utils", () => {
       const options: any = {};
       applyMergedParam("accounting_status", "", parameters, options);
       expect(options.accounting_status).toBeUndefined();
+    });
+  });
+
+  describe("toGridCriteria", () => {
+    const EMPTY = { _constructor: "AdvancedCriteria", operator: "and", criteria: [] };
+
+    it("is an empty advanced criteria when the grid has no filter, as Classic getCriteria", () => {
+      expect(toGridCriteria(undefined)).toEqual(EMPTY);
+      expect(toGridCriteria(null)).toEqual(EMPTY);
+      expect(toGridCriteria([])).toEqual(EMPTY);
+    });
+
+    it("wraps the datasource criteria list and keeps an advanced criteria as it is", () => {
+      const criterion = { fieldName: "x", operator: "equals", value: 1 };
+      expect(toGridCriteria([criterion])).toEqual({ ...EMPTY, criteria: [criterion] });
+      const advanced = { operator: "or", criteria: [criterion] };
+      expect(toGridCriteria(advanced)).toEqual(advanced);
+      expect(toGridCriteria(advanced)).not.toBe(advanced);
     });
   });
 

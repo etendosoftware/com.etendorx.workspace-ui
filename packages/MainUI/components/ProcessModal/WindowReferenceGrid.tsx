@@ -98,6 +98,7 @@ import {
   buildFilterCriteriaEntry,
   normalizeContextKey,
   addSelectedIDsToCriteria,
+  toGridCriteria,
 } from "@/utils/processes/definition/utils";
 import { logger } from "@/utils/logger";
 import { runOnChangeChain } from "@/utils/ob/onChangeRegistry";
@@ -2312,7 +2313,7 @@ export function createEmbeddedGridController(
     fetchData: () => {
       getApi().refetch?.();
     },
-    getCriteria: () => getApi().criteria,
+    getCriteria: () => toGridCriteria(getApi().criteria),
     addSelectedIDsToCriteria: (criteria, preserveSelected = true) =>
       addSelectedIDsToCriteria(
         criteria,

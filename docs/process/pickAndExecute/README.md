@@ -858,6 +858,16 @@ reloading. The values of a new row from the tab's `newFn` are also written under
 (`withDbColumnKeys`): a row copied from another one (Modify Payment Plan copies the first) would otherwise show that
 row's edited value.
 
+**`grid.getCriteria()` always returns criteria.** As Classic, it returns an advanced criteria
+(`{ _constructor: "AdvancedCriteria", operator: "and", criteria: [...] }`), empty when the grid has no filter
+(`toGridCriteria`). Scripts test it before reloading a grid: Add Payment with the settlement module reloads the
+"Invoice for compensation" grid on a business-partner change only when it has criteria.
+
+**Payment processes keep `converted_amount`.** The parameter conversion of Add Payment and Add Details
+(`mapKeysWithDefaults`) sent `converted_amount` under `conversion_rate`, so the server got `converted_amount: null`.
+It is now sent under its own name, and an empty alias of a parameter ("Converted Amount") does not replace the value
+another key gave.
+
 **A number being typed is not an error.** `-` or `.` alone is the start of a number: the cell is marked
 "Invalid number format" only if it is left that way.
 
