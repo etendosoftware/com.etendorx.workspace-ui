@@ -188,7 +188,8 @@ import {
   shouldRenderDirectExecuteOverlay,
 } from "@/utils/processes/definition/directExecute";
 import { initialProcessParameters } from "@/utils/processes/definition/manualProcess";
-import { buildSourceView } from "@/utils/processes/definition/sourceView";
+import { buildSourceView, rootSelectedRecord } from "@/utils/processes/definition/sourceView";
+import { useAncestorTabSnapshots } from "@/hooks/useAncestorTabSnapshots";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
 import { windowMessageBar } from "@/utils/processes/definition/manualHandler";
@@ -965,12 +966,21 @@ function ProcessDefinitionModalContent({
     }),
     [launchingSelection, launchingRecordId, contextTab?.id, tab?.id, tabAuxiliaryInputs]
   );
+  // The tabs above the launching one (Classic `parentView` chain): their context is part of the tab's context.
+  const launchingChain = useAncestorTabSnapshots(tab);
+  const launchingAncestors = useMemo(() => launchingChain.slice(1), [launchingChain]);
   const launchingTab = useMemo<LaunchingTab | undefined>(() => {
-    const sourceView = buildSourceView(tab, record as Record<string, unknown> | null, launchingAuxiliaryInputs);
+    const sourceView = buildSourceView(
+      tab,
+      record as Record<string, unknown> | null,
+      launchingAuxiliaryInputs,
+      launchingAncestors
+    );
     if (!sourceView) return undefined;
     return {
       sourceView,
       getSelectedRecords: () => selectedRecords as EntityData[],
+      getRootRecord: () => rootSelectedRecord(launchingChain),
       refresh: refreshLaunchingTab,
       refreshParents: refreshLaunchingParents,
       showMessage: (type, title, text) => {
@@ -981,6 +991,8 @@ function ProcessDefinitionModalContent({
     tab,
     record,
     launchingAuxiliaryInputs,
+    launchingAncestors,
+    launchingChain,
     selectedRecords,
     refreshLaunchingTab,
     refreshLaunchingParents,

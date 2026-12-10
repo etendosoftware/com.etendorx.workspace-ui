@@ -35,10 +35,16 @@ export const mockTabContextData = {
   record: { id: "test-record" },
 };
 
+const mockGraph: Record<string, unknown> = {
+  getSelectedMultiple: jest.fn(() => []),
+  getSelected: jest.fn(() => undefined),
+  getParent: jest.fn(() => undefined),
+};
+mockGraph.addListener = jest.fn(() => mockGraph);
+mockGraph.removeListener = jest.fn(() => mockGraph);
+
 export const mockSelectedData = {
-  graph: {
-    getSelectedMultiple: jest.fn(() => []),
-  },
+  graph: mockGraph,
 };
 
 export const mockProcessInitializationData = {

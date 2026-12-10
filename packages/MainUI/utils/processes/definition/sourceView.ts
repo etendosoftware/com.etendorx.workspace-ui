@@ -15,8 +15,9 @@
  *************************************************************************
  */
 
-import type { Tab } from "@workspaceui/api-client/src/api/types";
+import type { EntityData, Tab } from "@workspaceui/api-client/src/api/types";
 import { buildProcessPayload } from "@/utils";
+import type { AncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorSnapshot";
 
 /** The launching tab surfaced to process scripts as `view.sourceView`. */
 export type SourceView = Tab & { getContextInfo: () => Record<string, unknown> };
@@ -36,19 +37,52 @@ export type SourceView = Tab & { getContextInfo: () => Record<string, unknown> }
  *
  * Classic also adds the auxiliary inputs of the tab's form (`auxInputs`, by their name, e.g. `ReturnLocator`) after
  * the record values; `auxiliaryInputs` are those of the selected record, when the tab has computed them.
+ *
+ * And, as Classic `getContextInfo` adds `parentView.getContextInfo()` without letting it override the tab's own
+ * values, the context of a child tab carries those of the tabs above it (`ancestors`, from the direct parent up to
+ * the root): a process launched from an invoice's Payment Plan reads the invoice's `inpgrandtotal`.
  */
 export function buildSourceView(
   tab: Tab | null | undefined,
   record: Record<string, unknown> | null | undefined,
-  auxiliaryInputs?: Record<string, unknown>
+  auxiliaryInputs?: Record<string, unknown>,
+  ancestors?: AncestorSnapshot[]
 ): SourceView | undefined {
   if (!tab) {
     return undefined;
   }
   return {
     ...tab,
-    getContextInfo: () => withoutDisplayData({ ...buildProcessPayload(record ?? {}, tab), ...auxiliaryInputs }),
+    getContextInfo: () => ({
+      ...buildAncestorsContext(ancestors),
+      ...tabContext(tab, record, auxiliaryInputs),
+    }),
   };
+}
+
+/** The Classic context of one tab: its record values by input name and its auxiliary inputs, without display data. */
+function tabContext(
+  tab: Tab,
+  record: Record<string, unknown> | null | undefined,
+  auxiliaryInputs: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  return withoutDisplayData({ ...buildProcessPayload(record ?? {}, tab), ...auxiliaryInputs });
+}
+
+/**
+ * The contexts of the tabs above the launching one merged from the root down, so a closer tab wins (Classic builds
+ * each parent's context on top of its own parent's).
+ *
+ * @param ancestors - The tabs above the launching one, from the direct parent up to the root
+ */
+export function buildAncestorsContext(ancestors: AncestorSnapshot[] | undefined): Record<string, unknown> {
+  const merged: Record<string, unknown> = {};
+  for (const ancestor of [...(ancestors ?? [])].reverse()) {
+    if (ancestor.values) {
+      Object.assign(merged, tabContext(ancestor.tab, ancestor.values, ancestor.auxiliaryInputs));
+    }
+  }
+  return merged;
 }
 
 /** Record keys that only carry display data: never part of a Classic context. */
@@ -60,4 +94,15 @@ const isDisplayKey = (key: string) => DISPLAY_KEYS.has(key) || key.includes("$_"
 /** The context without the display data of the record, as Classic `getContextInfo()` returns it. */
 export function withoutDisplayData(context: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(context).filter(([key]) => !isDisplayKey(key)));
+}
+
+/**
+ * The record selected in the root tab of a chain of tabs (from the launching tab up to the root), or null when the
+ * root has none: Classic `parentWindow.views[0].getParentRecord()` of a process dialog.
+ *
+ * @param chain - The launching tab and the tabs above it, from the launching tab up to the root
+ */
+export function rootSelectedRecord(chain: AncestorSnapshot[] | undefined): EntityData | null {
+  const root = chain?.[chain.length - 1];
+  return (root?.values as EntityData | undefined) ?? null;
 }

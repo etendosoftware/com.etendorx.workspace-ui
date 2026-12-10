@@ -86,7 +86,7 @@ jest.mock("@/contexts/window", () => ({
 }));
 
 jest.mock("@/hooks/useSelected", () => ({
-  useSelected: () => ({ graph: { getSelectedMultiple: () => [] } }),
+  useSelected: () => require("@/components/ProcessModal/testUtils").mockSelectedData,
 }));
 
 // ProcessDefinitionModal reads from useUserStore (Zustand) — set state before tests

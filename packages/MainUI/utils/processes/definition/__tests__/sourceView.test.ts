@@ -16,7 +16,7 @@
  */
 
 import { createMockField, createMockTab } from "@/utils/tests/mockHelpers";
-import { buildSourceView, withoutDisplayData } from "../sourceView";
+import { buildAncestorsContext, buildSourceView, rootSelectedRecord, withoutDisplayData } from "../sourceView";
 
 const RECORD_ID = "FA-1";
 const KEY_COLUMN = "Fin_Financial_Account_ID";
@@ -123,4 +123,62 @@ describe("withoutDisplayData", () => {
       expect(withoutDisplayData({ [key]: "Y" })).toEqual({ [key]: "Y" });
     }
   );
+});
+
+describe("context of the tabs above the launching one (Classic parentView.getContextInfo)", () => {
+  const invoiceTab = createMockTab({
+    id: "263",
+    window: "167",
+    table: "318",
+    entityName: "Invoice",
+    fields: {
+      id: createMockField({ hqlName: "id", columnName: "C_Invoice_ID", inputName: "inpcInvoiceId" }),
+      grandTotalAmount: createMockField({
+        hqlName: "grandTotalAmount",
+        columnName: "GrandTotal",
+        inputName: "inpgrandtotal",
+      }),
+      description: createMockField({ hqlName: "description", columnName: "Description", inputName: "inpdescription" }),
+    },
+  });
+  const rootTab = createMockTab({
+    id: "ROOT",
+    window: "167",
+    table: "T-ROOT",
+    entityName: "Root",
+    fields: {
+      description: createMockField({ hqlName: "description", columnName: "Description", inputName: "inpdescription" }),
+    },
+  });
+  const invoice = { tab: invoiceTab, values: { id: "INV-1", grandTotalAmount: 370.26, description: "invoice" } };
+  const root = { tab: rootTab, values: { id: "ROOT-1", description: "root" } };
+
+  it("adds the values of the parent tab to the launching tab's context", () => {
+    const context = buildSourceView(tab, { id: RECORD_ID }, undefined, [invoice])?.getContextInfo() ?? {};
+
+    expect(context).toEqual(expect.objectContaining({ inpgrandtotal: 370.26, [KEY_INPUT]: RECORD_ID }));
+  });
+
+  it("never lets a parent value override the launching tab's own", () => {
+    const parent = { tab: invoiceTab, values: { id: "INV-1" }, auxiliaryInputs: { [KEY_INPUT]: "PARENT" } };
+
+    const context = buildSourceView(tab, { id: RECORD_ID }, undefined, [parent])?.getContextInfo() ?? {};
+
+    expect(context[KEY_INPUT]).toBe(RECORD_ID);
+  });
+
+  it("merges from the root down, so the closest tab wins", () => {
+    expect(buildAncestorsContext([invoice, root]).inpdescription).toBe("invoice");
+  });
+
+  it("skips a tab with no selected record and gives nothing without ancestors", () => {
+    expect(buildAncestorsContext([{ tab: invoiceTab }])).toEqual({});
+    expect(buildAncestorsContext(undefined)).toEqual({});
+  });
+
+  it("gives the record selected in the root tab of the chain, or null", () => {
+    expect(rootSelectedRecord([{ tab }, invoice])).toEqual(invoice.values);
+    expect(rootSelectedRecord([{ tab: invoiceTab }])).toBeNull();
+    expect(rootSelectedRecord(undefined)).toBeNull();
+  });
 });

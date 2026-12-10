@@ -336,6 +336,11 @@ export interface LaunchingTab {
   refreshParents: () => void;
   /** Shows a message on the window (Classic `activeView.messageBar.setMessage`). */
   showMessage: (type: string, title: string | null, text: string) => void;
+  /**
+   * The selected record of the window's root tab, when exactly one is selected (else null): what Classic
+   * `parentWindow.views[0].getParentRecord()` returns (see {@link pickAndExecuteView}).
+   */
+  getRootRecord?: () => EntityData | null;
 }
 
 /**
@@ -1719,14 +1724,17 @@ export function buildLaunchingView(tab: LaunchingTab): Record<string, unknown> {
 }
 
 /**
- * Classic `view.parentWindow.views[0]` of a process dialog: the Pick and Execute view, whose parent is the launching
- * tab. `getParentRecord()` is the record the process was opened from, when exactly one is selected (else null).
+ * Classic `view.parentWindow.views[0]` of a process dialog. `parentWindow` is the standard window and its first view
+ * is a direct child of the root tab (Classic registers a view after its child views), so `getParentRecord()` is the
+ * record selected in the root tab: the invoice for a process of its Payment Plan (APRM `addNew` reads the invoice's
+ * `invoiceDate` and `paymentMethod`). Without the root record, the record the process was opened from.
  */
-function pickAndExecuteView(launchingView: Record<string, unknown>): Record<string, unknown> {
+function pickAndExecuteView(launchingView: Record<string, unknown>, tab: LaunchingTab): Record<string, unknown> {
   const viewGrid = launchingView.viewGrid as { getSelectedRecords: () => EntityData[] };
   return {
     parentView: launchingView,
     getParentRecord: () => {
+      if (tab.getRootRecord) return tab.getRootRecord();
       const selected = viewGrid.getSelectedRecords();
       return selected.length === 1 ? selected[0] : null;
     },
@@ -1742,11 +1750,13 @@ function pickAndExecuteView(launchingView: Record<string, unknown>): Record<stri
 function buildParentWindow(
   parentWindow: unknown,
   parentView: Pick<ViewProxy, "getContextInfo" | "getView">,
-  launchingView?: Record<string, unknown>
+  launchingView?: Record<string, unknown>,
+  launchingTab?: LaunchingTab
 ): Record<string, unknown> {
   const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
-  if (launchingView) {
-    return { ...base, view: launchingView, activeView: launchingView, views: [pickAndExecuteView(launchingView)] };
+  if (launchingView && launchingTab) {
+    const views = [pickAndExecuteView(launchingView, launchingTab)];
+    return { ...base, view: launchingView, activeView: launchingView, views };
   }
   const accessors = { getContextInfo: parentView.getContextInfo, getView: parentView.getView };
   // Classic two-tier fallback `parentWindow.activeView[.parentView].getContextInfo(...)`. The new UI
@@ -1815,7 +1825,10 @@ function assignViewData(
   view.getView = (tabId?: string) => (tabId === undefined || tabId === data.activeTabId ? self : { tabId });
   // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above), with the Classic
   // `parentWindow.windowId` of the launching window.
-  view.parentWindow = { windowId: data.windowId, ...buildParentWindow(data.parentWindow, view, launchingView) };
+  view.parentWindow = {
+    windowId: data.windowId,
+    ...buildParentWindow(data.parentWindow, view, launchingView, data.launchingTab),
+  };
 }
 
 /** Lifecycle action methods, each delegating to the injected controller. */

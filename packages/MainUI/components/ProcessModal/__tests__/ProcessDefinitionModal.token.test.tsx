@@ -72,11 +72,7 @@ jest.mock("@/stores/windowStore", () => ({
 }));
 
 jest.mock("@/hooks/useSelected", () => ({
-  useSelected: () => ({
-    graph: {
-      getSelectedMultiple: jest.fn(() => []),
-    },
-  }),
+  useSelected: () => require("../testUtils").mockSelectedData,
 }));
 
 jest.mock("@/hooks/useTranslation", () => ({

@@ -108,6 +108,15 @@ describe("Classic launching tab (parentWindow.activeView, processOwnerView)", ()
     expect(call(views[0].getParentRecord)()).toEqual({ id: "R-1", percentage: 20 });
   });
 
+  it("gives the root tab's record from parentWindow.views[0].getParentRecord() when the dialog knows it", () => {
+    const invoice = { id: "INV-1", invoiceDate: "2026-11-30" };
+    const tab = { ...makeLaunchingTab(), getRootRecord: jest.fn(() => invoice) };
+    (tab.getSelectedRecords as jest.Mock).mockReturnValue([{ id: "SCHEDULE-1" }]);
+    const views = (viewLaunchedFrom(tab).parentWindow as Handle).views as Handle[];
+
+    expect(call(views[0].getParentRecord)()).toBe(invoice);
+  });
+
   it("gives parentWindow the Classic windowId of the launching window", () => {
     const view = createViewProxy(makeFormHandle().handle, undefined, {
       messageBar,

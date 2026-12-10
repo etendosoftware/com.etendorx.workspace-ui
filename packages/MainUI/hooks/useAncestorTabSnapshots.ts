@@ -21,7 +21,7 @@ import type { Graph, GraphEventListener } from "@/data/graph";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
 import { sameRecord } from "@/utils/sameRecords";
-import { type AncestorSnapshot, toAncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorContext";
+import { type AncestorSnapshot, toAncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorSnapshot";
 import { useSelected } from "./useSelected";
 
 type SelectedRecords = (EntityData | undefined)[];
