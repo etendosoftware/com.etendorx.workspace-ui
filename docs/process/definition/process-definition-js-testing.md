@@ -1261,8 +1261,8 @@ and listening to its `postMessage` are plain browser code, so no platform primit
 `newui/ETRX_ApproveGoogleDoc.js` (EtendoRX) adapts `google-picker.js` with three differences, each documented in
 the file:
 
-- the access token comes from the kernel action `GetOAuthTokenActionHandler` (new, same answer as the
-  `GetOAuthToken` servlet, which shares its code): the New UI reaches Classic through kernel actions, not through
+- the access token comes from the kernel action `GetOAuthTokenActionHandler` of `com.etendoerp.metadata` (new,
+  same answer as the `GetOAuthToken` servlet of EtendoRX, which does not change): the New UI reaches Classic through kernel actions, not through
   plain servlets;
 - Classic runs the picker with `this = OB.ETRX`, so its window messages never show and the success path throws a
   `TypeError`; the New UI runs it on the process parameters, so the errors and "file approved" reach the window
