@@ -325,6 +325,7 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     language,
     dispatchBuiltinAction,
     remoteCall,
+    warn: (message: string) => dialogScriptApi.warn(message),
     fetchDatasource,
     user,
     windowId,

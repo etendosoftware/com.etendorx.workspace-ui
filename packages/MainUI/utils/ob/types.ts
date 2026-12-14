@@ -58,6 +58,11 @@ export interface OBShimDeps {
     queryParams?: Record<string, string>
   ) => Promise<{ data: unknown }>;
   /**
+   * Shows a warning dialog and resolves when the user closes it (e.g. the modal's `warn`). `RemoteCallManager.call`
+   * shows the kernel error message with it, as Classic does.
+   */
+  warn?: (message: string) => Promise<unknown>;
+  /**
    * Performs the datasource fetch backing `OB.Datasource.create(...).fetchData`
    * (e.g. the modal's `callDatasource`). Injected so `utils/ob` stays free of
    * any React / fetch layer. Resolves with the parsed response body as `data`.

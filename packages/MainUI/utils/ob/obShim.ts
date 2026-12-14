@@ -111,7 +111,7 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
       // Classic scripts skip their confirmations when it has entries (test runs only): always empty here.
       registry: {},
     },
-    RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall }),
+    RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall, warn: deps.warn }),
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),
     User: createUser(deps.user),
     OnChangeRegistry: createOnChangeRegistry(),

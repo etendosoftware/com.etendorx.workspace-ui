@@ -1124,7 +1124,19 @@ Classic scripts call a server action handler with a callback `(response, data, r
 `callAction`: on resolve it invokes `callback({ status: 0 }, data, { clientContext })`; on a transport
 or non-OK HTTP failure it invokes the error callback (or the callback) with `{ status: -1 }`. A
 *business* error (HTTP 200 with `data.message.severity === "error"`) takes the success path so the
-script inspects `data`. This adapter is preferred over rewriting every call site to `await`, because
+script inspects `data`.
+
+When the action handler throws, the kernel answers with its error script
+(`OB.KernelUtilities.handleSystemException('<message>')`), which Classic runs: a warning "Error occured:
+<message>", then the callback with `status: 0` and no data (not the error callback). The ERP proxy turns that
+script into an error response (`{ "error": "Backend error: <message>" }`). The adapter recognizes it, shows the
+same warning with the script dialog (`isc.warn`) and calls `callback({ status: 0 }, null, …)` when the user closes
+it. Classic calls the callback at once; the New UI waits because the warning lives in the process dialog, which
+a script that finishes in its callback closes. A script therefore does not show its own message for this case: a
+"no data" branch is only a fallback, as in Classic. The user-exception variant
+(`OB.KernelUtilities.handleUserException`) is not recognized yet and takes the `status: -1` path.
+
+This adapter is preferred over rewriting every call site to `await`, because
 `new Function`-compiled bodies cannot use top-level `await` cleanly and it enables near line-for-line
 ports.
 

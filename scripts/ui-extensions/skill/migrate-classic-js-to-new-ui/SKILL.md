@@ -203,7 +203,8 @@ Anything not listed throws `"<api> is not implemented yet"` when used (or is `un
   also for the response actions of an execution), `Utilities.generateRandomString`,
   `Utilities.encodeXMLEscape`, `Utilities.getLocationUrlWithoutFragment`, `Application.contextUrl`, `Constants.*`
   (Classic values), `MessageBar.TYPE_*`, `RemoteCallManager.call(handler, data, requestParams, callback)` (Classic
-  callback `(response, data, request)`), `Datasource.create(config).fetchData(criteria, callback)`, `User.id` /
+  callback `(response, data, request)`; when the handler throws, the platform shows Classic's "Error occured: …"
+  warning and then calls the callback without data, so the script must not add its own message), `Datasource.create(config).fetchData(criteria, callback)`, `User.id` /
   `name` / `userName`, `OnChangeRegistry`, `Styles.*`, `TestRegistry.register` (no-op) / `registry` (empty).
 - **isc**: `confirm`, `ask`, `warn`, `say`, `OBMessageBar.TYPE_*`, `isA`, `addProperties`, `clone`,
   `shallowClone`, `showPrompt`, `clearPrompt`, `OBRestDataSource.getDummyCriterion()`, `OBTextItem.create(props)`.
