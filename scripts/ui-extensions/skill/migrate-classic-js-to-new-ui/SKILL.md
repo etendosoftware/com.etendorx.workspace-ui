@@ -93,7 +93,7 @@ Functions bound by their Classic name are called as Classic calls them:
 the chain).
 
 Do **not** wrap Classic functions in `OB.NewUI.newUiSignature(...)`: that marker is only for code written with
-the New UI field arguments (`(process, view)`).
+the New UI arguments (`(process, view)`).
 
 ## Rules
 

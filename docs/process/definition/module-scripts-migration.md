@@ -69,12 +69,10 @@ cd scripts/ui-extensions/skill && zip -r migrate-classic-js-to-new-ui-skill.zip 
 
 ## History
 
-The first 32 processes delivered in module files (ETC-86) had their New UI code in the `EM_ETMETA_*` fields of
-`com.etendoerp.metadata.template`. A generator moved that code to the module files, with an equivalence check and a
-rule file for each adaptation.
-
-Once the files were in place, the generator was retired. Those files are now maintained like any other customization:
-edited directly, next to their Classic counterpart.
+Before ETC-86 the New UI code of the processes was pasted into `EM_ETMETA_*` dictionary fields and delivered by
+`com.etendoerp.metadata.template`. A generator moved it to the module files, with an equivalence check, and was then
+retired. The fields were removed too. The module files are maintained like any other customization: edited directly,
+next to their Classic counterpart.
 
 ## Main files
 

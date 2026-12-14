@@ -98,20 +98,20 @@ export const isBulkCompletionProcess = (
  * For Bulk Completion processes the default script runs first — it fetches the
  * valid document actions and filters the DocAction options — so the filtering is
  * applied for every bulk process regardless of whether it carries a custom
- * onLoad. A custom `etmetaOnload`, when present, runs afterwards for any
+ * onLoad. A custom `onLoadBody`, when present, runs afterwards for any
  * process-specific UI logic (it must not re-fetch the document actions).
  *
- * @param etmetaOnload - The process's migrated onLoad script, if any
+ * @param onLoadBody - The body of the process's onLoad hook, if any
  * @param isBulkCompletion - Whether the process renders as Bulk Completion
  * @returns The onLoad script bodies to execute, in order
  */
-export const buildOnLoadScripts = (etmetaOnload: string | null | undefined, isBulkCompletion: boolean): string[] => {
+export const buildOnLoadScripts = (onLoadBody: string | null | undefined, isBulkCompletion: boolean): string[] => {
   const scripts: string[] = [];
   if (isBulkCompletion) {
     scripts.push(DEFAULT_BULK_COMPLETION_ONLOAD);
   }
-  if (etmetaOnload) {
-    scripts.push(etmetaOnload);
+  if (onLoadBody) {
+    scripts.push(onLoadBody);
   }
   return scripts;
 };

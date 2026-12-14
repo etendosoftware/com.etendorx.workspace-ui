@@ -4,11 +4,10 @@ Process **Match Statement** (`86F0B1EBE2BC48E3ACF458768D14CC99`, Pick & Execute,
 *Financial Account* header tab). It matches imported bank statement lines with financial account
 transactions. The goal (ETP-5877) is functional parity with Classic UI, which is the specification.
 
-The process JavaScript is the migrated Classic code stored in `obuiapp_process.em_etmeta_onload`,
-`em_etmeta_on_refresh` and `em_etmeta_onprocess`, and in the `Match Statement` parameter's
-`em_etmeta_on_grid_load`. The migration report is
+The process JavaScript is the adapted Classic code, delivered by the module that owns the process in its `newui/`
+folder ([module-scripts.md](../../process/definition/module-scripts.md)). The migration report is
 [`agents/reports/86F0B1EBE2BC48E3ACF458768D14CC99.md`](../../../agents/reports/86F0B1EBE2BC48E3ACF458768D14CC99.md).
-Every fix described here is in the generic script substrate, not in the stored JavaScript.
+Every fix described here is in the generic script substrate, not in the process JavaScript.
 
 ## Initial Confirm dialog (onLoad)
 

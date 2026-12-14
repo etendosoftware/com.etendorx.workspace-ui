@@ -31,7 +31,7 @@ import { compileStringFunction } from "@/utils/functions";
 export type OnRefreshFunction = (view: unknown) => unknown;
 
 /**
- * Compiles the `etmetaOnRefresh` body into a callable once, returning
+ * Compiles the `onRefreshBody` body into a callable once, returning
  * `undefined` when the field is null/empty or when compilation fails.
  * Compilation errors are logged and swallowed so a malformed migrated script
  * never breaks the modal open path — the migrated process code can guard
@@ -47,7 +47,7 @@ export function compileOnRefreshFunction(
   try {
     return compileStringFunction(code, context) as OnRefreshFunction;
   } catch (error) {
-    logger.warn("[compileOnRefreshFunction] Failed to compile etmetaOnRefresh:", error);
+    logger.warn("[compileOnRefreshFunction] Failed to compile onRefreshBody:", error);
     return undefined;
   }
 }

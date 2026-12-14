@@ -22,7 +22,7 @@ The implementation reproduces P&E in the new UI with these capabilities:
 8. **Selector search modal in grid cells** — selector editors expose a lupa button that opens the full SelectorModal with default filters.
 9. **Dynamic column visibility** — both `displayLogic` and `gridDisplayLogic` are evaluated against the user session + accounting-dimension attributes.
 10. **Field groups with collapsible sections** — parameters are bucketed by `AD_FieldGroup`; sections honor `AD_FieldGroup.IsCollapsed`.
-11. **Declarative cell-edit reactions** — payscripts declare mutually-exclusive column pairs; the grid zeroes the sibling synchronously, no script round-trip.
+11. **Scripted cell-edit reactions** — the process's module script writes the sibling cell of a mutually-exclusive pair (column change function), as Classic.
 12. **Implicit-filter toggle, auto-select from onLoad, structured `responseActions`** — all wired.
 13. **Multi-record selector parameter** — process parameters typed as `OBUISEL_Multi Selector` render as a chip strip plus a search button; the search opens `SelectorModal` in multi-select mode with checkboxes, pre-populated from the form's CSV value, and confirms a Classic-compatible `"id1,id2,..."` plus `"Label 1, Label 2, ..."` round-trip on the form.
 14. **Cascading process-modal selectors** — tabledir parameters inside a Process Definition modal carry the full form-values snapshot (re-keyed by `dBColumnName`) plus `_processDefinitionId`, `_selectorFieldId`, `_org` / `inpadOrgId` on every datasource fetch, so a dropdown that depends on another parameter live-refilters as soon as the dependency changes.
@@ -141,7 +141,7 @@ Emits `fieldGroupCollapsed: true/false` when the parameter belongs to an `AD_Fie
 
 ### 3.6 `ProcessDefinitionBuilder`
 
-Unchanged from the previous epic. `FULL_TRANSLATABLE` already serializes every column of `OBUIAPP_PROCESS` including `uIPattern`, `isMultiRecord`, and `etmetaPayscriptLogic`. The new test `ProcessDefinitionBuilderPickAndExecuteTest` locks the contract.
+Unchanged from the previous epic. `FULL_TRANSLATABLE` already serializes every column of `OBUIAPP_PROCESS` including `uIPattern` and `isMultiRecord`. The new test `ProcessDefinitionBuilderPickAndExecuteTest` locks the contract.
 
 ### 3.7 `ParameterBuilder` — multi-selector inclusion
 
@@ -314,7 +314,7 @@ The CSV format and pipeline are unit-tested in `multiSelectorCsv.test.ts`, the m
 
 ## 8. Window Reference Grid — the heart of the implementation
 
-`components/ProcessModal/WindowReferenceGrid.tsx` (~2,600 lines) wraps Material React Table (MRT) v3 and `useDatasource` into a single component that handles fetching, columns, selection, inline editing, local rows, mandatory validation, payscript reactions, and toolbar. Because it's large, the design extracts every piece of pure logic to module-level helpers (exported and tested) and threads state through `WindowReferenceGridContext` so the renderer functions can live outside the React component (and avoid the per-render allocation MRT triggers when you put them inline).
+`components/ProcessModal/WindowReferenceGrid.tsx` (~2,600 lines) wraps Material React Table (MRT) v3 and `useDatasource` into a single component that handles fetching, columns, selection, inline editing, local rows, mandatory validation, script hooks, and toolbar. Because it's large, the design extracts every piece of pure logic to module-level helpers (exported and tested) and threads state through `WindowReferenceGridContext` so the renderer functions can live outside the React component (and avoid the per-render allocation MRT triggers when you put them inline).
 
 This section walks each sub-system and the reasoning behind it.
 
@@ -438,8 +438,6 @@ interface WindowReferenceGridContextValue {
   parametersRef: MutableRefObject<any>;
   fieldsRef: MutableRefObject<any[]>;
   handleRecordChangeRef: MutableRefObject<((row, changes) => void) | null>;
-  validationsRef: MutableRefObject<any[]>;
-  validations: any[];
   session: any;
   tabId: string | undefined;
   tab?: Tab | null;
@@ -451,9 +449,9 @@ interface WindowReferenceGridContextValue {
 }
 ```
 
-**Refs vs values.** Frequently-mutated data (`effectiveRecordValuesRef`, `fieldsRef`, `handleRecordChangeRef`) is stored as refs so reads inside event handlers always see the latest snapshot **without** invalidating context consumers. The `validations` array is exposed both as a ref (for handlers) and as plain state (so `StableGridCellEditorRenderer` re-renders when validations change).
+**Refs vs values.** Frequently-mutated data (`effectiveRecordValuesRef`, `fieldsRef`, `handleRecordChangeRef`) is stored as refs so reads inside event handlers always see the latest snapshot **without** invalidating context consumers.
 
-`siblingPatchVersion` is a single integer that bumps when a payscript-driven mutual-exclusion patch fires on a cell that lives in a row not yet in `localRecords` (the MRT create-row scaffold). The version flows through context and feeds `GridCellEditor`'s `memo` comparator — bumping it forces the sibling cell to re-read `row.original` on the next paint, which is how the zero shows up in the UI for create-row siblings. See §8.10.
+`siblingPatchVersion` is a single integer that bumps when a script writes a cell of a row not yet in `localRecords` (the MRT create-row scaffold). The version flows through context and feeds `GridCellEditor`'s `memo` comparator — bumping it forces the sibling cell to re-read `row.original` on the next paint, which is how the written value shows up in the UI for create-row siblings. See §8.10.
 
 ### 8.7 `GridCellEditor` — the inline editor
 
@@ -506,48 +504,16 @@ The metadata API ships `field.hqlName` that is sometimes a broken display label 
 
 The result is assigned to the parsed field's `hqlName`, then propagated into the column object as both `accessorKey` and `columnName`. The `column.dbColumnName` is kept distinct (it's the actual DB column, used for the dual-key writes).
 
-### 8.10 Declarative cell-edit reactions (mutual exclusion)
+### 8.10 Cell-edit reactions (mutual exclusion)
 
-Some grids have columns that are mutually exclusive — for example, in the GL Items grid, "Received In" and "Paid Out" can't both be non-zero on the same row. Classic SmartClient implements this with imperative JS that runs in the form layer and writes the sibling to zero. The new implementation makes it **declarative**.
+Some grids have columns that are mutually exclusive — for example, in the GL Items grid of Add Payment, "Received In"
+and "Paid Out" can't both be non-zero on the same row. As in Classic, the **change function of the column**
+(`AD_Field.OnChangeFunction`) writes the sibling cell: the module script defines it under its Classic name
+([new-javascript-code.md › 8.5](../definition/new-javascript-code.md#85-embedded-interactive-grid)).
 
-A payscript can declare:
-
-```ts
-interface FieldInteractionsConfig {
-  [gridName: string]: {
-    mutualExclusion?: [string, string][];
-  };
-}
-```
-
-`gridName` is the `dBColumnName` of the Window Reference parameter (`"glitem"`, `"order_invoice"`). Each pair lists two columns; column names may be DB or HQL shapes.
-
-For the Add Payment script (`AddPaymentRulesClean.js`):
-
-```ts
-fieldInteractions: {
-  glitem: {
-    mutualExclusion: [
-      ["received_in", "paid_out"],
-      ["receivedIn", "paidOut"],
-    ],
-  },
-}
-```
-
-Both naming shapes are declared because `handleRecordChange` only sees one of them in the `changes` patch, and the engine matches by exact string.
-
-**Runtime path**:
-
-1. `LogicEngine.resolveMutualExclusion(rules, gridName, changes)` is pure: given `rules`, the grid name, and the changes patch, returns a `{ siblingKey: 0 }` patch when the edited column is in a pair AND its value is non-zero.
-2. `WindowReferenceGrid.applyFieldInteractions(processId, gridName, row, changes)` looks up the rules registered for `processId` via `getPayScriptRules`, calls `resolveMutualExclusion`, expands each emitted key to **both** snake_case and camelCase via `expandKeyVariants`, mutates `row.original[key] = 0` for each variant, mirrors the write to `row._valuesCache[key]` (MRT's per-cell value cache), and returns the merged patch (`{ ...changes, ...siblingPatch }`).
-3. `handleRecordChange` calls `applyFieldInteractions` BEFORE looking up `localRecords`. The reason: MRT create-rows (id `"mrt-row-create"`) haven't entered `localRecords` yet, so the sibling-zeroing has to happen on `row.original` + `_valuesCache`, not on state.
-4. When `applyFieldInteractions` returns a different reference from `changes` (i.e. it actually emitted a patch), `setSiblingPatchVersion((v) => v + 1)` bumps. The bumped version flows through context into the `memo` comparator of every `GridCellEditor`, forcing the sibling cell to invalidate and re-read `row.original` on the next paint.
-5. For rows already in `localRecords`, the normal `setLocalRecords` + `onSelectionChange` path runs with the merged patch — `siblingPatchVersion` is redundant but harmless.
-
-The same logic is applied as a defense-in-depth net at create-row save time inside `handleCreateRow` — if an edit was dispatched while the rules registry was momentarily empty (e.g. timing edge cases during process bootstrap), the save-time pass closes the gap.
-
-**Why declarative rather than imperative**: the rule lives next to the rest of the payscript logic (compute, transform, format), it's pure and unit-testable in isolation, and the runtime can apply it synchronously inside the React update cycle — no intermediate frame ever shows the pre-rule state.
+A row that is still being created (MRT id `"mrt-row-create"`) has not entered `localRecords` yet, so a script's write
+goes to `row.original` and `row._valuesCache`, and `siblingPatchVersion` is bumped so the sibling `GridCellEditor`
+re-reads the row on the next paint.
 
 ### 8.11 Local-row grids — the GL Items pattern
 
@@ -630,10 +596,10 @@ Two utilities in `components/ProcessModal/utils/validateMandatoryFields.ts`:
 
 `useDatasource` is the shared data hook. It used to refetch whenever `JSON.stringify(params)` changed. That broke P&E grids because:
 
-- The process payscript runs on every selection / grid-change.
-- The payscript writes derived totals (`amount_inv_ords`, `total`, `difference`, ...) back into the form via `form.setValue`.
+- The process script runs on every selection / grid-change.
+- The script writes derived totals (`amount_inv_ords`, `total`, `difference`, ...) back into the form via `form.setValue`.
 - Those form values are folded into the datasource params by `mergeCurrentValuesIntoParams` because the backend needs them to resolve `@VARIABLE@` placeholders in the implicit filter on fetch.
-- So every cell edit → payscript fires → form values change → params hash changes → refetch.
+- So every cell edit → the script runs → form values change → params hash changes → refetch.
 
 But Classic Etendo fetches the P&E grid **once** on open and only refetches on explicit filter/sort/refresh actions. The new implementation matches that behavior with a two-part split.
 
@@ -876,9 +842,8 @@ the datasource delivered, on load and on deselect. A payment grid gets `0` for i
 datasource (Add Payment, credit to use) and its selection script writes the paid amount. A grid whose `amount` is a
 value of the row (Service Order Line Relation, the line amount) shows it whether the row is selected or not.
 
-**Selection scripts ported (com.etendoerp.metadata.template).** The values a selected row gets come from each
-process's Classic selection function, ported as `EM_ETMETA_PAYSCRIPT_LOGIC` + the grid parameter's
-`EM_ETMETA_ON_GRID_LOAD` (`grid.onSelectionToggle`, `grid.setColumnValidator`, `grid.setColumnOnChange`):
+**Selection scripts ported.** The values a selected row gets come from each
+process's Classic selection function, adapted in the `newui/` file of its module:
 
 | Process | Selecting a row (Classic function) |
 |---|---|
@@ -900,9 +865,9 @@ Differences with Classic:
   Relation's quantity onChange are not ported either.
 - The new UI shows an editor in every selected row (Classic edits one row at a time).
 
-### 8.17 External grid-selection sync (callouts)
+### 8.17 External grid-selection sync
 
-When the parent modal updates `gridSelection` (typically because the payscript wrote a new selection back), the grid syncs MRT's `rowSelection` to match. The sync uses a functional `setRowSelection` with a structural-equality bail-out:
+When the parent modal updates `gridSelection` (typically because a script changed the selection), the grid syncs MRT's `rowSelection` to match. The sync uses a functional `setRowSelection` with a structural-equality bail-out:
 
 ```ts
 setRowSelection((prev) => {
@@ -928,12 +893,12 @@ Without that guard, the upstream deps (`rawRecords`, `parameter`, `effectiveReco
 type GridSelectionStructure = {
   [parameterName: string]: {
     _selection: EntityData[];  // rows currently picked
-    _allRows: EntityData[];    // all visible rows (for auto-select / payscript)
+    _allRows: EntityData[];    // all visible rows (for auto-select / scripts)
   };
 };
 ```
 
-Each `WindowReferenceGrid` updates only its own slot via `setGridSelection`. `_allRows` is populated when `records` are loaded; `_selection` is updated on row toggle. Grids with `obuiappShowSelect = false` populate `_allRows` but leave `_selection` empty — the payscript reads from `_allRows` via `util.getAllGridRows`.
+Each `WindowReferenceGrid` updates only its own slot via `setGridSelection`. `_allRows` is populated when `records` are loaded; `_selection` is updated on row toggle. Grids with `obuiappShowSelect = false` populate `_allRows` but leave `_selection` empty — scripts read their rows with `grid.getData()`.
 
 ### 9.2 Execute button gating
 
@@ -948,7 +913,7 @@ Disabled when ANY of:
 
 ### 9.4 Auto-select from `onLoad`
 
-A JavaScript hook on the process (`eTMETAOnload`) may return:
+The onLoad function of the process may return:
 
 ```js
 { autoSelectConfig: { table: "order_invoice", logic: { field: "salesOrderNo", operator: "=", valueFromContext: "documentNo" } } }
@@ -965,27 +930,12 @@ and Orders* (Remittance) returns `{ "pending payments": { expectedDate: { operat
 <due date> } } }`, the criterion Classic adds in `OB.REM.ProcessPP.onLoadGrid` with `grid.setCriteria`; it becomes
 the "To <due date>" filter of the *Expected Date* column (see "Date filter expressions" in § 8.16).
 
-### 9.5 Callouts and the payscript pipeline
+### 9.5 Scripts that compute from the grid
 
-`useProcessCallouts` watches `gridSelection` for changes and runs the registered payscript. The script has access to:
-
-- `util.valNum / valBool / valStr` — read form fields by any of their name shapes.
-- `util.getGridItems(fields, gridNames)` — returns the `_selection` rows of the named grids. Use for selection-based grids.
-- `util.getAllGridRows(fields, gridNames)` — returns the `_allRows` rows of the named grids. Use for input-style grids like GL Items where `_selection` is always empty.
-- `util.sum`, `util.distributeAmount` — declarative helpers for common aggregations and back-distribution.
-
-The script returns a `Record<string, any>` of values that `useProcessCallouts` writes back into the form via `form.setValue` (the runtime that wires this is `genericPayScriptCallout`). Those writes:
-
-- Are what destabilize `currentValues` between renders → handled by the `refetchKey` design (§8.13).
-- Carry totals / labels / display-logic flags that the UI reads back via standard form bindings.
-
-The Add Payment script (`AddPaymentRulesClean.js`) ships:
-
-- `compute` — sums invoices and GL items, computes `total` / `difference`, derives `overpayment_action_display_logic`.
-- `transform` — same shape; emits formatted strings keyed under every name variant (snake_case, camelCase, label) so any form binding finds the value.
-- `fieldInteractions.glitem.mutualExclusion` — declarative reactive rules for the GL Items grid (see §8.10).
-
-`getAllGridRows` accepts both DB and HQL field shapes (`received_in`, `receivedIn`) because `GridCellEditor` writes both — the script reads `row.received_in ?? row.receivedIn ?? 0` to be shape-agnostic.
+A process script reacts to the grid through the selection function of its tab, the change functions of its columns and
+`grid.selectionChanged` ([new-javascript-code.md › 8.5](../definition/new-javascript-code.md#85-embedded-interactive-grid)),
+and writes totals back to the form with `view.theForm.getItem(name).setValue(...)`. Those writes are what destabilize
+`currentValues` between renders → handled by the `refetchKey` design (§8.13).
 
 ### 9.6 Cascading process-modal selectors
 
@@ -1131,13 +1081,10 @@ path (`onProcess` returning a result) still uses the generic default text.
 | `components/Table/__tests__/TableDirCellEditor.test.tsx` | Inline behavior |
 | `components/ProcessModal/__tests__/WindowReferenceGrid.test.tsx` | `GridCellRenderer` selection gate; `_locallyAdded` block; exported utility functions |
 | `components/ProcessModal/__tests__/WindowReferenceGrid.coverage.test.tsx` | `isFieldVisibleForContext` over realistic field shapes |
-| `components/ProcessModal/__tests__/WindowReferenceGrid.fieldInteractions.test.ts` | `applyFieldInteractions`, `expandKeyVariants` |
 | `components/ProcessModal/__tests__/buildSelectedRecord.test.ts` | `computeScalarStableKey` + `buildSelectedRecord` invariants |
 | `components/ProcessModal/__tests__/resolveHqlName.test.ts` | `isValidHqlName`, `resolveHqlName` decision order |
 | `components/ProcessModal/__tests__/WindowReferenceGridContext.test.tsx` | Context shape, `siblingPatchVersion` propagation |
 | `hooks/__tests__/useDatasource.test.ts` | `refetchKey` warmup → narrow-key transition; skip branch doesn't flip `hasFirstFetchCompleted` |
-| `__tests__/payscript/addPaymentIntegration.test.ts` | End-to-end payscript: `getAllGridRows`, GL Items contribution, overpayment action |
-| `payscript/engine/__tests__/LogicEngine.test.ts` | `resolveMutualExclusion`; `getAllGridRows` vs `getGridItems` |
 | `components/Form/FormView/selectors/__tests__/MultiRecordSelector.test.tsx` | Chip rendering from CSV; remove; round-trip on confirm |
 | `components/Form/FormView/selectors/__tests__/SelectorModal.multi.test.tsx` | `multiSelect` mode footer; `initialSelectedIds` seeding; stub synthesis for unloaded IDs |
 | `components/Form/FormView/selectors/__tests__/SelectorModal.test.tsx` | Fallback `_identifier` column when `selector.gridColumns` is empty |
@@ -1220,8 +1167,6 @@ packages/MainUI/utils/processes/definition/utils.ts                    `applyMer
 packages/MainUI/utils/process/evaluateParameterDefaults.ts             skip defaults for multi-selector parameters
 packages/MainUI/utils/form/constants.ts                                `FIELD_REFERENCE_CODES.MULTI_SELECTOR`
 packages/api-client/src/api/datasource.ts                              preserve arrays as-is in `createFormData` (repeated-key encoding)
-packages/MainUI/payscript/engine/LogicEngine.ts                        FieldInteractionsConfig, resolveMutualExclusion, getAllGridRows
-packages/MainUI/payscript/rules/AddPaymentRulesClean.js                fieldInteractions + GL Items aggregation
 packages/ComponentLibrary/src/locales/en.ts / es.ts                    addRow / deleteRow translations + `process.pickAndExecuteNotImplemented`
 ```
 

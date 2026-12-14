@@ -120,11 +120,6 @@ jest.mock("@/utils/processes/definition/constants", () => ({
   OBUIAPP_REPORT_UI_PATTERN: "OBUIAPP_Report",
 }));
 
-// Mock useProcessCallouts hook
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
-}));
-
 jest.mock("@/components/ProcessModal/selectors/ProcessParameterSelector", () => ({
   __esModule: true,
   default: () => <div data-testid="param-selector">param</div>,
@@ -213,10 +208,6 @@ describe("ProcessDefinitionModal token handling", () => {
       description: "Test process description",
       javaClassName: "com.test.TestProcess",
       parameters: {},
-      etmetaOnload: null,
-      etmetaOnprocess: null,
-      etmetaOnRefresh: null,
-      etmetaPayscriptLogic: null,
     },
   } as any;
 

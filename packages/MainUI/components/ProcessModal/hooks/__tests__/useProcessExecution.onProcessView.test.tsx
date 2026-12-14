@@ -35,7 +35,7 @@ describe("useProcessExecution — onProcess second argument is the canonical vie
     const viewData: ViewData = { windowId: "WIN-001", parentRecord: { docStatus: "DR" } };
 
     const params = makeParams({
-      etmetaOnprocess: "async (process, view) => view",
+      onProcessBody: "async (process, view) => view",
       tab: { id: "TAB-001", window: "WIN-001", entityName: "C_Invoice" },
       selectedRecords: [{ id: "rec-1" }, { id: "rec-2" }],
       viewController: makeViewController(),
@@ -71,7 +71,7 @@ describe("useProcessExecution — onProcess second argument is the canonical vie
       { id: "inv-2", organization: "ORG-1" },
     ];
     const params = makeParams({
-      etmetaOnprocess: "async (process, view) => view",
+      onProcessBody: "async (process, view) => view",
       tab: { id: "TAB-001", window: "WIN-001", entityName: "C_Invoice" },
       selectedRecords,
       viewController: makeViewController(),
@@ -110,7 +110,7 @@ describe("useProcessExecution — onProcess second argument is the canonical vie
       focusField: jest.fn(),
     };
     const params = makeParams({
-      etmetaOnprocess: "async (process, view) => view",
+      onProcessBody: "async (process, view) => view",
       tab: { id: "TAB-001", window: "WIN-001", entityName: "C_Invoice" },
       viewController: makeViewController(),
       fieldController,

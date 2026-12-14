@@ -43,7 +43,6 @@ import {
   useProcessInitializationState,
   useSelected,
   useTranslation,
-  useProcessCallouts,
   // Next.js
   useRouter,
   useSearchParams,
@@ -68,7 +67,6 @@ import {
   isBulkCompletionProcess,
   buildOnLoadScripts,
   isBulkParameterRenderable,
-  registerPayScriptDSL,
   compileExpression,
   logger,
   FIELD_REFERENCE_CODES,
@@ -124,7 +122,6 @@ import { withUniqueParameterNames } from "@/utils/processes/definition/uniquePar
 import { useParameterChangeHooks } from "./hooks/useParameterChangeHooks";
 import { useActionDispatchContext } from "./hooks/useActionDispatchContext";
 import { compileParameterHook, type CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
-import { classifyPayscriptBody, evaluateModuleScope } from "@/utils/processes/definition/moduleScope";
 import { applyUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
 import {
   CLASSIC_HOOK_RUNNER,
@@ -244,9 +241,6 @@ export const FALLBACK_RESULT = {};
 
 /** Reference ID for window reference field types */
 const WINDOW_REFERENCE_ID = FIELD_REFERENCE_CODES.WINDOW.id;
-
-/** Stable empty reference used when a process has no shared module scope. */
-const EMPTY_MODULE_SCOPE: Record<string, unknown> = {};
 
 // ---------------------------------------------------------------------------
 // evaluateWindowReferenceDisplay — display-logic evaluation for grid params
@@ -414,30 +408,10 @@ function ProcessDefinitionModalContent({
     [token, getCsrfToken, getLabel, language, user, tab?.window, runtimeConfig?.etendoClassicHost, open, processId]
   );
 
-  // Shared module scope: when em_etmeta_payscript_logic holds a JS module body
-  // (declarations, not a PayScript DSL expression), evaluate it once per open so
-  // its helpers/constants/state are visible to every hook. The body runs with the
-  // shared OB shim in context, so its OB.<NS>.* registrations persist too. DSL
-  // bodies (the existing case) keep their registry path untouched.
-  const { moduleScope, isPayscriptDsl } = useMemo(() => {
-    const body = processDefinition.etmetaPayscriptLogic;
-    if (!open || !body || !body.trim()) {
-      return { moduleScope: EMPTY_MODULE_SCOPE, isPayscriptDsl: false };
-    }
-    if (classifyPayscriptBody(body) === "dsl") {
-      return { moduleScope: EMPTY_MODULE_SCOPE, isPayscriptDsl: true };
-    }
-    return {
-      moduleScope: evaluateModuleScope(body, { Metadata, ...processScriptContext }),
-      isPayscriptDsl: false,
-    };
-  }, [open, processDefinition.etmetaPayscriptLogic, processScriptContext]);
-
   // Module extension scripts (web/<javaPackage>/newui/ of each module) register their functions on this
   // opening's OB, under the names the dictionary references. A manual process keeps its current path unless its
-  // Classic handler is bound (see manualHandler.ts). The files run after
-  // the module scope (they never re-evaluate it nor reset its state) and synchronously, so the hooks below bind to
-  // them in the same render the scripts arrive.
+  // Classic handler is bound (see manualHandler.ts). The files run synchronously, so the hooks below bind to them in
+  // the same render the scripts arrive.
   const bindsModuleScripts = !isManualProcess(processDefinition) || bindsManualHandler(processDefinition);
   const uiExtensions = useUiExtensions(open && bindsModuleScripts);
   const classicHookRunner = useMemo(() => {
@@ -448,34 +422,30 @@ function ProcessDefinitionModalContent({
     return createClassicHookRunner({ ob: processScriptContext.OB, messageBar: processScriptContext.messageBar });
   }, [uiExtensions, processScriptContext]);
 
-  // Single script context shared by every migrated hook (onLoad / onProcess /
-  // onRefresh / onParameterChange / onGridLoad). Module-scope helpers are spread
-  // last so they resolve by bare name; reserved context names (OB, callAction,
-  // messageBar, …) must not be redeclared as helpers. The runner of the hooks bound
-  // to module scripts goes after them, so a helper can never shadow it.
+  // Single script context shared by every hook (onLoad / onProcess / onRefresh / onParameterChange / onGridLoad),
+  // with the runner of the hooks bound to module scripts.
   const scriptHookContext = useMemo(
     () => ({
       Metadata,
       ...processScriptContext,
-      ...moduleScope,
       ...(classicHookRunner ? { [CLASSIC_HOOK_RUNNER]: classicHookRunner } : {}),
     }),
-    [processScriptContext, moduleScope, classicHookRunner]
+    [processScriptContext, classicHookRunner]
   );
 
-  // Process hook bodies: the EM_ETMETA_* field when it has code, otherwise the function a module script
-  // registered under the Classic name (or the process identifier). Every hook path below consumes these.
-  const { etmetaOnprocess, etmetaOnload, etmetaOnRefresh } = useMemo(
+  // Process hook bodies: the function a module script registered under the Classic name (or the process
+  // identifier). Every hook path below consumes these.
+  const { onProcessBody, onLoadBody, onRefreshBody } = useMemo(
     () => resolveProcessHookBodies(processDefinition, namedHookScope(scriptHookContext)),
     [processDefinition, scriptHookContext]
   );
 
-  // Compile etmetaOnRefresh once into a callable so we can attach it to the
+  // Compile onRefreshBody once into a callable so we can attach it to the
   // "view" argument passed into onLoad/onProcess (mirrors classic's
-  // view.onRefreshFunction; see processView.ts). undefined when the column is null.
+  // view.onRefreshFunction; see processView.ts). undefined when the process has no onRefresh.
   const onRefreshFunction: OnRefreshFunction | undefined = useMemo(
-    () => compileOnRefreshFunction(etmetaOnRefresh, scriptHookContext),
-    [etmetaOnRefresh, scriptHookContext]
+    () => compileOnRefreshFunction(onRefreshBody, scriptHookContext),
+    [onRefreshBody, scriptHookContext]
   );
   const javaClassName = processDefinition.javaClassName;
 
@@ -546,17 +516,6 @@ function ProcessDefinitionModalContent({
   const [availableButtons, setAvailableButtons] = useState<Array<{ value: string; label: string; isFilter?: boolean }>>(
     []
   );
-  const [rulesRegistered, setRulesRegistered] = useState(false);
-
-  // Register PayScript DSL if the em_etmeta_payscript_logic column holds a DSL
-  // expression. JS module bodies take the shared-scope path instead (see the
-  // moduleScope memo above) and must not be registered as DSL.
-  useEffect(() => {
-    if (processDefinition.id && isPayscriptDsl && processDefinition.etmetaPayscriptLogic) {
-      registerPayScriptDSL(processDefinition.id, processDefinition.etmetaPayscriptLogic);
-      setRulesRegistered(true);
-    }
-  }, [processDefinition, isPayscriptDsl]);
 
   useEffect(() => {
     let active = true;
@@ -748,10 +707,7 @@ function ProcessDefinitionModalContent({
     [processDefinition, parameters]
   );
 
-  const onLoadScripts = useMemo(
-    () => buildOnLoadScripts(etmetaOnload, isBulkCompletion),
-    [etmetaOnload, isBulkCompletion]
-  );
+  const onLoadScripts = useMemo(() => buildOnLoadScripts(onLoadBody, isBulkCompletion), [onLoadBody, isBulkCompletion]);
 
   // Stable processConfig object for WindowReferenceGrid — prevents new reference on every render.
   const stableProcessConfig = useMemo(
@@ -881,7 +837,7 @@ function ProcessDefinitionModalContent({
   // Parameter-level migrated JS hooks. `onParameterChange` is bound centrally to
   // value changes; `onGridLoad` is compiled per grid parameter and handed to its
   // WindowReferenceGrid. Both share `scriptHookContext` (built above) with the
-  // process-level hooks, so module-scope helpers resolve here too.
+  // process-level hooks, so the bound module functions resolve here too.
   const scriptFormHandle = useMemo(() => createFormHandle(form), [form]);
 
   // Live `parameters` snapshot for the controller's synchronous reads (getValueMap),
@@ -1164,31 +1120,6 @@ function ProcessDefinitionModalContent({
     return map;
   }, [parameters, scriptHookContext]);
 
-  const handleGridUpdate = useCallback(
-    (gridName: string, data: unknown) => {
-      if (!Array.isArray(data)) return;
-      setGridSelection((prev) => {
-        const currentGrid = prev[gridName] || { _selection: [], _allRows: [] };
-        return {
-          ...prev,
-          [gridName]: { ...currentGrid, _selection: data },
-        };
-      });
-    },
-    [setGridSelection]
-  );
-
-  useProcessCallouts({
-    processId: processId || "",
-    form,
-    gridSelection,
-    parameters,
-    enabled: open && !loading && !initializationLoading,
-    onGridUpdate: handleGridUpdate,
-    dependencies: [rulesRegistered],
-    selectedRecords,
-  });
-
   // Generic server-side callout for REPORT_AND_PROCESS processes.
   // Replicates Classic's FormInitializationComponent MODE=CHANGE mechanism:
   // when any parameter changes, the FIC servlet is called and the response
@@ -1358,7 +1289,7 @@ function ProcessDefinitionModalContent({
     reportId: isOBUIAPPReport ? processDefinition.report?.id : undefined,
     windowId,
     tabId,
-    etmetaOnprocess,
+    onProcessBody,
     onRefreshFunction,
     tab,
     callerField: callerFieldProp,
@@ -1682,7 +1613,7 @@ function ProcessDefinitionModalContent({
         // Run onLoad once per open session (keyed on the selected record ids, which
         // are stable across refetches), but only lock the identity when there is
         // actually something to run. A premature run — before the metadata fetch
-        // populates `etmetaOnload`, so `onLoadScripts` is still empty — must NOT
+        // populates `onLoadBody`, so `onLoadScripts` is still empty — must NOT
         // consume the lock, or the later run that has the scripts would be skipped.
         // Locking on a real run still prevents a script-triggered parent-grid
         // refresh from re-firing onLoad (which would loop).

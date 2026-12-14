@@ -220,7 +220,7 @@ UI section. That work belongs to task ETP-6355; this page only records the techn
 - `packages/MainUI/components/Toolbar/Menus/SaveViewMenu.tsx`, `utils/toolbar/utils.tsx`: saved views and
   form personalization.
 - `com.etendoerp.metadata`: `PreferencesService` (POST), `builders/ImplicitFilterMessage.java` (filter text).
-- `com.etendoerp.metadata.template`: `AP.showNoDistributeMessage` in the Add Payment PayScript logic.
+- `org.openbravo.advpaymentmngt` (`newui/`): `showNoDistributeMessage` in the Add Payment script.
 - `packages/MainUI/utils/preferences/persistPreference.ts`, `utils/ob/obShim.ts`, `utils/ob/i18n.ts`,
   `utils/serverLabels.ts`, `hooks/useServerLabels.ts`: writing preferences and reading classic messages.
 - `packages/MainUI/components/Table/GridFilterMessage.tsx`, `utils/table/filterMessage.ts`,

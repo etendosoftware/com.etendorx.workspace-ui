@@ -73,8 +73,6 @@ import type { WindowReferenceGridProps } from "./types";
 import type { GridSelectionStructure } from "./ProcessDefinitionModal";
 import { useUserStore } from "@/stores/userStore";
 import { GridCellEditor } from "./GridCellEditor";
-import { getPayScriptRules } from "./callouts/genericPayScriptCallout";
-import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
 import { collectScriptWrites } from "./utils/gridCellContext";
 import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
@@ -138,7 +136,6 @@ import type {
 
 const MAX_WIDTH = 100;
 const PAGE_SIZE = 100;
-const EMPTY_PATCH: Record<string, number> = Object.freeze({});
 
 // Selection-driven amount fields the substrate syncs/zeroes on selection changes.
 const AMOUNT_FIELD = "amount";
@@ -148,29 +145,6 @@ const PAYMENT_AMOUNT_FIELD = "paymentAmount";
 // button (the tab the process was launched from). Backend HQL transformers read it
 // to pick the right query branch — see Classic OBPickAndExecuteGrid.transformRequest.
 const BUTTON_OWNER_VIEW_TAB_ID_PARAM = "buttonOwnerViewTabId";
-
-/**
- * Expands a column key to both naming shapes used across the row state:
- *   - HQL camelCase (`paidOut`)   — what `parseColumns` puts on `col.columnName`
- *   - DB snake_case (`paid_out`) — what `parseColumns` puts on `col.dbColumnName`
- *
- * `GridCellEditor.handleChange` mirrors writes to both keys on `row.original`
- * (and the accessor reads `value[dbColumnName] ?? value[hqlName]`), so the
- * sibling-zeroing path must also touch both — otherwise the sibling cell ends
- * up with one shape at the new value and the other at the old, and which one
- * "wins" depends on the accessor's nullish chain.
- */
-export function expandKeyVariants(key: string): string[] {
-  if (/[A-Z]/.test(key)) {
-    const snake = key.replace(/([A-Z])/g, "_$1").toLowerCase();
-    return snake === key ? [key] : [key, snake];
-  }
-  if (key.includes("_")) {
-    const camel = key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
-    return camel === key ? [key] : [key, camel];
-  }
-  return [key];
-}
 
 /**
  * True when `name` looks like a canonical HQL property name: camelCase, leading
@@ -207,50 +181,6 @@ export function resolveHqlName(field: any, metadataKey: string): string {
   return metadataKey || "";
 }
 
-/**
- * Looks up the payscript registered for `processId` and applies any
- * declarative `fieldInteractions` rule (e.g. mutually-exclusive columns) that
- * matches `changes`. Mutates `row.original` in place with the sibling patch so
- * the live MRT row stays consistent with the dual-key write pattern used by
- * `GridCellEditor`, and returns the merged patch ready to be fed into
- * `setLocalRecords` / `onSelectionChange`.
- *
- * Returns the original `changes` unchanged when there are no rules, no
- * matching grid entry, or no triggered exclusion. Exported for unit testing.
- */
-export function applyFieldInteractions(
-  processId: string | undefined,
-  gridName: string,
-  // biome-ignore lint/suspicious/noExplicitAny: MRT row object is intentionally untyped across this file
-  row: any,
-  // biome-ignore lint/suspicious/noExplicitAny: payscript changes patch is intentionally untyped
-  changes: Record<string, any>
-  // biome-ignore lint/suspicious/noExplicitAny: merged patch passes through to setLocalRecords
-): Record<string, any> {
-  const rules = processId ? getPayScriptRules(processId) : undefined;
-  const rawSiblingPatch = rules ? resolveMutualExclusion(rules, gridName, changes) : EMPTY_PATCH;
-  // Expand each emitted sibling key to both DB and HQL shapes so row.original
-  // (and the cell-edit cache) stay consistent with the dual-key write pattern.
-  // biome-ignore lint/suspicious/noExplicitAny: same untyped patch shape
-  const siblingPatch: Record<string, any> = {};
-  for (const [key, value] of Object.entries(rawSiblingPatch)) {
-    for (const variant of expandKeyVariants(key)) {
-      siblingPatch[variant] = value;
-    }
-  }
-  if (Object.keys(siblingPatch).length === 0) return changes;
-  for (const [key, value] of Object.entries(siblingPatch)) {
-    row.original[key] = value;
-    // Mirror to MRT's per-cell cache so the sibling cell renders the new value
-    // on next paint (MRT's memo bails on identical `cell.getValue()`, which
-    // reads from `_valuesCache[column.id]`). Writing both DB and HQL variants
-    // covers whichever shape MRT uses as the column id for this grid.
-    if (row._valuesCache) {
-      row._valuesCache[key] = value;
-    }
-  }
-  return { ...changes, ...siblingPatch };
-}
 // Fixed paper height keeps the table visually constant regardless of row count.
 // Placing the size on the paper (which is the visible "card" wrapping toolbar +
 // table container) avoids the flex-1/flex-basis: 0% collapse the container
@@ -702,28 +632,11 @@ export function withSummaryFooters<T extends { id?: string }>(
 // Stable renderer component that consumes context instead of closures
 // detailed props type would be better but simple any works for MRT contract here
 const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
-  const {
-    fieldsRef,
-    handleRecordChangeRef,
-    validations,
-    createRowErrors,
-    validatorErrors,
-    clearCellError,
-    siblingPatchVersion,
-  } = useWindowReferenceGridContext();
+  const { fieldsRef, handleRecordChangeRef, createRowErrors, validatorErrors, clearCellError, siblingPatchVersion } =
+    useWindowReferenceGridContext();
 
-  // Check for validation errors for this row.
-  // Guard: new rows in MRT create mode have row.original = {} (id === undefined).
-  // Without the guard, any validation entry with context.id === undefined would match every new row.
+  // New rows in MRT create mode have row.original = {} (no id).
   const rowId = row.original?.id;
-  const validationError = rowId
-    ? validations?.find((v: any) => {
-        if (!v.isValid && v.context) {
-          return v.context.id === rowId || v.context.rowId === rowId;
-        }
-        return false;
-      })
-    : undefined;
 
   // Mandatory-empty marker for the active create-row. Produces a red border
   // without any user-visible text/tooltip (handled inside GridCellEditor).
@@ -747,7 +660,6 @@ const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
       col={column.columnDef}
       fields={fieldsRef.current}
       onRecordChange={handleRecordChangeRef.current || undefined}
-      validationError={validationError}
       forceError={forceError}
       onCellEdit={isCreateRow ? clearCellError : undefined}
       siblingPatchVersion={siblingPatchVersion}
@@ -2450,19 +2362,11 @@ const WindowReferenceGrid = ({
 
   const effectiveRecordValuesRef = useRef(effectiveRecordValues);
   const parametersRef = useRef(parameters);
-  const validationsRef = useRef<any[]>((effectiveRecordValues?._validations as any[]) || []);
   // Sync refs ensures GridCellEditor has latest values without triggering re-render via Context
   useEffect(() => {
     effectiveRecordValuesRef.current = effectiveRecordValues;
     parametersRef.current = parameters;
-    validationsRef.current = (effectiveRecordValues?._validations as any[]) || [];
   }, [effectiveRecordValues, parameters]);
-
-  // Get validations array for context (to trigger updates)
-  const validations = useMemo(() => {
-    // biome-ignore lint/suspicious/noExplicitAny: explicit cast
-    return (effectiveRecordValues?._validations as any[]) || [];
-  }, [effectiveRecordValues]);
 
   const [isDataReady, setIsDataReady] = useState(false);
 
@@ -2802,8 +2706,7 @@ const WindowReferenceGrid = ({
   ]);
 
   // `datasourceOptions` legitimately changes content on cell edits because
-  // the process's payscript (run by `useProcessCallouts` when `gridSelection`
-  // mutates) writes derived totals/validations back into form fields via
+  // the process's module scripts (selection and cell hooks) write derived totals/validations back into form fields via
   // `form.setValue`. Those values are folded into the request payload by
   // `mergeCurrentValuesIntoParams` because the backend needs them to resolve
   // `@VARIABLE@` placeholders during fetch. But they MUST NOT trigger a
@@ -3209,12 +3112,10 @@ const WindowReferenceGrid = ({
     setHasRowActions(true);
   }, []);
 
-  // Bumped by `handleRecordChange` whenever `applyFieldInteractions` produces a
-  // non-empty sibling patch. Threaded through the grid context so each
-  // GridCellEditor sees a new value and its `memo` comparator invalidates,
-  // forcing the sibling cell to re-read `row.original` on the next paint. This
-  // is the visual-refresh path for MRT create-rows (id="mrt-row-create") which
-  // never enter `localRecords` and so never trigger re-render via state.
+  // Bumped when a script writes into a row that is still being created. Threaded through the grid context so each
+  // GridCellEditor sees a new value and its `memo` comparator invalidates, forcing the cell to re-read
+  // `row.original` on the next paint: create-rows (id="mrt-row-create") never enter `localRecords`, so no state
+  // change re-renders them.
   const [siblingPatchVersion, setSiblingPatchVersion] = useState(0);
 
   // Set when the grid adds or removes a row in the datasource itself, so the sync below takes it as an echo.
@@ -3367,9 +3268,8 @@ const WindowReferenceGrid = ({
   // Ref to track last processed selection to prevent redundant updates
   const lastSelectionStringRef = useRef<string>("");
 
-  // Sync with external updates via gridSelection (e.g. Callouts modifying data)
+  // Sync with external updates via gridSelection (e.g. a hook that modifies the selection)
   useEffect(() => {
-    // When PayScript engine runs, it returns the *updated selection* in gridSelection.
     const gridData = gridSelection[parameter.dBColumnName];
     // Only process if we have a valid selection array (even empty)
     if (!gridData || !gridData._selection || !localRecords.length) return;
@@ -3670,7 +3570,6 @@ const WindowReferenceGrid = ({
   );
 
   // Process id (used by field-interactions lookups in the handlers below).
-  const processId = processDefinition?.id;
 
   // Declared below (it needs the cell-hook proxies); adding and removing rows reach it through this ref.
   const validateAllRowsRef = useRef<() => void>(() => {});
@@ -3685,25 +3584,7 @@ const WindowReferenceGrid = ({
       // Pre-fill `0` for empty mandatory numeric fields (e.g. received_in /
       // paid_out) so the user only has to type the non-zero side — matches
       // the classic UI flow.
-      let mergedWithDefaults = applyNumericMandatoryDefaults(visibleFieldsFromTab, merged);
-      // Defense-in-depth: re-apply mutual-exclusion field interactions at
-      // create-row save time. The synchronous handler (handleRecordChange)
-      // already zeroes the sibling on every cell edit, so under normal flow
-      // this is a no-op. We re-run it here to guard against edge cases where
-      // an edit was dispatched while the rules registry was momentarily
-      // empty or the row state hadn't propagated yet.
-      const rules = processId ? getPayScriptRules(processId) : undefined;
-      if (rules) {
-        const patch = resolveMutualExclusion(rules, parameter.dBColumnName, mergedWithDefaults);
-        if (Object.keys(patch).length > 0) {
-          // biome-ignore lint/suspicious/noExplicitAny: same untyped patch shape
-          const expanded: Record<string, any> = {};
-          for (const [k, v] of Object.entries(patch)) {
-            for (const variant of expandKeyVariants(k)) expanded[variant] = v;
-          }
-          mergedWithDefaults = { ...mergedWithDefaults, ...expanded };
-        }
-      }
+      const mergedWithDefaults = applyNumericMandatoryDefaults(visibleFieldsFromTab, merged);
       const missing = collectMissingMandatory(visibleFieldsFromTab, mergedWithDefaults);
       if (missing.size > 0) {
         // Preserve Set reference when contents haven't changed — prevents context
@@ -3724,14 +3605,7 @@ const WindowReferenceGrid = ({
       // The rows are validated again with the new one once it is rendered (Classic `hideInlineEditor`).
       setTimeout(() => validateAllRowsRef.current(), 0);
     },
-    [
-      stableWindowReferenceTab,
-      addRecordLocally,
-      visibleFieldsFromTab,
-      processId,
-      parameter.dBColumnName,
-      applyRowSelection,
-    ]
+    [stableWindowReferenceTab, addRecordLocally, visibleFieldsFromTab, applyRowSelection]
   );
 
   // Refs for state accessed in handlers to allow stable handler identity
@@ -3970,22 +3844,6 @@ const WindowReferenceGrid = ({
     (row: any, changes: any, options?: { programmatic?: boolean }) => {
       const selection = rowSelectionRef.current;
 
-      // Apply declarative field interactions from the payscript (e.g. mutually
-      // exclusive columns in a P&E grid). Runs BEFORE the localRecords lookup so
-      // MRT create-rows (id="mrt-row-create"), which haven't entered the state
-      // yet, still get their sibling columns zeroed on `row.original` and on
-      // MRT's per-cell cache — otherwise the row would be saved with both
-      // siblings populated.
-      const mergedChanges = applyFieldInteractions(processId, parameter.dBColumnName, row, changes);
-
-      // If a sibling patch was applied, bump the version so every GridCellEditor
-      // memo invalidates and re-reads row.original. Both create-rows and
-      // existing rows path through here; for existing rows it's redundant with
-      // setLocalRecords below but harmless (single integer bump).
-      if (mergedChanges !== changes) {
-        setSiblingPatchVersion((v) => v + 1);
-      }
-
       // Per-column validator gate (classic AD_FIELD validator). Runs only for
       // interactive edits with registered validators and outside a column-onChange
       // re-entry; programmatic writes (distribute/seed) are never validated, matching
@@ -3996,7 +3854,7 @@ const WindowReferenceGrid = ({
           !!options?.programmatic,
           inColumnOnChangeRef.current,
           columnValidatorRef.current.size + (dictionaryHooksRef.current?.validators.size ?? 0)
-        ) && validateWrittenColumns(row, mergedChanges);
+        ) && validateWrittenColumns(row, changes);
 
       // Persist the edit against the committed read store (see applyEditToReadStore):
       // a script-proxy setEditValue targets a row drawn from gridApiRef.current.rows,
@@ -4004,7 +3862,7 @@ const WindowReferenceGrid = ({
       // from the read store (MRT create-rows, id="mrt-row-create") return null here
       // and keep the row.original / _valuesCache mutation above as their only state
       // effect, just firing the cell-edit hooks below.
-      const updatedRecords = applyEditToReadStore(gridApiRef.current.rows, row.id, mergedChanges);
+      const updatedRecords = applyEditToReadStore(gridApiRef.current.rows, row.id, changes);
       if (updatedRecords) {
         // Update state (trigger re-render)
         setLocalRecords(updatedRecords);
@@ -4021,7 +3879,7 @@ const WindowReferenceGrid = ({
           onSelectionChange((prev: GridSelectionStructure) => {
             const currentSelection = prev[parameter.dBColumnName]?._selection || [];
             const updatedSelection = currentSelection.map((item) =>
-              String(item.id) === String(row.id) ? { ...item, ...mergedChanges } : item
+              String(item.id) === String(row.id) ? { ...item, ...changes } : item
             );
             return {
               ...prev,
@@ -4030,7 +3888,7 @@ const WindowReferenceGrid = ({
                 _selection: updatedSelection,
                 _allRows:
                   prev[parameter.dBColumnName]?._allRows?.map((item) =>
-                    String(item.id) === String(row.id) ? { ...item, ...mergedChanges } : item
+                    String(item.id) === String(row.id) ? { ...item, ...changes } : item
                   ) || [],
               },
             };
@@ -4040,9 +3898,9 @@ const WindowReferenceGrid = ({
 
       // Notify script-registered cell-edit hooks (mirrors the classic per-cell
       // onChange). Additive: a no-op when no script registered any subscriber.
-      if (!rejected) fireCellEditHooks(row, mergedChanges, !!options?.programmatic);
+      if (!rejected) fireCellEditHooks(row, changes, !!options?.programmatic);
     },
-    [parameter.dBColumnName, onSelectionChange, processId, validateWrittenColumns, fireCellEditHooks]
+    [parameter.dBColumnName, onSelectionChange, validateWrittenColumns, fireCellEditHooks]
   ); // Dependencies are now minimal and stable
 
   // Update the ref exposed to context
@@ -4263,8 +4121,6 @@ const WindowReferenceGrid = ({
       parametersRef,
       fieldsRef,
       handleRecordChangeRef,
-      validationsRef,
-      validations,
       session,
       tabId,
       tab: stableWindowReferenceTab,
@@ -4280,7 +4136,6 @@ const WindowReferenceGrid = ({
       tabId,
       stableWindowReferenceTab,
       session,
-      validations,
       fieldReadOnlyMap,
       shouldSendOrg,
       createRowErrors,

@@ -17,13 +17,12 @@
 
 /**
  * Module extension scripts: the JavaScript a module delivers for the New UI in its own repository
- * (`web/<javaPackage>/newui/`, declared in `manifest.json`), instead of pasting it into the `EM_ETMETA_*`
- * columns.
+ * (`web/<javaPackage>/newui/`, declared in `manifest.json`).
  *
  * Each file runs once per process dialog with the process script context in scope (`OB`, `callAction`,
  * `BigDecimal`, …) and registers functions under the names the Application Dictionary already references
- * for Classic, e.g. `OB.ETRVS.OnChange.organizationOnChange`. A hook whose `EM_ETMETA_*` body is empty
- * falls back to that Classic name.
+ * for Classic, e.g. `OB.ETRVS.OnChange.organizationOnChange`, or by identifier under `OB.NewUI`
+ * (see `classicFunctionNames.ts`).
  */
 
 import { useEffect, useState } from "react";
@@ -43,7 +42,6 @@ const NO_MODULES: UiExtensionModule[] = [];
 
 let pending: Promise<UiExtensionModule[]> | null = null;
 
-/** Forgets the scripts and failures of the session, so the next consumer requests them again. */
 /** Attribute that marks the `<style>` elements of the module style sheets (its value names the sheet). */
 export const MODULE_STYLE_ATTRIBUTE = "data-newui-module-style";
 
@@ -79,6 +77,7 @@ export function removeUiExtensionStyles(): void {
   }
 }
 
+/** Forgets the scripts and failures of the session, so the next consumer requests them again. */
 export function resetUiExtensions(): void {
   pending = null;
   clearUiExtensionFailures();

@@ -8,8 +8,6 @@ const makeContextValue = (overrides: Record<string, unknown> = {}) => ({
   parametersRef: { current: {} },
   fieldsRef: { current: [] },
   handleRecordChangeRef: { current: null },
-  validationsRef: { current: [] },
-  validations: [],
   session: null,
   tabId: "TAB-001",
   fieldReadOnlyMap: {},

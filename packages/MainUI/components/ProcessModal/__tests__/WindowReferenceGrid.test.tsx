@@ -21,14 +21,12 @@ jest.mock("../GridCellEditor", () => ({
 const mockContextValue: {
   fieldsRef: { current: any[] };
   handleRecordChangeRef: { current: any };
-  validations: any[];
   createRowErrors: Set<string>;
   clearCellError: jest.Mock;
   siblingPatchVersion: number;
 } = {
   fieldsRef: { current: [] },
   handleRecordChangeRef: { current: null },
-  validations: [],
   createRowErrors: new Set<string>(),
   clearCellError: jest.fn(),
   siblingPatchVersion: 0,

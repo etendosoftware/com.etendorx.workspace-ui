@@ -166,10 +166,10 @@ export interface UseProcessExecutionParams {
   reportId?: string;
   windowId: string | number;
   tabId: string;
-  /** Body of em_etmeta_onprocess column, evaluated as a function expression on submit. */
-  etmetaOnprocess: string | null | undefined;
+  /** Body of the onProcess hook, evaluated as a function expression on submit. */
+  onProcessBody: string | null | undefined;
   /**
-   * Pre-compiled body of em_etmeta_on_refresh. Attached to the view-arg passed
+   * Pre-compiled onRefresh hook. Attached to the view-arg passed
    * to the string function so migrated code can call view.onRefreshFunction(view)
    * exactly like classic SmartClient does.
    */
@@ -184,9 +184,8 @@ export interface UseProcessExecutionParams {
   initialState: Record<string, any> | undefined;
   selectedRecords: EntityData[];
   /**
-   * Script context shared by every migrated hook ({ Metadata, ...processScriptContext,
-   * ...moduleScope }). Used as the onProcess injection context so module-scope helpers
-   * resolve by bare name on submit too.
+   * Script context shared by every hook ({ Metadata, ...processScriptContext } plus the runner of the hooks
+   * bound to module scripts). Used as the onProcess injection context.
    */
   scriptContext: Record<string, unknown>;
   /** View-level bridge + read-only data, so onProcess's second arg is the canonical view. */
@@ -258,7 +257,7 @@ export function useProcessExecution({
   reportId,
   windowId,
   tabId,
-  etmetaOnprocess,
+  onProcessBody,
   onRefreshFunction,
   tab,
   callerField,
@@ -917,7 +916,7 @@ export function useProcessExecution({
   );
 
   /**
-   * Runs the migrated `em_etmeta_onprocess` of a Pick&Execute / Window-Reference
+   * Runs the onProcess hook of a Pick&Execute / Window-Reference
    * process before Done posts, the counterpart of Classic `clientSideValidation`:
    * - calling `view.executeProcess()` is Classic `actionHandlerCall()`: it posts the
    *   Done payload, and that response is handled as any execution (no second post);
@@ -929,7 +928,7 @@ export function useProcessExecution({
    */
   const runPreSubmitValidation = useCallback(
     async (actionValue?: string): Promise<boolean> => {
-      if (!etmetaOnprocess) return true;
+      if (!onProcessBody) return true;
       const submission: { executed: boolean; response?: unknown } = { executed: false };
       const executeProcess = async (requestedValue?: string): Promise<unknown> => {
         const response = await fetchJavaProcessResponse(buildWindowReferencePayload(requestedValue ?? actionValue));
@@ -940,7 +939,7 @@ export function useProcessExecution({
       const processView = buildOnProcessView(actionValue, executeProcess);
       try {
         const stringFnResult = await executeStringFunction(
-          etmetaOnprocess,
+          onProcessBody,
           scriptContext,
           button.processDefinition,
           processView
@@ -967,7 +966,7 @@ export function useProcessExecution({
     },
     [
       buildOnProcessView,
-      etmetaOnprocess,
+      onProcessBody,
       scriptContext,
       button.processDefinition,
       extractResponseMessage,
@@ -989,9 +988,9 @@ export function useProcessExecution({
       setResult(null);
       if (hasWindowReference) {
         // Run the migrated pre-submit onProcess validation (if any) before
-        // posting to the Java handler. Previously em_etmeta_onprocess was never
+        // posting to the Java handler. Previously the hook was never
         // evaluated for P&E/Window-Reference processes (the early return below).
-        if (etmetaOnprocess && shouldRunProcessLifecycleHooks({ tab, callerField })) {
+        if (onProcessBody && shouldRunProcessLifecycleHooks({ tab, callerField })) {
           const canProceed = await runPreSubmitValidation(actionValue);
           if (!canProceed) return; // message already shown; do not submit
         }
@@ -999,7 +998,7 @@ export function useProcessExecution({
         return;
       }
 
-      if (!etmetaOnprocess && javaClassName) {
+      if (!onProcessBody && javaClassName) {
         // A Manual process's Handler is a classic client-side JS namespace
         // (OB.AEATSII.send, …), not a Java ActionHandler, so posting it to the
         // kernel as `_action` always fails. Report the missing migration in the
@@ -1012,7 +1011,7 @@ export function useProcessExecution({
         return;
       }
 
-      if (!etmetaOnprocess || !shouldRunProcessLifecycleHooks({ tab, callerField })) return;
+      if (!onProcessBody || !shouldRunProcessLifecycleHooks({ tab, callerField })) return;
 
       startTransition(async () => {
         // The onProcess second argument is the canonical view (see buildOnProcessView).
@@ -1020,9 +1019,8 @@ export function useProcessExecution({
 
         try {
           const stringFnResult = await executeStringFunction(
-            etmetaOnprocess,
-            // Shared hook context: OB (single instance per modal) plus module-scope
-            // helpers, so onProcess resolves bare-name helpers like the other hooks.
+            onProcessBody,
+            // Shared hook context: OB is a single instance per modal.
             scriptContext,
             button.processDefinition,
             processView
@@ -1105,7 +1103,7 @@ export function useProcessExecution({
       handleDirectJavaProcessExecute,
       runPreSubmitValidation,
       buildOnProcessView,
-      etmetaOnprocess,
+      onProcessBody,
       javaClassName,
       tab,
       callerField,

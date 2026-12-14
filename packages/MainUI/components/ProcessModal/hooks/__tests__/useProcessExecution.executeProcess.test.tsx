@@ -54,7 +54,7 @@ const mockFetchJson = (data: unknown) => {
 /** Params for an onProcess process wired to a Java class (the Set New Currency shape). */
 const makeOnProcessParams = (overrides: Record<string, unknown> = {}) =>
   makeParams({
-    etmetaOnprocess: "async (process, view) => view.executeProcess()",
+    onProcessBody: "async (process, view) => view.executeProcess()",
     javaClassName: HANDLER,
     tab: { id: "TAB-001", window: "WIN-001", entityName: "BusinessPartner" },
     viewData: { windowId: "WIN-001", parentRecord: {} } as ViewData,

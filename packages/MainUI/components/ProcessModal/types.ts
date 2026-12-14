@@ -218,7 +218,7 @@ export interface WindowReferenceGridProps {
   showTitle?: boolean; // Whether to show the parameter name in the toolbar (default true)
   /** Parent process definition. Used for P&E layout detection; grid selection mode is driven by `windowReferenceTab.obuiappSelectionType`. */
   processDefinition?: ProcessDefinition;
-  /** Compiled `etmetaOnGridLoad` hook for this grid parameter (null when unset). Invoked once per datasource load. */
+  /** Compiled onGridLoad hook for this grid parameter (null when unset). Invoked once per datasource load. */
   onGridLoadHook?: CompiledParameterHook | null;
   /**
    * Selection, validator and change functions the dictionary names for this grid (bound to the module files by their

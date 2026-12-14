@@ -1160,17 +1160,9 @@ export type ProcessParameter = {
    * When false or undefined, the field group starts expanded.
    */
   fieldGroupCollapsed?: boolean;
-  // Parameter-level hook bodies migrated from the classic OBUIAPP_Parameter
-  // columns (em_etmeta_on_parameter_change / em_etmeta_on_grid_load). Both are
-  // nullable in the DB and emitted as JSON null when unset. onParameterChange
-  // binds to the parameter's value-change event; onGridLoad binds to an embedded
-  // grid parameter's data-arrived event.
-  etmetaOnParameterChange?: string | null;
-  etmetaOnGridLoad?: string | null;
   /**
-   * Classic function names of the same hooks (OBUIAPP_Parameter.OnChangeFunction / OnGridLoadFunction),
-   * e.g. `OB.ETRVS.OnChange.organizationOnChange`. Used when the etmeta body is empty: the name is resolved
-   * against the extension scripts delivered by the modules (see `fetchUiExtensions`).
+   * Classic function names of the parameter hooks (OBUIAPP_Parameter.OnChangeFunction / OnGridLoadFunction),
+   * e.g. `OB.ETRVS.OnChange.organizationOnChange`. The name is resolved against the extension scripts delivered by the modules (see `fetchUiExtensions`).
    */
   onChangeFunction?: string | null;
   onGridLoadFunction?: string | null;
@@ -1200,26 +1192,14 @@ export interface ProcessDefinition extends Record<string, unknown> {
   helpComment?: string;
   javaClassName: string;
   parameters: ProcessParameters;
-  // Lifecycle hook bodies migrated from the classic OBUIAPP_Process columns
-  // (em_etmeta_onload / em_etmeta_onprocess / em_etmeta_on_refresh) plus the
-  // shared module body (em_etmeta_payscript_logic). All four are nullable in
-  // the DB and emitted as JSON null when unset.
-  etmetaOnload: string | null;
-  etmetaOnprocess: string | null;
-  etmetaOnRefresh: string | null;
-  etmetaPayscriptLogic: string | null;
   /**
-   * Classic function names of the same hooks (OBUIAPP_Process.ON_Load_Function / Clientsidevalidation /
-   * ON_Refresh_Function), e.g. `OB.APRM.MatchStatement.onLoad`. Used when the etmeta body is empty: the name is
+   * Classic function names of the process hooks (OBUIAPP_Process.ON_Load_Function / Clientsidevalidation /
+   * ON_Refresh_Function), e.g. `OB.APRM.MatchStatement.onLoad`. The name is
    * resolved against the extension scripts delivered by the modules (see `fetchUiExtensions`).
    */
   loadFunction?: string | null;
   clientSideValidation?: string | null;
   refreshFunction?: string | null;
-  /** Whether the process renders its own custom UI component (built from the
-   *  schema returned by its onLoad) instead of the standard parameter form. The
-   *  converter may emit it as boolean or as the legacy `"Y"`/`"N"` string. */
-  etmetaCustomComponent?: boolean | "Y" | "N";
   /** Pick and Execute discriminator emitted by the metadata converter. Most
    *  process definitions omit it; only P&E seeds set it to `OBUIAPP_PickAndExecute`. */
   uIPattern?: UIPattern | string;

@@ -83,10 +83,6 @@ jest.mock("@/hooks/datasource/useProcessDatasourceConfig", () => ({
 
 jest.mock("@/utils/processes/definition/constants", () => require("../testUtils").mockProcessDefinitionConstants);
 
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
-}));
-
 // Mock Components
 // File the parameter selector hands to the modal when its "pick-file" button is clicked.
 let mockFileToPick: File | null = null;
@@ -145,6 +141,33 @@ jest.mock("react-hook-form", () => ({
   useFormState: () => require("../testUtils").mockFormState,
 }));
 
+// Functions a module script registers under the Classic names of the dictionary.
+const ON_PROCESS_NAME = "OB.ACME.onProcess";
+const ON_LOAD_NAME = "OB.ACME.onLoad";
+const MANUAL_HANDLER_NAME = "OB.ACME.send";
+const REGISTERING_CODE = "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined, send: () => undefined };";
+const acmeModules = [
+  {
+    javaPackage: "com.acme",
+    version: "1.0.0",
+    apiVersion: 1,
+    files: [{ path: "acme.js", code: REGISTERING_CODE }],
+  },
+];
+
+/** Serves the module that registers the hooks above, for the tests of the enclosing describe. */
+const useModuleScripts = () => {
+  beforeEach(() => {
+    resetUiExtensions();
+    mockFetchUiExtensions.mockResolvedValue(acmeModules);
+  });
+
+  afterEach(() => {
+    mockFetchUiExtensions.mockResolvedValue([]);
+    resetUiExtensions();
+  });
+};
+
 describe("ProcessDefinitionModal Execution Flows", () => {
   const mockClose = jest.fn();
   const mockSuccess = jest.fn();
@@ -157,7 +180,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
     return render(<ProcessDefinitionModal button={button} open={true} onClose={mockClose} onSuccess={mockSuccess} />);
   };
 
-  test("Direct Java Process Execution (no etmetaOnprocess, javaClassName present)", async () => {
+  test("Direct Java Process Execution (no onProcess, javaClassName present)", async () => {
     const directJavaButton = {
       name: "Java Process",
       processDefinition: {
@@ -165,7 +188,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         name: "Test Java Process",
         javaClassName: "com.test.TestProcess",
         parameters: {},
-        etmetaOnprocess: null, // No JS handler
       },
     };
 
@@ -274,14 +296,15 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   });
 
   describe("onLoad seed timing", () => {
-    const ON_LOAD_CODE = "view.theForm.getItem('payment_method').hide();";
+    useModuleScripts();
+
     const onLoadButton = {
       name: "OnLoad Process",
       processDefinition: {
         id: "TEST_ONLOAD_ID",
         name: "Test OnLoad",
         parameters: {},
-        etmetaOnload: ON_LOAD_CODE,
+        loadFunction: ON_LOAD_NAME,
       },
     };
 
@@ -308,7 +331,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
 
       await waitFor(() => {
         expect(mockExecuteStringFunction).toHaveBeenCalledWith(
-          ON_LOAD_CODE,
+          buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC),
           expect.anything(),
           expect.anything(),
           expect.anything()
@@ -324,14 +347,16 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   // overlay would stay up forever. When the popup is blocked, the "Open link"
   // banner is the only remaining way to reach the URL and must be visible.
   describe("direct-execute overlay and the message bar", () => {
+    useModuleScripts();
+
     const openUrlButton = {
       name: "Open Swagger",
       processDefinition: {
         id: "TEST_OPENURL_ID",
         name: "Open Swagger",
         parameters: {},
-        etmetaOnload: "() => ({ type: 'directExecute' })",
-        etmetaOnprocess: "async () => ({ type: 'openUrl', url: 'https://example.test' })",
+        loadFunction: ON_LOAD_NAME,
+        clientSideValidation: ON_PROCESS_NAME,
       },
     };
 
@@ -392,13 +417,15 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   // (`setMessage(TYPE_ERROR, data.message.title, data.message.text)`), so the
   // in-modal banner must use it whenever the response carries one.
   describe("error banner heading", () => {
+    useModuleScripts();
+
     const errorButton = {
       name: "Recalculate Permissions",
       processDefinition: {
         id: "TEST_BANNER_ID",
         name: "Recalculate Role Permissions",
         parameters: {},
-        etmetaOnprocess: "async () => ({})",
+        clientSideValidation: ON_PROCESS_NAME,
       },
     };
 
@@ -468,7 +495,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         name: "Add Certificate",
         javaClassName: "com.test.AddCertificate",
         parameters: { certificate: { name: "Certificado", dBColumnName: "etsg_certificate_file", reference: "14" } },
-        etmetaOnprocess: null,
       },
     };
 
@@ -547,20 +573,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
 
   // Hooks bound to the functions module scripts register under the Classic names of the dictionary.
   describe("hooks bound to module scripts", () => {
-    const ON_PROCESS_NAME = "OB.ACME.onProcess";
-    const ON_LOAD_NAME = "OB.ACME.onLoad";
-    const MANUAL_HANDLER_NAME = "OB.ACME.send";
-    const REGISTERING_CODE =
-      "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined, send: () => undefined };";
-    const acmeModules = [
-      {
-        javaPackage: "com.acme",
-        version: "1.0.0",
-        apiVersion: 1,
-        files: [{ path: "acme.js", code: REGISTERING_CODE }],
-      },
-    ];
-
     const namedButton = (processDefinition: Record<string, unknown>) => ({
       name: "Named Process",
       processDefinition: {
@@ -568,7 +580,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         name: "Named Process",
         javaClassName: "com.test.TestProcess",
         parameters: {},
-        etmetaOnprocess: null,
         ...processDefinition,
       },
     });
@@ -576,15 +587,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
     const calledWithCode = (code: string) =>
       mockExecuteStringFunction.mock.calls.some(([calledCode]) => calledCode === code);
 
-    beforeEach(() => {
-      resetUiExtensions();
-      mockFetchUiExtensions.mockResolvedValue(acmeModules);
-    });
-
-    afterEach(() => {
-      mockFetchUiExtensions.mockResolvedValue([]);
-      resetUiExtensions();
-    });
+    useModuleScripts();
 
     test("runs the onProcess a module registered under the Classic name instead of the Java handler", async () => {
       const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME }));
@@ -623,15 +626,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
         expect.anything()
       );
-    });
-
-    test("keeps the EM_ETMETA_* field first", async () => {
-      const fieldBody = "async () => ({ severity: 'success', text: 'field' })";
-      const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME, etmetaOnprocess: fieldBody }));
-      await clickExecuteButton(container);
-
-      await waitFor(() => expect(calledWithCode(fieldBody)).toBe(true));
-      expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(false);
     });
 
     test("keeps the Java handler when no module implements the name", async () => {

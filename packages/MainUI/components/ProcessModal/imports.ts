@@ -28,7 +28,6 @@ export { useProcessInitialization } from "@/hooks/useProcessInitialization";
 export { useProcessInitializationState } from "@/hooks/useProcessInitialState";
 export { useSelected } from "@/hooks/useSelected";
 export { useTranslation } from "@/hooks/useTranslation";
-export { useProcessCallouts } from "./callouts/useProcessCallouts";
 
 // --- Next.js navigation ---
 export { useRouter, useSearchParams } from "next/navigation";
@@ -73,7 +72,6 @@ export {
   isBulkParameterRenderable,
   DEFAULT_BULK_COMPLETION_ONLOAD,
 } from "@/utils/process/bulkCompletionUtils";
-export { registerPayScriptDSL } from "./callouts/genericPayScriptCallout";
 export { createOBShim } from "@/utils/ob/obShim";
 export { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
 export { parseSmartClientMessage } from "./moduleComponents/processModalUtils";

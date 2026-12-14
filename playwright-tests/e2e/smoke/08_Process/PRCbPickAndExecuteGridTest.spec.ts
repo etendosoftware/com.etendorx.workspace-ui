@@ -1,13 +1,20 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "../../support/fixtures";
 import { blockRequests } from "../../support/network";
-import { overrideProcessDefinition } from "../../support/processOverrides";
+import { addModuleScripts, overrideProcessDefinition } from "../../support/processOverrides";
 import { TABS, WINDOW_IDS } from "../../support/registry/windows";
 import { runAndCaptureGridFetch, runAndWaitForFormInitialization } from "../../support/wait";
 
 const ABORT_MESSAGE = "Aborted by the E2E onProcess";
-/** A migrated onProcess (`em_etmeta_onprocess`) whose validation always fails: `{ severity, text }`. */
-const ABORTING_ON_PROCESS = `async () => ({ severity: "error", text: "${ABORT_MESSAGE}" })`;
+/** Name of the onProcess the process definition gets (Classic `clientSideValidation`). */
+const ON_PROCESS = "OB.E2E.abortingOnProcess";
+/** A module script with an onProcess whose validation always fails, written as a Classic one. */
+const ABORTING_SCRIPT = `
+OB.E2E = OB.E2E || {};
+${ON_PROCESS} = function (view, actionHandlerCall, clientSideValidationFail) {
+  view.messageBar.setMessage("error", null, "${ABORT_MESSAGE}");
+  clientSideValidationFail();
+};`;
 const ADD_PAYMENT_HANDLER = /AddPaymentActionHandler/;
 /** Payment amount of the header: selecting the invoice allocates it, not the 4290.00 pending. */
 const PAYMENT_AMOUNT = "100";
@@ -27,14 +34,18 @@ async function editLineAmount(cell: Locator, amount: string): Promise<void> {
 /**
  * Pick-and-Execute grid of a process modal: it opens in the order of its datasource, as Classic (the grid sends only
  * the tab order-by clause, never a default sort field; ETC-55), the amount follows
- * the row selection, a numeric cell can be edited, and a migrated onProcess validation stops the execution. The bare core has no
- * migrated onProcess, so the spec injects one into the Add Payment definition the window
- * metadata carries; the payment request is blocked as a safety net and must never be sent.
+ * the row selection, a numeric cell can be edited, and an onProcess validation stops the execution. The onProcess of the core
+ * never fails with this data, so the spec delivers one in a module script and gives its name to the Add Payment
+ * definition the window metadata carries; the payment request is blocked as a safety net and must never be sent.
  */
 test.describe("Pick and Execute grid - selection, cell edit and onProcess abort @smoke @process", () => {
+  test.beforeEach(async ({ page }) => {
+    await addModuleScripts(page, ABORTING_SCRIPT);
+  });
+
   test("allocates the selected invoice and aborts when onProcess fails", async ({ app, page, data }) => {
     const override = await overrideProcessDefinition(page, WINDOW_IDS.PAYMENT_IN, data.PROCESS.ADD_PAYMENT, {
-      etmetaOnprocess: ABORTING_ON_PROCESS,
+      clientSideValidation: ON_PROCESS,
     });
     const payment = await blockRequests(page, ADD_PAYMENT_HANDLER);
     const customer = data.BUSINESS_PARTNER.CUSTOMER_A;

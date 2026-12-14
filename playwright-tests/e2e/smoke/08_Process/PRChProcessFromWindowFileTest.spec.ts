@@ -7,7 +7,7 @@ const UPLOAD_FILE_REFERENCE = "715C53D4FEA74B28B74F14AE65BC5C16";
 const FILE_NAME = "activation.lic";
 const ADD_PAYMENT_HANDLER = /AddPaymentActionHandler/;
 
-/** A single Upload File parameter and no scripts (neither field code nor Classic names): the plain execute path. */
+/** A single Upload File parameter and no scripts (no Classic names): the plain execute path. */
 const UPLOAD_ONLY_DEFINITION = {
   parameters: {
     certificate: {
@@ -19,9 +19,7 @@ const UPLOAD_ONLY_DEFINITION = {
       active: true,
     },
   },
-  etmetaOnload: null,
-  etmetaOnprocess: null,
-  // The module files bind Add Payment's scripts by their Classic names too (ETC-86): no names, no scripts.
+  // The module files bind Add Payment's scripts by their Classic names: no names, no scripts.
   loadFunction: null,
   clientSideValidation: null,
 };

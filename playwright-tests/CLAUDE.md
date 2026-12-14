@@ -217,11 +217,19 @@ await api.remove(DATASOURCE.PREFERENCE, preference.id); // in test.afterEach
 `api` reuses the token of the logged-in page: call it after `app` logged in. Rows by exact cell, never "the first
 row": `app.grid.rowWithCell(record.name)`.
 
-**Client behavior the bare core has no data for (a migrated onProcess)**
+**Client behavior the bare core has no data for (a process script)**
 
 ```ts
+// A module script, delivered as a module delivers its newui/ files. Before the login: only `page` in the hook.
+test.beforeEach(async ({ page }) => {
+  await addModuleScripts(page, `OB.E2E = { onProcess: function (view, actionHandlerCall, fail) {
+    view.messageBar.setMessage("error", null, "Aborted");
+    fail();
+  } };`);
+});
+// In the test: the process runs it by its name, as in Classic
 const override = await overrideProcessDefinition(page, WINDOW_IDS.PAYMENT_IN, data.PROCESS.ADD_PAYMENT, {
-  etmetaOnprocess: `async () => ({ severity: "error", text: "Aborted" })`,
+  clientSideValidation: "OB.E2E.onProcess",
 });
 const payment = await blockRequests(page, /AddPaymentActionHandler/); // nothing may execute
 // … open the process …
@@ -229,9 +237,9 @@ expect(override.applied).toBeGreaterThan(0);
 expect(payment.sent).toBe(false);
 ```
 
-Register overrides before the window opens; each test has its own context, so the metadata is never a 304. Script
-answers: abort a Pick and Execute with `{ severity: "error", text }`; a message for the user is
-`{ message: { msgType, msgTitle, msgText } }` (a bare `{ msgType, … }` is read as a plain success).
+Register overrides before the window opens; each test has its own context, so the metadata is never a 304. The
+functions get the Classic arguments: `loadFunction(view)`, `clientSideValidation(view, actionHandlerCall, fail)`, and
+`handler(params, view)` for a manual process (`javaClassName: "OB.E2E.handler"`), which runs without a dialog.
 
 **A mocked spec (no ERP)**
 

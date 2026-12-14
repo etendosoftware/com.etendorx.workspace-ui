@@ -20,9 +20,8 @@
  * object of a process dialog (see `uiExtensions.ts`).
  *
  * Precedence, for every hook:
- * 1. its `EM_ETMETA_*` field, when it has code (also the rollback path: code put back in the field wins);
- * 2. the Classic function name of the same hook (`OB.X.Y.fn`, as the Application Dictionary stores it);
- * 3. only when both are empty, a function registered by identifier:
+ * 1. the Classic function name of the hook (`OB.X.Y.fn`, as the Application Dictionary stores it);
+ * 2. only when it is empty, a function registered by identifier:
  *    `OB.NewUI.processes["<processId>"].<hook>` or `OB.NewUI.parameters["<parameterId>"].<hook>`.
  *
  * A hook bound to a registered function becomes a small delegating body that calls the shared runner injected
@@ -73,9 +72,7 @@ registerSessionReset(() => warnedNames.clear());
 /** Where a hook comes from. */
 export interface HookSource {
   kind: HookKind;
-  /** The `EM_ETMETA_*` body. */
-  body?: string | null;
-  /** The Classic function name stored in the dictionary for the same hook. */
+  /** The Classic function name stored in the dictionary for the hook. */
   classicName?: string | null;
   /** Identifier registration: the registry and the process or parameter id. */
   registry?: { name: RegistryName; id?: string | null };
@@ -83,9 +80,9 @@ export interface HookSource {
 
 /** The process hook bodies the dialog runs, after applying the precedence above. */
 export interface EffectiveProcessHooks {
-  etmetaOnload: string | null;
-  etmetaOnprocess: string | null;
-  etmetaOnRefresh: string | null;
+  onLoadBody: string | null;
+  onProcessBody: string | null;
+  onRefreshBody: string | null;
 }
 
 interface MessageBarLike {
@@ -152,7 +149,7 @@ function warnMissingOnce(name: string): void {
     return;
   }
   warnedNames.add(name);
-  logger.warn(`[uiExtensions] ${name} has no New UI implementation (no EM_ETMETA_* body, no module script)`);
+  logger.warn(`[uiExtensions] ${name} has no New UI implementation (no module script defines it)`);
 }
 
 /**
@@ -191,14 +188,11 @@ function selectByRegistry(source: HookSource, ob: unknown): string | undefined {
  * Chooses the body a hook runs.
  *
  * @param source where the hook can come from
- * @param ob     the dialog's `OB` object, or undefined when the process does not bind module scripts (manual and
- *               custom-component processes keep their current path)
+ * @param ob     the dialog's `OB` object, or undefined when the process does not bind module scripts (a manual
+ *               process with no bound handler)
  * @returns the body to compile, or undefined when the hook has none
  */
 export function selectHookBody(source: HookSource, ob: unknown): string | undefined {
-  if (source.body?.trim()) {
-    return source.body;
-  }
   if (!ob) {
     return undefined;
   }
@@ -219,7 +213,6 @@ export function selectParameterHookBody(
   return selectHookBody(
     {
       kind,
-      body: isChange ? parameter.etmetaOnParameterChange : parameter.etmetaOnGridLoad,
       classicName: isChange ? parameter.onChangeFunction : parameter.onGridLoadFunction,
       registry: { name: PARAMETER_REGISTRY, id: parameter.id },
     },
@@ -227,10 +220,10 @@ export function selectParameterHookBody(
   );
 }
 
-const NO_PROCESS_HOOKS: EffectiveProcessHooks = { etmetaOnload: null, etmetaOnprocess: null, etmetaOnRefresh: null };
+const NO_PROCESS_HOOKS: EffectiveProcessHooks = { onLoadBody: null, onProcessBody: null, onRefreshBody: null };
 
 /**
- * The hooks of a manual process with no New UI field code (see `manualHandler.ts`). Classic opens no dialog for it,
+ * The hooks of a manual process (see `manualHandler.ts`). Classic opens no dialog for it,
  * so only its handler runs: the dialog executes directly and its onProcess calls the handler the Classic way. With
  * no module function behind the handler, it has no hooks at all.
  */
@@ -240,7 +233,7 @@ function manualHandlerHooks(processDefinition: ProcessDefinition, ob: unknown): 
   if (!onProcess) {
     return NO_PROCESS_HOOKS;
   }
-  return { etmetaOnload: DIRECT_EXECUTE_BODY, etmetaOnprocess: onProcess, etmetaOnRefresh: null };
+  return { onLoadBody: DIRECT_EXECUTE_BODY, onProcessBody: onProcess, onRefreshBody: null };
 }
 
 /** The process hook bodies the dialog runs. */
@@ -249,12 +242,12 @@ export function resolveProcessHookBodies(processDefinition: ProcessDefinition, o
     return manualHandlerHooks(processDefinition, ob);
   }
   const registry = { name: PROCESS_REGISTRY, id: processDefinition.id } as const;
-  const select = (kind: HookKind, body: string | null | undefined, classicName: string | null | undefined) =>
-    selectHookBody({ kind, body, classicName, registry }, ob) ?? null;
+  const select = (kind: HookKind, classicName: string | null | undefined) =>
+    selectHookBody({ kind, classicName, registry }, ob) ?? null;
   return {
-    etmetaOnload: select("onLoad", processDefinition.etmetaOnload, processDefinition.loadFunction),
-    etmetaOnprocess: select("onProcess", processDefinition.etmetaOnprocess, processDefinition.clientSideValidation),
-    etmetaOnRefresh: select("onRefresh", processDefinition.etmetaOnRefresh, processDefinition.refreshFunction),
+    onLoadBody: select("onLoad", processDefinition.loadFunction),
+    onProcessBody: select("onProcess", processDefinition.clientSideValidation),
+    onRefreshBody: select("onRefresh", processDefinition.refreshFunction),
   };
 }
 

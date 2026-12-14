@@ -28,13 +28,8 @@ const view = () => ({
 });
 
 describe("bindsManualHandler", () => {
-  it("binds a manual process with a Classic handler name and no New UI field code", () => {
+  it("binds a manual process with a Classic handler name", () => {
     expect(bindsManualHandler(PROCESS)).toBe(true);
-  });
-
-  it("does not bind a manual process that has New UI field code", () => {
-    expect(bindsManualHandler({ ...PROCESS, etmetaOnprocess: "async () => {}" })).toBe(false);
-    expect(bindsManualHandler({ ...PROCESS, etmetaOnload: "() => ({ type: 'directExecute' })" })).toBe(false);
   });
 
   it("does not bind a non-manual process nor a handler that is not an OB name", () => {
@@ -75,9 +70,11 @@ describe("buildManualHandlerCall", () => {
     const { params, standardWindow } = buildManualHandlerCall(view(), jest.fn(), {
       Utilities: { Action: { executeJSON } },
     });
-    const contextView = (params.button as { contextView: { viewGrid: { refreshGrid: Function } } }).contextView;
+    const contextView = (
+      params.button as { contextView: { viewGrid: { refreshGrid: (...args: unknown[]) => unknown } } }
+    ).contextView;
 
-    expect((standardWindow.getProcessOwnerView as Function)(PROCESS.id)).toBe(contextView);
+    expect((standardWindow.getProcessOwnerView as (id: string) => unknown)(PROCESS.id)).toBe(contextView);
     contextView.viewGrid.refreshGrid();
     expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
   });
@@ -117,7 +114,9 @@ describe("buildManualHandlerCall", () => {
   it("shows the handler's window messages as a window notification", () => {
     const executeJSON = jest.fn();
     const { params } = buildManualHandlerCall(view(), jest.fn(), { Utilities: { Action: { executeJSON } } });
-    const contextView = (params.button as { contextView: { messageBar: { setMessage: Function } } }).contextView;
+    const contextView = (
+      params.button as { contextView: { messageBar: { setMessage: (...args: unknown[]) => unknown } } }
+    ).contextView;
 
     contextView.messageBar.setMessage("success", "Sent", "2 invoices sent");
 

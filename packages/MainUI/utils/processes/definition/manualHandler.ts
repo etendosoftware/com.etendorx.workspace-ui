@@ -20,8 +20,7 @@
  *
  * In Classic, the *Handler* of a manual process is the name of a JavaScript function (`OB.AEATSII.send`). Pressing
  * the button calls it as `handler(params, standardWindow)`, with `this = params`, and opens no dialog
- * (`ob-standard-window.js`, `openProcess`). When the process has no New UI code in its `EM_ETMETA_*` fields and a
- * module file defines that function, the New UI runs it the same way: the dialog executes directly (no parameters)
+ * (`ob-standard-window.js`, `openProcess`). When a module file defines that function, the New UI runs it the same way: the dialog executes directly (no parameters)
  * and closes once the handler finished. Messages the handler shows in its window go to the window notification.
  */
 
@@ -60,15 +59,10 @@ export interface ManualHandlerCall {
   standardWindow: Record<string, unknown>;
 }
 
-/** Whether a process is a manual one whose handler is bound by its Classic name (it has no New UI field code). */
+/** Whether a process is a manual one whose handler is bound by its Classic name. */
 export function bindsManualHandler(processDefinition: ProcessDefinition): boolean {
   const handler = String(processDefinition.javaClassName ?? "").trim();
-  return (
-    isManualProcess(processDefinition) &&
-    !String(processDefinition.etmetaOnload ?? "").trim() &&
-    !String(processDefinition.etmetaOnprocess ?? "").trim() &&
-    CLASSIC_NAME_PATTERN.test(handler)
-  );
+  return isManualProcess(processDefinition) && CLASSIC_NAME_PATTERN.test(handler);
 }
 
 /** Runs response actions through the dialog's `OB`, as the window would. */

@@ -42,7 +42,7 @@ const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
 const makePEParams = (overrides: Record<string, unknown> = {}) =>
   makeParams({
     hasWindowReference: true,
-    etmetaOnprocess: "async (process, view) => undefined",
+    onProcessBody: "async (process, view) => undefined",
     tab: { id: "TAB-001", window: "WIN-001", entityName: "Payment" },
     form: { getValues: jest.fn(() => ({})), setValue: jest.fn() } as never,
     ...overrides,
@@ -99,7 +99,7 @@ describe("useProcessExecution — Pick&Execute pre-submit validation", () => {
   });
 
   it("submits directly without evaluating onProcess when none is configured", async () => {
-    const { result } = renderHook(() => useProcessExecution(makePEParams({ etmetaOnprocess: undefined })));
+    const { result } = renderHook(() => useProcessExecution(makePEParams({ onProcessBody: undefined })));
 
     await result.current.handleExecute("DONE");
     await flushPromises();

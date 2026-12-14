@@ -22,13 +22,24 @@ files. That logic:
 Therefore this logic **cannot be reused** and must be rewritten. Before planning that rewrite we
 need to know **how many** processes carry it and **where** each file lives.
 
-The migration target (detailed in §4) is six columns the `com.etendoerp.metadata` module added
-to the metadata tables: four on `obuiapp_process` (`em_etmeta_onload`, `em_etmeta_onprocess`,
-`em_etmeta_on_refresh`, `em_etmeta_payscript_logic`) and two on `obuiapp_parameter`
-(`em_etmeta_on_parameter_change`, `em_etmeta_on_grid_load`).
+> **Where the code lives (since ETC-86).** Each Classic file has a New UI counterpart in its own module,
+> `web/<javaPackage>/newui/`, bound by the same Classic function names ([module-scripts.md](./module-scripts.md)).
+> Before that, the code was pasted into fields that `com.etendoerp.metadata` added to the dictionary. **Those fields
+> and the code that read them were removed.** The notes of §6, §6bis and the dated entries of *Updates* are a
+> history and still name them; read each one as the hook it stood for:
+>
+> | Former field | Hook |
+> |---|---|
+> | `em_etmeta_onload` | On Load Function |
+> | `em_etmeta_onprocess` | Client Side Validation |
+> | `em_etmeta_on_refresh` | On Refresh Function |
+> | `em_etmeta_on_parameter_change` | On Change Function (parameter) |
+> | `em_etmeta_on_grid_load` | On Grid Load Function (parameter) |
+> | `em_etmeta_payscript_logic` | Helpers and constants, now in the module file |
+> | `em_etmeta_custom_component` | Module components ([module-components.md](./module-components.md)) |
 
 > **Migration architecture & playbook:** the platform capabilities, the classic→new equivalence
-> table, and the bare-arrow-function contract used to migrate each process live in
+> table, and the rules used to migrate each process live in
 > [`new-javascript-code.md`](./new-javascript-code.md). This document remains the inventory and the
 > authority on *what* to migrate and test; the `status` column in §6 tracks each process through the
 > `pending → migrated → qa-passed` lifecycle.
@@ -81,10 +92,8 @@ The classic UI resolves that namespace at runtime against the global `OB.*` obje
 files registered by `ComponentProvider`. The function is then invoked with a well-defined argument
 list that depends on the hook (see below).
 
-The new-UI counterpart is **six fields** added by the `com.etendoerp.metadata` module: one
-direct migration target per classic hook (§4.1–4.2) plus a sixth field on the process
-(`em_etmeta_payscript_logic`) for the **shared module body** — helpers, constants and state
-that all hooks reference (§4.3).
+The new-UI counterpart keeps the same names: a file of the module defines the same functions, and the New UI resolves
+them on its own `OB`. Helpers, constants and state that several hooks share stay in that file (§4.3).
 
 ### 4.1 Process level — `obuiapp_process`
 
@@ -100,8 +109,6 @@ Typical signature: `OB.<Module>.<Process>.onLoad(view)`, where `view` is the pro
 performed against `view` (e.g. `view.theForm.getItem('<param>').setValue(...)`). Return value is
 not used to gate anything; the dialog opens regardless.
 
-Migration target: **`em_etmeta_onload`**.
-
 #### `clientsidevalidation` — pre-submit validation
 Runs **when the user clicks "Done"/"OK"** to submit the process, **before** the server call.
 Its job is to **decide whether the submission proceeds**: validate cross-parameter business rules
@@ -113,8 +120,6 @@ The function returns `false` (or invokes a "stop" callback) to cancel; `true`/no
 "proceed and call the server-side process". This is the last hook before the request leaves the
 browser, so it is also used for last-mile transformations of the payload.
 
-Migration target: **`em_etmeta_onprocess`**.
-
 #### `on_refresh_function` — re-render / re-evaluation
 Runs when the process view is **re-evaluated** after its initial load — typically after a
 significant change that forces a recomputation of derived state across multiple parameters at
@@ -123,11 +128,6 @@ used much less than the other two hooks and many processes leave it empty.
 
 Typical signature: `OB.<Module>.<Process>.onRefresh(view)`. Side effects on `view`; return value
 not used to gate.
-
-Migration target: **`em_etmeta_on_refresh`** — a process-level field added to `obuiapp_process`
-by the `com.etendoerp.metadata` module, sibling of `em_etmeta_onload` and `em_etmeta_onprocess`.
-A dedicated column is preferred over collapsing this hook into the shared body, both for symmetry
-with the classic schema and to keep the migration mapping mechanically 1:1.
 
 ### 4.2 Parameter level — `obuiapp_parameter`
 
@@ -149,10 +149,6 @@ to read other parameters and write to them.
 This is **where most of the per-parameter business logic lives**, and is the reason the
 parameter-level columns dominate by count (23 out of the 31 column-signal processes).
 
-Migration target: **`em_etmeta_on_parameter_change`** — a parameter-level field already added to
-`obuiapp_parameter` by the `com.etendoerp.metadata` module. Each parameter carries its own
-script; shared helpers continue to live in the process-level `em_etmeta_payscript_logic`.
-
 #### `ongridloadfunction` — grid rows loaded
 Applies to parameters whose UI is a **grid** (a tabular selector with multiple rows, as in
 "select invoices to pay"). Runs **each time the grid loads (or reloads) its rows**, before
@@ -165,11 +161,7 @@ row-level visual state (read-only, highlighted), or pre-select rows according to
 Typical signature: `OB.<Module>.<Process>.<paramHandler>(grid, view, parameters)` where `grid`
 is the SmartClient grid widget.
 
-Migration target: **`em_etmeta_on_grid_load`** — a parameter-level field already added to
-`obuiapp_parameter` by the `com.etendoerp.metadata` module (sibling of
-`em_etmeta_on_parameter_change`).
-
-### 4.3 The shared module body — `em_etmeta_payscript_logic`
+### 4.3 The shared module body
 
 The five hooks above are **entry points**, not the whole logic. In the classic UI, every process
 file mixes those entry points with **internal helpers, constants, and module-level state** that
@@ -179,27 +171,9 @@ entry points; the remaining ~35 are helpers such as `updateTotal`, `distributeAm
 `getConvertedAmount`, `tryToUpdateActualExpected`, `applyBankAmountToConverted`, each invoked from
 several hooks. None of them fits inside any one hook field.
 
-**`em_etmeta_payscript_logic`** (process-level, on `obuiapp_process`) is the home for that
-**shared module body**. Its concrete role on the new UI is:
-
-- **Shared helpers** invoked by multiple hooks of the same process (e.g. `updateTotal` called by
-  three different `onChange` handlers).
-- **Module-level constants and lookups** (status codes, conversion tables) loaded once and read
-  by many hooks.
-- **Closure-scoped state** that must persist across hook invocations within the same dialog
-  session (caches, "already-warned" flags, debouncers).
-- **Type-like definitions** the hooks rely on (small classes/objects encapsulating computations).
-
-What it is **not**: it is not "all the process code". The five hook fields carry the entry
-points; `payscript_logic` carries the shared infrastructure they reference. For trivial processes
-with a single hook and no internal helpers (most of the **9 easy** processes in §6) this field
-can stay **NULL**. For the **4 hard** and most of the **medium** processes — where 50%+ of the
-file's lines are shared helpers — populating this field is essential; otherwise the helpers
-would have to be duplicated across every hook that uses them, defeating the migration.
-
-The runtime contract is straightforward: the new-UI process runner evaluates `payscript_logic`
-once into a module scope, then compiles each hook field as a function within that same scope,
-so hooks can reference helpers by bare name (no global pollution, no duplication).
+The New UI module file holds them next to the entry points, exactly as the Classic file does: functions call helpers
+by bare name, and closure state lasts as long as the dialog is open
+([new-javascript-code.md › 5.6](./new-javascript-code.md#56-shared-helpers-constants-and-state)).
 
 ### 4.4 Why two levels exist
 
@@ -213,20 +187,8 @@ In the classic UI, all hooks of a given process typically point into the **same 
 (a shared namespace like `OB.APRM.AddPayment.*`), which acts as a module of related handlers
 sharing helpers and local state. That file-level cohesion is what the migration must preserve:
 splitting one process across many disconnected scripts in the new UI would break the shared
-helpers and make the logic much harder to read. The full migration target reproduces this layout
-faithfully:
-
-| Classic column | New-UI field | Table | Role |
-|---|---|---|---|
-| `on_load_function` | `em_etmeta_onload` | `obuiapp_process` | Lifecycle: open |
-| `clientsidevalidation` | `em_etmeta_onprocess` | `obuiapp_process` | Lifecycle: submit |
-| `on_refresh_function` | `em_etmeta_on_refresh` | `obuiapp_process` | Lifecycle: re-evaluate |
-| `onchangefunction` | `em_etmeta_on_parameter_change` | `obuiapp_parameter` | Reactive: value changed |
-| `ongridloadfunction` | `em_etmeta_on_grid_load` | `obuiapp_parameter` | Reactive: grid rows loaded |
-| *(no classic counterpart — shared body)* | `em_etmeta_payscript_logic` | `obuiapp_process` | Shared helpers / constants / module state |
-
-Five hook fields for entry points + one body field for shared infrastructure: the same shape as
-the classic single-file module, expressed declaratively in metadata.
+helpers and make the logic much harder to read. One New UI file per Classic file
+keeps it.
 
 ---
 
@@ -707,7 +669,7 @@ work in Classic either, so no migration is planned (no code emitted, and none wi
 - ⁹ `onProcess` only, no `onLoad`, and zero parameters → an **empty dialog plus an Execute click**. Fixed
   by adding the one-line `em_etmeta_onload = () => ({ type: "directExecute" })`.
 - ¹⁰ **The sharpest finding of the review.** Both were authored against `{ type: "directExecute" }` and
-  `{ type: "openUrl" }` — documented in `docs/features/process-execution/ad-fields-onload-onprocess.md`
+  `{ type: "openUrl" }` — documented in [`new-javascript-code.md`](./new-javascript-code.md)
   but **never implemented** (`git log --all -S"directExecute" -- packages/` → 0 commits). They were inert
   in production. Both mechanisms were implemented as part of this work; the stored code is correct and
   unchanged. Their popups will normally be blocked (direct-execute fires from an effect, and they await
@@ -1112,12 +1074,6 @@ These two exercise a path none of the 10 picks cover, so they are required:
   verifactu, vat.regularization, remittance, pickinglist): clone their source to access the
   original `.js` before migrating.
 - **Review the `dist.js` bundles** of §7 to confirm which carry migratable classic process logic.
-- **Target schema is now complete** (six fields, see §4.4 mapping table): no further design
-  decisions blocking the migration. Per-parameter entry points live in
-  `em_etmeta_on_parameter_change` / `em_etmeta_on_grid_load`; shared helpers in
-  `em_etmeta_payscript_logic`; lifecycle hooks in `em_etmeta_onload` / `em_etmeta_onprocess` /
-  `em_etmeta_on_refresh`.
-
 ---
 
 ## Updates
@@ -1323,3 +1279,12 @@ message. Success (token and picker simulated in the browser): the New UI shows "
 processed"; Classic shows nothing and throws `Cannot read properties of undefined (reading 'messageBar')`. Found on
 the way: a window message with a title and an empty text (Classic `setMessage(type, title, '')`) was dropped by the
 New UI; it now shows its title.
+
+### 2026-12-14 — `EM_ETMETA_*` fields removed
+
+With every process of the distributed modules on module files, the seven fields (`em_etmeta_onload`,
+`em_etmeta_onprocess`, `em_etmeta_on_refresh`, `em_etmeta_payscript_logic`, `em_etmeta_custom_component`,
+`em_etmeta_on_parameter_change`, `em_etmeta_on_grid_load`) were dropped from the dictionary, together with the code
+that read them and the PayScript engine. A hook is bound by its Classic name or by its identifier under `OB.NewUI`.
+`em_etmeta_icon` (menu), `em_etmeta_color` (list values) and `em_etmeta_customjs` (grid columns) are not process
+fields and stay.

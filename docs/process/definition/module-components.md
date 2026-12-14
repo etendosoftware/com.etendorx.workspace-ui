@@ -192,8 +192,7 @@ theme.
 
 Each file keeps the Classic handler name, loads its data, opens the component and reloads the tab when the component
 reports that it processed. These three components were part of the New UI until 2026-12-09
-(`GenericWarehouseProcess`, `MiddlewareTokenProcess`, selected by `em_etmeta_custom_component` and an `onLoad`
-schema); they moved to their modules without visual changes (verified pixel by pixel).
+(`GenericWarehouseProcess`, `MiddlewareTokenProcess`); they moved to their modules without visual changes (verified pixel by pixel).
 
 ## Differences with Classic
 

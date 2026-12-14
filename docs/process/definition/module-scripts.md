@@ -2,9 +2,8 @@
 
 A module delivers the New UI JavaScript of its Defined Processes as real files in its own repository, next to
 its Classic JavaScript. The New UI loads them once per session and binds them to the processes through the
-function names Classic already stores in the Application Dictionary. This replaces pasting the code into the
-`EM_ETMETA_*` fields and exporting it to `com.etendoerp.metadata.template`
-([exporting-process-js.md](./exporting-process-js.md)), which remains valid as the override and rollback path.
+function names Classic already stores in the Application Dictionary. This is the only way to deliver
+process code to the New UI.
 
 The hook signatures, the script context and the capabilities are the ones described in
 [new-javascript-code.md](./new-javascript-code.md); this document covers only how the code is delivered, loaded
@@ -59,8 +58,7 @@ its New UI file, in the same module.
 For every process hook (`onLoad`, `onProcess`, `onRefresh`) and parameter hook (`onParameterChange`,
 `onGridLoad`):
 
-1. its `EM_ETMETA_*` field, when it has code;
-2. otherwise the Classic name of the same hook, resolved on the dialog's `OB`:
+1. the Classic name of the hook, resolved on the dialog's `OB`:
 
    | Hook | Classic field (JSON key) |
    |---|---|
@@ -70,32 +68,27 @@ For every process hook (`onLoad`, `onProcess`, `onRefresh`) and parameter hook (
    | onParameterChange | On Change Function (`onChangeFunction`) |
    | onGridLoad | On Grid Load Function (`onGridLoadFunction`) |
 
-3. only when the field and the Classic name are both empty, a function registered by identifier:
+2. only when the Classic name is empty, a function registered by identifier:
    `OB.NewUI.processes["<processId>"].<hook>` or `OB.NewUI.parameters["<parameterId>"].<hook>`. This covers
    hooks whose Classic behaviour does not come from those fields (for example grid-window selection functions).
 
-Because the field wins, putting the code back in the field is an immediate rollback without a module release, and
-every process that is not migrated yet keeps working.
-
 A name or identifier is bound only when a module script defines it, so a process without a New UI
-implementation keeps its current path (for example, an `onProcess` name without a function still runs the Java
+implementation runs the standard dialog (for example, an `onProcess` name without a function still runs the Java
 handler). The exception is a Classic name while some module script failed to load: it is bound so that running
 it reports the failing file.
 
 Besides the five hooks, the same rule binds:
 
 - **The handler of a manual process** (`uipattern = 'M'`): in Classic the *Handler* of the process is the name of a
-  JavaScript function (`OB.AEATSII.send`) that the button calls instead of opening a dialog. When the process has no
-  code in `EM_ETMETA_ONLOAD` / `EM_ETMETA_ONPROCESS` and a module file defines that function, the New UI runs it the
-  Classic way ([Manual processes](#manual-processes)). With field code, the field code runs, as before.
+  JavaScript function (`OB.AEATSII.send`) that the button calls instead of opening a dialog. When a module file
+  defines that function, the New UI runs it the Classic way ([Manual processes](#manual-processes)); otherwise the
+  dialog says that the process has not been migrated yet.
 - **The dictionary functions of a grid parameter:** the selection function (`AD_Tab.EM_OBUIAPP_Selection`), new-row
   function (`AD_Tab.EM_OBUIAPP_NewFn`, `newFn(grid)`) and remove function (`AD_Tab.EM_OBUIAPP_Removefn`,
   `removeFn(grid, rowNum, record)`) of its tab, and the validator (`AD_Field.EM_OBUIAPP_Validator`) and change
   function (`AD_Field.OnChangeFunction`) of its columns, called with their Classic arguments
   ([new-javascript-code.md › 8.5](./new-javascript-code.md#85-embedded-interactive-grid)). A validator or change
   function a script registers for a column from `onGridLoad` replaces the dictionary one.
-
-Custom-component processes never bind module scripts: they keep their current path.
 
 Decision: a bound hook becomes a small delegating body (`(...args) => __runClassicHook(kind, path, args,
 convention)`), not a callable. Every existing hook path (standard execution, the Pick & Execute pre-submit
@@ -154,8 +147,8 @@ OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidati
 
 **`OB.NewUI.newUiSignature(fn)`.** Marks a function written with the New UI arguments (`(process, view)` returning
 `{ severity, text }`, `view.executeProcess()`…), so it gets them even when bound by a Classic name. The first files
-delivered by modules use it where their code came from the `EM_ETMETA_*` fields, which was written for the New UI
-convention. Code adapted from a Classic file does not need it.
+delivered by modules use it where their code was written for the New UI convention. Code adapted from a Classic file
+does not need it.
 
 **New UI-only results.** A function in either convention may still return the New UI results a hook path accepts:
 an onLoad value map (`_filterExpressions`, `_gridSelection`…) or an onProcess `openUrl` / `directExecute` result.

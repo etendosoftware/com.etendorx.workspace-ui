@@ -42,11 +42,6 @@ jest.mock("@/utils/functions", () => ({
   }),
 }));
 
-// Mock useProcessCallouts hook
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
-}));
-
 jest.mock("@/app/actions/revalidate", () => ({
   revalidateDopoProcess: jest.fn(),
 }));
@@ -182,10 +177,6 @@ describe("ProcessDefinitionModal - Server Actions path", () => {
       id: "P123",
       javaClassName: "com.test.Demo",
       parameters: {},
-      etmetaOnload: null,
-      etmetaOnprocess: null,
-      etmetaOnRefresh: null,
-      etmetaPayscriptLogic: null,
     },
   } as any;
 

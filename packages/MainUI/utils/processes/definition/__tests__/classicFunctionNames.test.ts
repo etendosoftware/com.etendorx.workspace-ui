@@ -24,7 +24,6 @@ jest.mock("@/utils/logger", () => ({ logger: { warn: jest.fn(), error: jest.fn()
 const CLASSIC_NAME = "OB.ETRVS.OnChange.organizationOnChange";
 const PROCESS_ID = "71E00A0E964E43AE81C5AFBCDCA5F87C";
 const PARAMETER_ID = "4EDC18E376BB4EEB937AE1F1EF4EB8B1";
-const FIELD_BODY = "(item) => 'field'";
 const FAILED_FILE = { javaPackage: "com.acme", path: "main.js", stage: "syntax" as const, message: "Unexpected token" };
 
 /** An OB object where `fn` is registered under the Classic name. */
@@ -64,18 +63,12 @@ describe("resolveClassicFunction", () => {
 describe("selectHookBody", () => {
   const fn = jest.fn();
 
-  it("keeps the EM_ETMETA_* body first", () => {
-    expect(selectHookBody({ kind: "onLoad", body: FIELD_BODY, classicName: CLASSIC_NAME }, obWith(fn))).toBe(
-      FIELD_BODY
-    );
-  });
-
   it("does not bind module scripts without an OB scope", () => {
     expect(selectHookBody({ kind: "onLoad", classicName: CLASSIC_NAME }, undefined)).toBeUndefined();
   });
 
   it("delegates to the function registered under the Classic name", () => {
-    expect(selectHookBody({ kind: "onLoad", body: "  ", classicName: ` ${CLASSIC_NAME} ` }, obWith(fn))).toBe(
+    expect(selectHookBody({ kind: "onLoad", classicName: ` ${CLASSIC_NAME} ` }, obWith(fn))).toBe(
       buildDelegatingBody("onLoad", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC)
     );
   });
@@ -103,7 +96,7 @@ describe("selectHookBody", () => {
     expect(selectHookBody(source, registered)).toBeUndefined();
   });
 
-  it("uses the identifier registration only when the field and the Classic name are empty", () => {
+  it("uses the identifier registration only when the Classic name is empty", () => {
     const registered = obWithRegistry("processes", PROCESS_ID, "onLoad", fn);
     const source = { kind: "onLoad" as const, registry: { name: "processes" as const, id: PROCESS_ID } };
     expect(selectHookBody(source, registered)).toBe(
@@ -127,15 +120,14 @@ describe("selectParameterHookBody", () => {
   const parameter = {
     id: PARAMETER_ID,
     onChangeFunction: CLASSIC_NAME,
-    etmetaOnGridLoad: FIELD_BODY,
   } as unknown as ProcessParameter;
 
-  it("selects the change hook from the Classic name and the grid hook from its field", () => {
+  it("selects the change hook from the Classic name and leaves the grid hook without one unbound", () => {
     const ob = obWith(jest.fn());
     expect(selectParameterHookBody(parameter, "onParameterChange", ob)).toBe(
       buildDelegatingBody("onParameterChange", CLASSIC_NAME, HOOK_CONVENTION.CLASSIC)
     );
-    expect(selectParameterHookBody(parameter, "onGridLoad", ob)).toBe(FIELD_BODY);
+    expect(selectParameterHookBody(parameter, "onGridLoad", ob)).toBeUndefined();
   });
 
   it("selects a grid hook registered by parameter identifier", () => {
@@ -148,22 +140,19 @@ describe("selectParameterHookBody", () => {
 });
 
 describe("resolveProcessHookBodies", () => {
-  it("resolves every process hook with the field taking precedence", () => {
+  it("resolves every process hook from its Classic name", () => {
     const ob = { APRM: { onLoad: jest.fn(), onProcess: jest.fn() } };
     const definition = {
       id: PROCESS_ID,
-      etmetaOnload: null,
-      etmetaOnprocess: FIELD_BODY,
-      etmetaOnRefresh: null,
       loadFunction: "OB.APRM.onLoad",
       clientSideValidation: "OB.APRM.onProcess",
       refreshFunction: null,
     } as unknown as ProcessDefinition;
 
     expect(resolveProcessHookBodies(definition, ob)).toEqual({
-      etmetaOnload: buildDelegatingBody("onLoad", "OB.APRM.onLoad", HOOK_CONVENTION.CLASSIC),
-      etmetaOnprocess: FIELD_BODY,
-      etmetaOnRefresh: null,
+      onLoadBody: buildDelegatingBody("onLoad", "OB.APRM.onLoad", HOOK_CONVENTION.CLASSIC),
+      onProcessBody: buildDelegatingBody("onProcess", "OB.APRM.onProcess", HOOK_CONVENTION.CLASSIC),
+      onRefreshBody: null,
     });
   });
 
@@ -172,30 +161,23 @@ describe("resolveProcessHookBodies", () => {
       id: PROCESS_ID,
       uIPattern: "M",
       javaClassName: "OB.AEATSII.send",
-      etmetaOnload: null,
-      etmetaOnprocess: null,
     } as unknown as ProcessDefinition;
 
     it("executes directly and calls the handler bound by its Classic name with the manual convention", () => {
       expect(resolveProcessHookBodies(MANUAL, { AEATSII: { send: jest.fn() } })).toEqual({
-        etmetaOnload: DIRECT_EXECUTE_BODY,
-        etmetaOnprocess: buildDelegatingBody("onProcess", "OB.AEATSII.send", HOOK_CONVENTION.MANUAL),
-        etmetaOnRefresh: null,
+        onLoadBody: DIRECT_EXECUTE_BODY,
+        onProcessBody: buildDelegatingBody("onProcess", "OB.AEATSII.send", HOOK_CONVENTION.MANUAL),
+        onRefreshBody: null,
       });
     });
 
     it("keeps the process without hooks, not even its other Classic names, when no module defines the handler", () => {
       const withLoadName = { ...MANUAL, loadFunction: "OB.AEATSII.onLoad" } as ProcessDefinition;
       expect(resolveProcessHookBodies(withLoadName, { AEATSII: { onLoad: jest.fn() } })).toEqual({
-        etmetaOnload: null,
-        etmetaOnprocess: null,
-        etmetaOnRefresh: null,
+        onLoadBody: null,
+        onProcessBody: null,
+        onRefreshBody: null,
       });
-    });
-
-    it("keeps the field code of a manual process that has it", () => {
-      const withCode = { ...MANUAL, etmetaOnprocess: FIELD_BODY } as ProcessDefinition;
-      expect(resolveProcessHookBodies(withCode, { AEATSII: { send: jest.fn() } }).etmetaOnprocess).toBe(FIELD_BODY);
     });
   });
 });

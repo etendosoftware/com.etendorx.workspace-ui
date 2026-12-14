@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import type { ProcessParameter } from "@workspaceui/api-client/src/api/types";
+import { compileStringFunction } from "@/utils/functions";
 import { logger } from "@/utils/logger";
 import type {
   FieldController,
@@ -19,8 +20,26 @@ jest.mock("@/utils/logger", () => ({
 
 const messageBar = { setMessage: jest.fn(), hide: jest.fn() };
 
+/** Code of the change functions of the current test, by parameter name. */
+const changeBodies = new Map<string, string>();
+
+/** The Classic name of a parameter's change function, whose code `withChangeFunctions` registers. */
+const changeFunctionOf = (name: string, body: string | null): string | null => {
+  if (!body) return null;
+  changeBodies.set(name, body);
+  return `OB.TEST.${name}`;
+};
+
 const param = (name: string, body: string | null): ProcessParameter =>
-  ({ name, etmetaOnParameterChange: body }) as unknown as ProcessParameter;
+  ({ name, onChangeFunction: changeFunctionOf(name, body) }) as unknown as ProcessParameter;
+
+/** The script context of a dialog whose module script registered the functions of the test's parameters. */
+const withChangeFunctions = (context: Record<string, unknown>): Record<string, unknown> => {
+  if (changeBodies.size === 0) return context;
+  const functions = [...changeBodies].map(([name, body]) => [name, compileStringFunction(body, context)]);
+  const OB = Object.assign((context.OB as object | undefined) ?? {}, { TEST: Object.fromEntries(functions) });
+  return { ...context, OB, [CLASSIC_HOOK_RUNNER]: createClassicHookRunner({ ob: OB, messageBar }) };
+};
 
 /** FieldController of jest spies for asserting form-item API delegation. */
 const makeController = (): FieldController => ({
@@ -59,6 +78,7 @@ function setup(
   gridResolver?: GridResolver,
   enabled = true
 ) {
+  const scriptContext = withChangeFunctions(context);
   const formHook = renderHook(() => useForm({ defaultValues: { p1: "", p2: "" } }));
   const form = formHook.result.current;
   const watchSpy = jest.spyOn(form, "watch");
@@ -67,7 +87,7 @@ function setup(
       useParameterChangeHooks({
         form,
         parameters,
-        context,
+        context: scriptContext,
         messageBar,
         fieldController,
         viewController,
@@ -85,6 +105,7 @@ function setup(
 describe("useParameterChangeHooks", () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    changeBodies.clear();
     messageBar.setMessage.mockClear();
     (logger.error as jest.Mock).mockClear();
   });
@@ -136,19 +157,6 @@ describe("useParameterChangeHooks", () => {
     flush(); // a recursive schedule would surface on a second drain
 
     expect(onChange).toHaveBeenCalledTimes(1);
-  });
-
-  it("resolves a shared module-scope helper by bare name from the injected context", () => {
-    const updateTotal = jest.fn();
-    const { change, flush } = setup(
-      { p1: param("p1", "(item) => updateTotal(item.getValue())") },
-      { updateTotal } // helper spread into the hook context, as moduleScope does
-    );
-
-    change("p1", "hello");
-    flush();
-
-    expect(updateTotal).toHaveBeenCalledWith("hello");
   });
 
   it("fires the function a module script registered under the Classic onChangeFunction name", () => {
@@ -354,11 +362,13 @@ describe("useParameterChangeHooks", () => {
     const form = formHook.result.current;
     const seen: unknown[] = [];
     const body = "(item) => { seen.push(item._count); item._count = (item._count ?? 0) + 1; }";
+    const parameters = { p1: param("p1", body) };
+    const context = withChangeFunctions({ seen });
     renderHook(() =>
       useParameterChangeHooks({
         form,
-        parameters: { p1: param("p1", body) },
-        context: { seen },
+        parameters,
+        context,
         messageBar,
         fieldController: makeController(),
         viewData: { scriptScope: {} },
@@ -377,18 +387,19 @@ describe("useParameterChangeHooks", () => {
   describe("OB.OnChangeRegistry", () => {
     const PROCESS_ID = "9BED7889E1034FE68BD85D5D16857320";
     const columnParam = (name: string, dBColumnName: string, body: string | null) =>
-      ({ name, dBColumnName, etmetaOnParameterChange: body }) as unknown as ProcessParameter;
+      ({ name, dBColumnName, onChangeFunction: changeFunctionOf(name, body) }) as unknown as ProcessParameter;
 
     /** Mounts the hook with a real OB registry, for the process PROCESS_ID. */
     const mount = (parameters: Record<string, ProcessParameter>, calls: string[]) => {
       const formHook = renderHook(() => useForm({ defaultValues: { p1: "", p2: "" } }));
       const form = formHook.result.current;
       const OB = createOBShim();
+      const context = withChangeFunctions({ OB, calls });
       renderHook(() =>
         useParameterChangeHooks({
           form,
           parameters,
-          context: { OB, calls },
+          context,
           messageBar,
           viewData: { processDefinition: { id: PROCESS_ID } as never },
           enabled: true,

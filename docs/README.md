@@ -18,9 +18,8 @@ docs/
 │   │   ├── multi-record-processes.md # One request and one combined result for multi-record processes
 │   │   ├── defaults-action-handler.md
 │   │   └── window-references.md
-│   ├── process-scripts/              # Feature: Dynamic process scripts (onLoad / onProcess / PayScript)
+│   ├── process-scripts/              # Feature: Dynamic process scripts (onLoad / onProcess)
 │   │   └── preferences.md           # Reading ERP preferences in scripts
-│   │   (export of stored process JS: ../process/definition/exporting-process-js.md)
 │   │   (process JS delivered by modules, Classic calling conventions: ../process/definition/module-scripts.md)
 │   │   (process components delivered by modules, kit, styles: ../process/definition/module-components.md)
 │   │   (adapting Classic code: lint, API inventory, skill: ../process/definition/module-scripts-migration.md)

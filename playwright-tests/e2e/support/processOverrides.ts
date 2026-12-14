@@ -1,12 +1,11 @@
 /**
  * Overrides of a process definition, of a field or of a tab inside the window metadata the UI loads. They let a spec
- * reach client behavior the bare core has no data for, e.g. a migrated onProcess
- * (`em_etmeta_onprocess` is empty in every core process): the spec gives the property, the UI
- * runs it as it would run one stored in the database.
+ * reach client behavior the bare core has no data for. A process script is JavaScript of a module, so a spec that
+ * needs one gives the UI a module file (`addModuleScripts`) and the process the name of its function.
  */
 import type { Page } from "@playwright/test";
 
-/** Process definition properties to set, e.g. `{ etmetaOnprocess: "async () => …" }`. */
+/** Process definition properties to set, e.g. `{ clientSideValidation: "OB.E2E.onProcess" }`. */
 export type ProcessDefinitionOverrides = Readonly<Record<string, unknown>>;
 
 /** How many process definitions an override changed; 0 means it never matched. */
@@ -123,6 +122,33 @@ export function applySessionRoleOverrides(body: SessionBody, overrides: Readonly
   return true;
 }
 
+/** Body of `/api/erp/meta/ui-extensions`: the New UI scripts of every module, in load order. */
+interface UiExtensionsBody {
+  modules?: object[];
+}
+
+/** URL of the request that loads the New UI scripts of the modules. */
+export const UI_EXTENSIONS_URL = /\/api\/erp\/meta\/ui-extensions(\?|$)/;
+
+/**
+ * Adds a module with a single script file after the modules of a `meta/ui-extensions` answer. An answer without
+ * modules (an error) is left as it is.
+ * @returns whether the module was added.
+ */
+export function addModuleScript(body: UiExtensionsBody, code: string): boolean {
+  if (!body.modules) {
+    return false;
+  }
+  body.modules.push({
+    javaPackage: "com.etendoerp.e2e",
+    version: "1.0.0",
+    apiVersion: 1,
+    files: [{ path: "e2e.js", code }],
+    styles: [],
+  });
+  return true;
+}
+
 /** URL of the metadata request of a window (`/api/erp/meta/window/<id>`, with or without query). */
 export function windowMetadataUrl(windowId: string): RegExp {
   return new RegExp(`/api/erp/meta/window/${windowId}(\\?|$)`);
@@ -167,6 +193,20 @@ export async function overrideProcessDefinition(
   });
   await routeChanged(page, processMetadataUrl(processId), (metadata) => {
     Object.assign(metadata, overrides);
+  });
+  return state;
+}
+
+/**
+ * Adds the script `code` to the module scripts the page loads, as a module that delivers `web/<package>/newui/` files
+ * does. The UI loads them once, right after the login: call it before (in a `test.beforeEach` that only uses `page`,
+ * which runs before the `app` fixture logs in).
+ * @returns the count of answers changed, to assert the script was delivered.
+ */
+export async function addModuleScripts(page: Page, code: string): Promise<AppliedOverride> {
+  const state = { applied: 0 };
+  await routeChanged(page, UI_EXTENSIONS_URL, (body) => {
+    state.applied += Number(addModuleScript(body as UiExtensionsBody, code));
   });
   return state;
 }

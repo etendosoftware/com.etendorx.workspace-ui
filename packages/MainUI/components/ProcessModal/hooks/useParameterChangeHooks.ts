@@ -74,8 +74,8 @@ export interface UseParameterChangeHooksParams {
 }
 
 /**
- * Compiles each parameter's `etmetaOnParameterChange` body (or, when empty, the function a module script
- * registered under its Classic `onChangeFunction` name, see `classicFunctionNames.ts`) once and fires it when
+ * Compiles each parameter's onChange hook (the function a module script registered under its Classic
+ * `onChangeFunction` name, see `classicFunctionNames.ts`) once and fires it when
  * the parameter's committed value changes, with the classic signature
  * `(item, view, form, grid)` (grid is `null` for non-grid parameters).
  *

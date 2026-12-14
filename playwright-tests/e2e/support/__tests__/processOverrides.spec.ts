@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  addModuleScript,
   applyFieldOverrides,
   applyPreferenceOverrides,
   applyProcessOverrides,
@@ -8,6 +9,7 @@ import {
   PREFERENCES_URL,
   processMetadataUrl,
   SESSION_URL,
+  UI_EXTENSIONS_URL,
   windowMetadataUrl,
 } from "../processOverrides";
 
@@ -15,7 +17,7 @@ type WindowMetadata = Parameters<typeof applyProcessOverrides>[0];
 
 const PROCESS_ID = "9BED7889E1034FE68BD85D5D16857320";
 const WINDOW_ID = "E547CE89D4C04429B6340FFA44E70716";
-const ON_PROCESS = "async () => undefined";
+const ON_PROCESS = "OB.E2E.onProcess";
 
 function metadataWith(...processIds: (string | undefined)[]): WindowMetadata {
   return {
@@ -32,9 +34,9 @@ function metadataWith(...processIds: (string | undefined)[]): WindowMetadata {
 test.describe("applyProcessOverrides", () => {
   test("sets the overrides on every button that runs the process", () => {
     const metadata = metadataWith(PROCESS_ID, "OTHER", undefined, PROCESS_ID);
-    expect(applyProcessOverrides(metadata, PROCESS_ID, { etmetaOnprocess: ON_PROCESS })).toBe(2);
+    expect(applyProcessOverrides(metadata, PROCESS_ID, { clientSideValidation: ON_PROCESS })).toBe(2);
     const definitions = Object.values(metadata.tabs?.[0].fields ?? {}).map((field) => field.processDefinition);
-    expect(definitions.map((definition) => definition?.etmetaOnprocess)).toEqual([
+    expect(definitions.map((definition) => definition?.clientSideValidation)).toEqual([
       ON_PROCESS,
       undefined,
       undefined,
@@ -44,11 +46,11 @@ test.describe("applyProcessOverrides", () => {
 
   test("keeps the other properties of the definition", () => {
     const metadata = { tabs: [{ fields: { pay: { processDefinition: { id: PROCESS_ID, name: "Add Payment" } } } }] };
-    applyProcessOverrides(metadata, PROCESS_ID, { etmetaOnprocess: ON_PROCESS });
+    applyProcessOverrides(metadata, PROCESS_ID, { clientSideValidation: ON_PROCESS });
     expect(metadata.tabs[0].fields.pay.processDefinition).toEqual({
       id: PROCESS_ID,
       name: "Add Payment",
-      etmetaOnprocess: ON_PROCESS,
+      clientSideValidation: ON_PROCESS,
     });
   });
 
@@ -59,7 +61,7 @@ test.describe("applyProcessOverrides", () => {
   ];
   for (const [name, metadata] of unmatched) {
     test(`changes nothing in metadata with ${name}`, () => {
-      expect(applyProcessOverrides(metadata, PROCESS_ID, { etmetaOnprocess: ON_PROCESS })).toBe(0);
+      expect(applyProcessOverrides(metadata, PROCESS_ID, { clientSideValidation: ON_PROCESS })).toBe(0);
     });
   }
 });
@@ -176,11 +178,32 @@ test.describe("applySessionRoleOverrides", () => {
   });
 });
 
+test.describe("addModuleScript", () => {
+  const CODE = "OB.E2E = {};";
+
+  test("adds the script as the last module and keeps the rest", () => {
+    const core = { javaPackage: "org.openbravo" };
+    const body = { modules: [core] as object[] };
+    expect(addModuleScript(body, CODE)).toBe(true);
+    expect(body.modules).toHaveLength(2);
+    expect(body.modules[0]).toBe(core);
+    expect(body.modules[1]).toMatchObject({ apiVersion: 1, files: [{ path: "e2e.js", code: CODE }] });
+  });
+
+  test("leaves an answer without modules as it is", () => {
+    const body = {};
+    expect(addModuleScript(body, CODE)).toBe(false);
+    expect(body).toEqual({});
+  });
+});
+
 test.describe("session URLs", () => {
-  test("match the preferences and session requests only", () => {
+  test("match the preferences, session and module script requests only", () => {
     expect(PREFERENCES_URL.test("http://localhost:3000/api/erp/meta/preferences")).toBe(true);
     expect(PREFERENCES_URL.test("http://localhost:3000/api/erp/meta/preferences-other")).toBe(false);
     expect(SESSION_URL.test("http://localhost:3000/api/erp/meta/session?x=1")).toBe(true);
     expect(SESSION_URL.test("http://localhost:3000/api/erp/meta/sessions")).toBe(false);
+    expect(UI_EXTENSIONS_URL.test("/api/erp/meta/ui-extensions")).toBe(true);
+    expect(UI_EXTENSIONS_URL.test("/api/erp/meta/ui-extensions-other")).toBe(false);
   });
 });
