@@ -65,6 +65,9 @@ OB.ACME.Process.scan = async function (params, view) {
 node scripts/ui-extensions/module-css.mjs <module>/web/<javaPackage>/newui --out <module>/web/<javaPackage>/newui/ACME_Scanner.css
 ```
 
+Without this repository, write a plain CSS file instead, with class names prefixed by the module: it is what the
+public migration guide describes.
+
 Deploy the module (`smartbuild`) and reload the page: no New UI rebuild is needed.
 
 ## Registering and opening

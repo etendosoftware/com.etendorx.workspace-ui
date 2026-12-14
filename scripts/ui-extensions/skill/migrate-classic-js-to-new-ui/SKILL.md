@@ -66,11 +66,18 @@ If the classic UI code has an evident bug (for example, a namespace reset that w
 file, or a condition that is always true), do not silently fix it or reproduce it: point it out in the delivery and
 let the user decide.
 
-Tell the user to check the result with the tooling of the New UI repository
-(`https://github.com/etendosoftware/com.etendorx.workspace-ui`, after `pnpm install`):
-`node scripts/ui-extensions/migrate.cjs lint --erp <etendo root> --module <java package>` and
-`node scripts/ui-extensions/migrate.cjs inventory --erp <etendo root>`; then `./gradlew smartbuild`, reload the
-New UI page and run the checklist.
+### Check the result
+
+`newui-check.cjs`, next to this file, checks the New UI files of a module. It only needs Node.js. If you can run
+commands, run it after writing the file and fix what `lint` reports; otherwise, give the user the commands:
+
+```bash
+node <folder of this skill>/newui-check.cjs lint --erp <etendo root> --module <java package>
+node <folder of this skill>/newui-check.cjs inventory --erp <etendo root>
+```
+
+`inventory` lists the APIs the modules' JavaScript uses that the New UI does not offer yet. Then tell the user to run
+`./gradlew smartbuild`, reload the New UI page and go through the checklist.
 
 ## Calling conventions
 
@@ -137,7 +144,7 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 |---|---|
 | `isc.ClassFactory.defineClass(...)` cell component for grid rows (`clientclass`) | `grid.setRowActions((record) => ({ buttons: [...] }))` from On Grid Load, if the component is buttons; otherwise unsupported: report it |
 | Popup form (`isc.OBPopup` + `isc.DynamicForm`) of plain fields | `await openDynamicForm({ title, fields: [{ name, label?, inputType: 'TEXT' \| 'CHECK' \| 'LIST', defaultText?, defaultCheck?, refList?, defaultValue? }] })` → values or `null` (`name` is the form key: an id; the text goes in `label`) |
-| Popup with its own layout or behaviour (`isc.OBPopup` subclass, scanner, custom grid, chooser) | a module component: `OB.NewUI.components.register('<PREFIX>_Name', function (props) { ... })` (a React function component that returns a `props.kit.html` template built with `props.kit.ui`) and `await openComponent('<PREFIX>_Name', props)` from the handler; New UI classes, and its CSS generated with `client/scripts/ui-extensions/module-css.mjs` and declared in the manifest `styles` (see the New UI docs, module-components.md) |
+| Popup with its own layout or behaviour (`isc.OBPopup` subclass, scanner, custom grid, chooser) | a module component: `OB.NewUI.components.register('<PREFIX>_Name', function (props) { ... })` (a React function component that returns a `props.kit.html` template built with `props.kit.ui`) and `await openComponent('<PREFIX>_Name', props)` from the handler. Layout in a plain CSS file with class names prefixed by the module, declared in the manifest `styles`; do not use Tailwind classes (the New UI only includes the ones its own code uses) |
 | `isc.confirm(msg, cb)`, `isc.ask`, `isc.warn`, `isc.say` | supported as is (callback or promise) |
 | `isc.showPrompt(msg)` / `isc.clearPrompt()` | supported as is |
 | `grid.selectionChanged = fn` (per row, `this = grid`, `this.Super(...)`) | from On Grid Load: `grid.onSelectionToggle((record, state) => fn.call(grid, record, state))` (`grid.Super` exists and does nothing for this name) |

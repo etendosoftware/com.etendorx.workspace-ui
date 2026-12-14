@@ -23,6 +23,20 @@ node scripts/ui-extensions/migrate.cjs inventory --erp ../erp [--web <deployed w
 `migrate.cjs` compiles the TypeScript sources on the fly (ts-node, CommonJS), because the packages are
 `"type": "module"`.
 
+### The published check
+
+Module developers usually run the New UI from its image and do not have this repository. For them the same tool is
+published as `newui-check.cjs`, a single file that only needs Node.js, with the public guide. Build it, and the zip of
+the [migration skill](#migration-skill-for-ai-assistants) that also carries it, with:
+
+```bash
+pnpm build:migration-kit ../../docs/docs/assets/developer-guide/new-ui/how-to-guides   # any output folder
+pnpm test:migration-kit
+```
+
+The file holds the list of the API the New UI offers (`supportedApis.ts`): **build and publish it again with every
+release**.
+
 ## `lint`
 
 Reads every module that has a `newui/manifest.json` and reports, file and line, the SmartClient-only code left in its
@@ -51,8 +65,7 @@ it equal to the live proxies.
 ## Migration skill for AI assistants
 
 `scripts/ui-extensions/skill/migrate-classic-js-to-new-ui/SKILL.md` is the source of the migration skill. It is
-published with the public guide "How to migrate Classic JavaScript code" (docs repository,
-`docs/assets/user-guide/newui/how-to-guides/migrate-classic-js-to-new-ui-skill.zip`).
+published with the public migration guide (docs repository, `docs/assets/developer-guide/new-ui/how-to-guides/`).
 
 Given a Classic Defined Process file, the skill:
 
@@ -60,12 +73,8 @@ Given a Classic Defined Process file, the skill:
 2. writes the adapted module file, following [module-scripts.md](./module-scripts.md);
 3. returns a manual test checklist compared with Classic.
 
-When the script API changes, keep the skill aligned with that page and with `supportedApis.ts`, then rebuild the zip
-from the `skill/` folder:
-
-```bash
-cd scripts/ui-extensions/skill && zip -r migrate-classic-js-to-new-ui-skill.zip migrate-classic-js-to-new-ui
-```
+When the script API changes, keep the skill aligned with that page and with `supportedApis.ts`, then rebuild the
+zip with `pnpm build:migration-kit` ([above](#the-published-check)).
 
 ## History
 
@@ -83,4 +92,5 @@ next to their Classic counterpart.
   - `sources.ts`: the file types the tooling reads.
 - `scripts/ui-extensions/`:
   - `migrate.cjs` and `migrate-cli.ts`;
+  - `build-migration-kit.mjs`: builds the published check and the skill zip;
   - `skill/`: the migration skill for AI assistants.

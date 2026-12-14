@@ -25,10 +25,13 @@
  * ESLint selectors). `inventory` lists the Classic script API the modules' JavaScript uses that the New UI does not
  * offer yet, the most used first (with --web, the modules of a deployed context, JAR modules included). See
  * docs/process/definition/module-scripts-migration.md.
+ *
+ * Module developers get it as `newui-check.cjs`, a single file built by build-migration-kit.mjs: keep it free of
+ * dependencies.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import {
   inventoryMissingApis,
   renderInventory,
@@ -160,11 +163,13 @@ function lint(erp: string): void {
     return;
   }
   const only = argument("module");
-  const issues = installedSources(erp)
-    .filter((source) => !only || source.javaPackage === only)
-    .flatMap((source) =>
-      source.files.flatMap((file) => lintModuleSource(file.code, `${source.javaPackage}/${file.path}`))
-    );
+  const sources = installedSources(erp).filter((source) => !only || source.javaPackage === only);
+  if (sources.length === 0) {
+    throw new Error(`no ${NEWUI}/${MANIFEST} found for ${only ? `module ${only}` : "any module"} in ${erp}`);
+  }
+  const issues = sources.flatMap((source) =>
+    source.files.flatMap((file) => lintModuleSource(file.code, `${source.javaPackage}/${file.path}`))
+  );
   for (const issue of issues) {
     console.error(`[${issue.rule}] ${issue.file}:${issue.line} ${issue.message}`);
   }
@@ -205,7 +210,7 @@ function inventory(erp: string): void {
   const files = (web ? deployedClassicFiles(resolve(web)) : classicFiles(erp)).filter(isModuleCode);
   const missing = inventoryMissingApis(files);
   console.log(process.argv.includes("--json") ? JSON.stringify(missing, null, 2) : renderInventory(missing));
-  console.error(`${files.length} Classic files scanned, ${missing.length} APIs not offered by the New UI`);
+  console.error(`${files.length} classic UI files scanned, ${missing.length} APIs not offered by the New UI`);
 }
 
 const COMMANDS: Record<string, (erp: string) => void> = {
@@ -216,9 +221,16 @@ const COMMANDS: Record<string, (erp: string) => void> = {
 function main(): void {
   const command = COMMANDS[process.argv[2]];
   if (!command) {
-    throw new Error(`usage: migrate.cjs ${Object.keys(COMMANDS).join("|")} --erp <erp root> [options]`);
+    throw new Error(
+      `usage: ${basename(process.argv[1])} ${Object.keys(COMMANDS).join("|")} --erp <erp root> [options]`
+    );
   }
   command(resolve(required("erp")));
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}
