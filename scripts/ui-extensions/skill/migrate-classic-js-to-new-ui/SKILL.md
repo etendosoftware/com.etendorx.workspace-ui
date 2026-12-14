@@ -19,10 +19,10 @@ behaves differently.
 
 ### Two files per customization
 
-The classic UI file is **not modified and not replaced**: the classic UI keeps loading it. The module ends up with two
-files for the same customization, `web/<java package>/js/<file>.js` for the classic UI and
-`web/<java package>/newui/<file>.js` for the New UI. A later change of behavior must be made in both. The New UI
-module file is the only place for this code: do not put migrated code in Application Dictionary fields.
+The file in `js/` is **not modified and not replaced**, because the classic UI still uses it. The module ends up with
+two files for the same customization, `web/<java package>/js/<file>.js` and `web/<java package>/newui/<file>.js`. A
+later change of behavior must be made in both. The New UI module file is the only place for this code: do not put
+migrated code in Application Dictionary fields.
 
 ## Inputs
 
@@ -50,10 +50,10 @@ module file is the only place for this code: do not put migrated code in Applica
    (SmartClient, see [Rewrites](#rewrites)) or **unsupported**. If something is unsupported and its effect cannot be
    reproduced with supported APIs, **stop**: report what is missing, where it is used and which behavior of step 2
    would be lost. Do not invent APIs and do not stub them.
-4. **Write the New UI file.** Keep the functions with their **classic UI names, arguments and `this`** (the New UI
-   calls them as the classic UI does: [Calling conventions](#calling-conventions)) and adapt their bodies: keep what
-   is supported as it is, and rewrite the rest with supported APIs that produce the same effect
-   ([Rewrites](#rewrites)). Keep comments that still apply.
+4. **Write the New UI file.** Keep the functions with their **names, arguments and `this`** (the New UI calls them as
+   the classic UI does: [Calling conventions](#calling-conventions)) and adapt their bodies: keep what is supported as
+   it is, and rewrite the rest with supported APIs that produce the same effect ([Rewrites](#rewrites)). Keep comments
+   that still apply.
 5. **Write or update `manifest.json`**: `{ "apiVersion": 1, "files": ["<file>.js"] }` (files in load order).
 6. **Self-check**: the file parses as an ES2021 script; no top-level SmartClient code; no SmartClient array or string
    methods; every name the dictionary binds is defined; every behavior of step 2 is reproduced; nothing reads state
@@ -74,7 +74,7 @@ New UI page and run the checklist.
 
 ## Calling conventions
 
-Functions bound by their classic UI name are called as the classic UI calls them:
+Functions bound by their name are called as the classic UI calls them:
 
 | Function | Call |
 |---|---|
