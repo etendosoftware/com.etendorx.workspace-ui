@@ -75,12 +75,12 @@ function isSupportedMember(receiver: ApiReceiver, member: string): boolean {
 }
 
 /** The `OB` namespaces the modules define themselves (`OB.APRM = ...`): their members are not platform API. */
-function moduleNamespaces(files: readonly string[]): Set<string> {
+export function moduleNamespaces(files: readonly string[]): Set<string> {
   return new Set(files.flatMap((code) => [...code.matchAll(OB_NAMESPACE_DEFINITION)].map((match) => match[1])));
 }
 
-/** The missing APIs one file uses, once per use. */
-function missingUses(code: string, namespaces: ReadonlySet<string>): string[] {
+/** The missing APIs some code uses, once per use. The code comes without comments and strings. */
+export function missingUses(code: string, namespaces: ReadonlySet<string>): string[] {
   const obUses = [...code.matchAll(OB_USE)]
     .map((match) => `OB.${match[1]}`)
     .filter((path) => !namespaces.has(path.split(".")[1]) && !isSupportedObPath(path));

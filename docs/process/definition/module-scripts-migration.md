@@ -13,6 +13,9 @@ are the source and are edited directly.
 Run them from the client repository, with the ERP sources next to it:
 
 ```bash
+# Processes whose classic UI functions no newui file defines yet, the simplest first
+node scripts/ui-extensions/migrate.cjs pending --erp ../erp [--module <javaPackage>] [--json]
+
 # SmartClient-only code left in the newui files (or the same rules as ESLint selectors)
 node scripts/ui-extensions/migrate.cjs lint --erp ../erp [--module <javaPackage>] [--print-eslint]
 
@@ -36,6 +39,25 @@ pnpm test:migration-kit
 
 The file holds the list of the API the New UI offers (`supportedApis.ts`): **build and publish it again with every
 release**.
+
+## `pending`
+
+Answers where to start in an installation with its own customizations.
+
+- **What it compares.** The JavaScript functions the Application Dictionary names for Defined Processes (process hooks,
+  manual handlers, parameter functions, and the selection, new-row, remove, validator and change functions of the grid
+  windows) against the functions the `newui` files define.
+- **Where it reads.** The dictionary every module exports (`src-db/database/sourcedata/*.xml`), source and JAR modules.
+  It never connects to the database, so a change that was not exported is not seen.
+- **The estimate.** It takes the classic UI function with the helpers of its file it reaches, and groups the process by
+  the heaviest of its functions: `DIRECT`, `REWRITE` (SmartClient methods), `COMPONENT` (SmartClient classes or a popup
+  built with the DOM) or `REVIEW` (members that are not in `supportedApis.ts`). Properties the scripts set themselves
+  and `OB.Styles.*` are ignored.
+- **Reported apart.** Names no file defines (`NOT FOUND`) and functions of windows that are not a grid parameter
+  (`WINDOWS`).
+
+**Known limits:** it is a static scan by names. A helper defined in another file is not followed, and a variable called
+`item` or `view` that holds other data may appear under `REVIEW`.
 
 ## `lint`
 
@@ -88,6 +110,7 @@ next to their Classic counterpart.
 - `packages/MainUI/utils/processes/definition/migration/`, with unit tests:
   - `apiUsage.ts`: lint and ESLint rules;
   - `apiInventory.ts`: inventory;
+  - `pendingMigrations.ts`: processes to migrate;
   - `supportedApis.ts`: the API the New UI offers;
   - `sources.ts`: the file types the tooling reads.
 - `scripts/ui-extensions/`:

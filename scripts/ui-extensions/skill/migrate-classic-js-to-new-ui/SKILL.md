@@ -1,6 +1,6 @@
 ---
 name: migrate-classic-js-to-new-ui
-description: Adapt the classic UI (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/) that reproduces its behavior. Use when asked to migrate, port or adapt classic UI process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI.
+description: Adapt the classic UI (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/) that reproduces its behavior. Use when asked to migrate, port or adapt classic UI process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI, or to find out which processes of an Etendo installation still have to be migrated.
 ---
 
 # Migrate process JavaScript from the classic UI to the Etendo New UI
@@ -24,11 +24,32 @@ two files for the same customization, `web/<java package>/js/<file>.js` and `web
 later change of behavior must be made in both. The New UI module file is the only place for this code: do not put
 migrated code in Application Dictionary fields.
 
+## Start from an installation
+
+When the user does not name a file or a process (for example, "what is left to migrate?" or "prepare this installation
+for the New UI"), find the work first. `newui-check.cjs`, next to this file, only needs Node.js and changes nothing:
+
+```bash
+node <folder of this skill>/newui-check.cjs pending --erp <etendo root> [--module <java package>] [--json]
+```
+
+It reads the dictionary the modules export, not the database: ask the user whether processes were changed in the
+database without `./gradlew export.database`. If you cannot run commands, ask the user for its output.
+
+1. **Show the plan** before writing any file: the processes by group, in the order of the report (`DIRECT`, `REWRITE`,
+   `COMPONENT`, `REVIEW`), with one line on what each one needs. The groups are estimates: read the functions before you
+   promise anything about a process. Functions in the same classic UI file are best migrated together.
+2. Report apart the names that no file defines (`NOT FOUND`: wrong in the dictionary, do not invent the function) and
+   the functions of windows (`WINDOWS`: out of the scope of this skill).
+3. **Migrate one process at a time** with the [Procedure](#procedure), starting where the user says or with the first
+   one. Stop after each one so the user can validate it in the dialog.
+4. Run `pending` again at the end: the functions you migrated must no longer be listed.
+
 ## Inputs
 
 1. The classic UI file (`modules/<module>/web/<java package>/js/<file>.js`). Read it whole.
 2. The functions the Application Dictionary binds for each process of the file. Ask the user for them, or for the
-   process ids, when they are not evident. They are:
+   process ids, when they are not evident; `newui-check.cjs pending` also lists the ones not migrated yet. They are:
    - Process (`OBUIAPP_Process`): **On Load Function**, **Client Side Validation** (onProcess), **On Refresh
      Function**; for a **Manual** process (UI pattern `M`), its **Handler** (a JavaScript function name).
    - Parameter (`OBUIAPP_Parameter`): **On Change Function**, **On Grid Load Function**.
@@ -146,7 +167,7 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 | Popup form (`isc.OBPopup` + `isc.DynamicForm`) of plain fields | `await openDynamicForm({ title, fields: [{ name, label?, inputType: 'TEXT' \| 'CHECK' \| 'LIST', defaultText?, defaultCheck?, refList?, defaultValue? }] })` → values or `null` (`name` is the form key: an id; the text goes in `label`) |
 | Popup with its own layout or behaviour (`isc.OBPopup` subclass, scanner, custom grid, chooser) | a module component: `OB.NewUI.components.register('<PREFIX>_Name', function (props) { ... })` (a React function component that returns a `props.kit.html` template built with `props.kit.ui`) and `await openComponent('<PREFIX>_Name', props)` from the handler. Layout in a plain CSS file with class names prefixed by the module, declared in the manifest `styles`; do not use Tailwind classes (the New UI only includes the ones its own code uses) |
 | `isc.confirm(msg, cb)`, `isc.ask`, `isc.warn`, `isc.say` | supported as is (callback or promise) |
-| `isc.showPrompt(msg)` / `isc.clearPrompt()` | supported as is |
+| `isc.showPrompt(msg)` / `isc.clearPrompt()` | supported as is, with text only: drop the loading image (`isc.Canvas.imgHTML(...)`) from the message |
 | `grid.selectionChanged = fn` (per row, `this = grid`, `this.Super(...)`) | from On Grid Load: `grid.onSelectionToggle((record, state) => fn.call(grid, record, state))` (`grid.Super` exists and does nothing for this name) |
 | `grid.data[0]` (ResultSet index) | `grid.getRecord(0)` |
 | Writing a grid record (`record.amount = x`) outside a selection function | `grid.setEditValue(grid.getRecordIndex(record), 'amount', x)` (a selection function's writes on its record are kept) |

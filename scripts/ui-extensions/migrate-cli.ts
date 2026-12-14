@@ -21,6 +21,9 @@
  *   node scripts/ui-extensions/migrate.cjs lint --erp <erp root> [--module <javaPackage>] [--print-eslint]
  *   node scripts/ui-extensions/migrate.cjs inventory --erp <erp root> [--web <deployed web folder>] [--json]
  *
+ *   node scripts/ui-extensions/migrate.cjs pending --erp <erp root> [--module <javaPackage>] [--json]
+ *
+ * `pending` lists the processes whose classic UI functions no `newui` file defines yet, the simplest first.
  * `lint` reports the SmartClient-only code of the `newui` files (or, with --print-eslint, prints the same rules as
  * ESLint selectors). `inventory` lists the Classic script API the modules' JavaScript uses that the New UI does not
  * offer yet, the most used first (with --web, the modules of a deployed context, JAR modules included). See
@@ -40,6 +43,14 @@ import {
   eslintRestrictedSyntax,
   lintModuleSource,
 } from "../../packages/MainUI/utils/processes/definition/migration/apiUsage";
+import {
+  DICTIONARY_TABLES,
+  type ModuleDictionary,
+  findPendingMigrations,
+  parseDictionaryTable,
+  pendingOfModule,
+  renderPending,
+} from "../../packages/MainUI/utils/processes/definition/migration/pendingMigrations";
 import type { ClassicFile, ModuleSource } from "../../packages/MainUI/utils/processes/definition/migration/sources";
 
 const CORE_PACKAGE = "org.openbravo";
@@ -51,7 +62,10 @@ const CORE_NEWUI_PACKAGE = "org.openbravo.client.application";
 const NEWUI = "newui";
 const MANIFEST = "manifest.json";
 const JS = ".js";
-const MODULE_FOLDERS = ["modules_core", "modules", "build/etendo/modules"];
+const SOURCE_DICTIONARY = "src-db/database/sourcedata";
+/** Where the JAR dependencies are unpacked, core included when the installation has it as a JAR. */
+const JAR_FOLDER = "build/etendo";
+const MODULE_FOLDERS = ["modules_core", "modules", `${JAR_FOLDER}/modules_core`, `${JAR_FOLDER}/modules`];
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
@@ -69,7 +83,7 @@ function required(name: string): string {
 /** The folder of a module: the first of the module folders that has it (source modules before JAR modules). */
 function moduleFolder(erp: string, javaPackage: string): string {
   if (javaPackage === CORE_PACKAGE) {
-    return erp;
+    return existsSync(join(erp, SOURCE_DICTIONARY)) ? erp : join(erp, JAR_FOLDER);
   }
   const folder = MODULE_FOLDERS.map((parent) => join(erp, parent, javaPackage)).find((candidate) =>
     existsSync(candidate)
@@ -82,7 +96,9 @@ function moduleFolder(erp: string, javaPackage: string): string {
 
 /** The web folder of a module, where its Classic files live; core keeps them in `web/js`. */
 function webFolder(erp: string, javaPackage: string): string {
-  return javaPackage === CORE_PACKAGE ? join(erp, "web") : join(moduleFolder(erp, javaPackage), "web", javaPackage);
+  return javaPackage === CORE_PACKAGE
+    ? join(moduleFolder(erp, javaPackage), "web")
+    : join(moduleFolder(erp, javaPackage), "web", javaPackage);
 }
 
 /** The module that delivers the New UI files of a module: itself, except core (see CORE_NEWUI_PACKAGE). */
@@ -213,7 +229,35 @@ function inventory(erp: string): void {
   console.error(`${files.length} classic UI files scanned, ${missing.length} APIs not offered by the New UI`);
 }
 
+/** The exported dictionary of every module: the tables that name JavaScript functions. */
+function installedDictionary(erp: string): ModuleDictionary[] {
+  return installedPackages(erp).map((javaPackage) => {
+    const folder = join(moduleFolder(erp, javaPackage), SOURCE_DICTIONARY);
+    const tables = DICTIONARY_TABLES.filter((table) => existsSync(join(folder, `${table}.xml`))).map((table) => [
+      table,
+      parseDictionaryTable(readFileSync(join(folder, `${table}.xml`), "utf8"), table),
+    ]);
+    return { module: javaPackage, tables: Object.fromEntries(tables) };
+  });
+}
+
+function pending(erp: string): void {
+  const dictionary = installedDictionary(erp);
+  if (dictionary.every(({ tables }) => Object.keys(tables).length === 0)) {
+    throw new Error(`no module with an exported dictionary (${SOURCE_DICTIONARY}) found in ${erp}`);
+  }
+  const only = argument("module");
+  if (only) {
+    moduleFolder(erp, only);
+  }
+  const newui = installedSources(erp).flatMap((source) => source.files.map((file) => file.code));
+  const complete = findPendingMigrations(dictionary, classicFiles(erp), newui);
+  const report = only ? pendingOfModule(complete, only) : complete;
+  console.log(process.argv.includes("--json") ? JSON.stringify(report, null, 2) : renderPending(report));
+}
+
 const COMMANDS: Record<string, (erp: string) => void> = {
+  pending,
   lint,
   inventory,
 };

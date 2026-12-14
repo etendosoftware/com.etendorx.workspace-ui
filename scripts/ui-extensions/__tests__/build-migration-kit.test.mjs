@@ -24,7 +24,17 @@ before(async () => {
   mkdirSync(path.join(web, "js"));
   writeFileSync(path.join(web, "newui/manifest.json"), '{ "apiVersion": 1, "files": ["acme.js"] }');
   writeFileSync(path.join(web, "newui/acme.js"), "const rows = [];\nrows.addList([1]);\n");
-  writeFileSync(path.join(web, "js/acme.js"), "isc.OBPopup.create({});\n");
+  writeFileSync(
+    path.join(web, "js/acme.js"),
+    "OB.ACME = {};\nOB.ACME.onLoad = function (view) { isc.OBPopup.create({}); };\n"
+  );
+  const dictionary = path.join(work, "erp/modules", MODULE, "src-db/database/sourcedata");
+  mkdirSync(dictionary, { recursive: true });
+  writeFileSync(
+    path.join(dictionary, "OBUIAPP_PROCESS.xml"),
+    "<data><OBUIAPP_PROCESS><OBUIAPP_PROCESS_ID><![CDATA[P1]]></OBUIAPP_PROCESS_ID><NAME><![CDATA[Acme]]></NAME>" +
+      "<ON_LOAD_FUNCTION><![CDATA[OB.ACME.onLoad]]></ON_LOAD_FUNCTION></OBUIAPP_PROCESS></data>"
+  );
 });
 
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -51,6 +61,19 @@ test("lint fails when the module has no New UI files, instead of reporting no pr
   assert.match(stderr, /^no newui\/manifest\.json found for module com\.acme\.other/);
 });
 
+test("pending lists the processes to migrate from the exported dictionary", () => {
+  const { status, stdout } = run("pending", "--erp", "erp");
+  assert.equal(status, 0);
+  assert.match(stdout, /Acme \[com\.acme\.sales\] P1/);
+  assert.match(stdout, /to rebuild: isc\.OBPopup/);
+});
+
+test("pending fails on a folder that is not an Etendo installation", () => {
+  const { status, stderr } = run("pending", "--erp", "nowhere");
+  assert.equal(status, 1);
+  assert.match(stderr, /^no module with an exported dictionary/);
+});
+
 test("inventory lists the API the New UI does not offer", () => {
   const { status, stdout } = run("inventory", "--erp", "erp");
   assert.equal(status, 0);
@@ -60,5 +83,5 @@ test("inventory lists the API the New UI does not offer", () => {
 test("a wrong command shows the usage with the name of the file", () => {
   const { status, stderr } = run("other");
   assert.equal(status, 1);
-  assert.match(stderr, /^usage: newui-check\.cjs lint\|inventory/);
+  assert.match(stderr, /^usage: newui-check\.cjs pending\|lint\|inventory/);
 });
