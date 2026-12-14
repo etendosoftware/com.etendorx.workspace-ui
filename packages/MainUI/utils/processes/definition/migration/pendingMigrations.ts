@@ -276,17 +276,19 @@ interface ScannedFile {
 }
 
 const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
-const LOCAL_FUNCTION =
-  /\bfunction\s+([\w$]+)|(?<![\w$])([\w$]+)\s*[:=]\s*(?=(?:async\s*)?(?:function\b|\([^()]*\)\s*=>))/g;
+const DECLARED_FUNCTION = /\bfunction\s+([\w$]+)/g;
+/** A name that receives a value: a variable, a property or a member of an object literal. */
+const ASSIGNED_NAME = /(?<![\w$])([\w$]+)\s*[:=]\s*/g;
+const FUNCTION_VALUE = /^(?:async\s*)?(?:function\b|\([^()]*\)\s*=>)/;
 
 /** The functions a file defines, by their last name: its helpers. */
 function fileFunctions(code: string): Map<string, string> {
-  const functions = new Map<string, string>();
-  for (const match of code.matchAll(LOCAL_FUNCTION)) {
-    const start = (match.index ?? 0) + match[0].length;
-    functions.set(match[1] ?? match[2], code.slice(start, expressionEnd(code, start)));
-  }
-  return functions;
+  const endOf = (match: RegExpMatchArray) => (match.index ?? 0) + match[0].length;
+  const declared = [...code.matchAll(DECLARED_FUNCTION)];
+  const assigned = [...code.matchAll(ASSIGNED_NAME)].filter((match) => FUNCTION_VALUE.test(code.slice(endOf(match))));
+  // In the order of the file: the last definition of a name is the one that counts.
+  const definitions = [...declared, ...assigned].sort((a, b) => endOf(a) - endOf(b));
+  return new Map(definitions.map((match) => [match[1], code.slice(endOf(match), expressionEnd(code, endOf(match)))]));
 }
 
 /** A function with the helpers of its file it reaches, directly or through another helper. */
@@ -331,7 +333,7 @@ function ownProperties(files: readonly string[]): Set<string> {
   return new Set(files.flatMap((code) => [...code.matchAll(OWN_PROPERTY)].map((match) => match[1])));
 }
 
-const unique = (values: readonly string[]): string[] => [...new Set(values)].sort();
+const unique = (values: readonly string[]): string[] => [...new Set(values)].sort((a, b) => (a < b ? -1 : 1));
 const ISC_PREFIX = "isc.";
 const SMARTCLIENT_RULE_PREFIX = "smartclient-";
 

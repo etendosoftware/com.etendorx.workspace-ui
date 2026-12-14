@@ -27,7 +27,7 @@ import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 /** Result of each summary function, by column id. */
 export type SummaryResult = Record<string, number | string>;
 
-const QUOTES_PATTERN = /^['"]|['"]$/g;
+const QUOTES_PATTERN = /(?:^['"])|(?:['"]$)/g;
 
 /**
  * The summary function of a field from its dictionary value (`AD_Field.EM_OBUIAPP_SummaryFn`). Classic quotes the

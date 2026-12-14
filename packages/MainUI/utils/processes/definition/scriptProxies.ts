@@ -341,7 +341,7 @@ export interface LaunchingTab {
    * The selected record of the window's root tab, when exactly one is selected (else null): what Classic
    * `parentWindow.views[0].getParentRecord()` returns (see {@link pickAndExecuteView}).
    */
-  getRootRecord?: () => EntityData | null;
+  getRootRecord?: () => Record<string, unknown> | null;
 }
 
 /**
@@ -951,7 +951,7 @@ function readValueMap(form: FormHandle, name: string, controller: FieldControlle
 
 /** A key that would read an array index or member (`"0"`, `"length"`, `"map"`): never added as a label lookup. */
 function isArrayKey(options: ListOption[], key: string): boolean {
-  return /^\d+$/.test(key) || key in options;
+  return /^\d+$/.test(key) || Reflect.has(options, key);
 }
 
 /** The keys an option is looked up by in a Classic value map: its value and its id. */

@@ -8,6 +8,7 @@ import {
 import { createGridProxy, createViewProxy, isDeferredApi } from "@/utils/processes/definition/scriptProxies";
 
 const noop = () => undefined;
+const byName = (a: string, b: string) => a.localeCompare(b);
 /** A controller whose every method exists, so every member the proxies can make live is live. */
 const anyController = new Proxy({}, { get: () => jest.fn(() => []) });
 
@@ -19,7 +20,7 @@ const liveMembers = (target: object, receiver: ApiReceiver) =>
   Object.keys(target)
     .filter((key) => !isDeferredApi((target as Record<string, unknown>)[key]))
     .filter((key) => !(HOOK_PROVIDED_APIS[receiver] ?? []).includes(key))
-    .sort();
+    .sort(byName);
 
 /** The paths of the OB shim, up to three levels. */
 function obPaths(target: Record<string, unknown>, prefix = "OB", depth = 1): string[] {
@@ -65,14 +66,16 @@ describe("SUPPORTED_APIS", () => {
         createGridProxy({ rows: [], selectedRecords: [] }, anyController as never, { show: noop, hide: noop } as never),
     ],
   ] as const)("lists exactly the live members of the %s proxy", (receiver, build) => {
-    expect([...SUPPORTED_APIS[receiver]].sort()).toEqual(liveMembers(build(), receiver));
+    expect([...SUPPORTED_APIS[receiver]].sort(byName)).toEqual(liveMembers(build(), receiver));
   });
 
   it("lists exactly the isc members", () => {
-    expect([...SUPPORTED_APIS.isc].sort()).toEqual(Object.keys(isc).sort());
+    expect([...SUPPORTED_APIS.isc].sort(byName)).toEqual(Object.keys(isc).sort(byName));
   });
 
   it("lists exactly the paths of the OB shim", () => {
-    expect([...SUPPORTED_APIS.OB].sort()).toEqual(obPaths(createOBShim() as unknown as Record<string, unknown>).sort());
+    expect([...SUPPORTED_APIS.OB].sort(byName)).toEqual(
+      obPaths(createOBShim() as unknown as Record<string, unknown>).sort(byName)
+    );
   });
 });

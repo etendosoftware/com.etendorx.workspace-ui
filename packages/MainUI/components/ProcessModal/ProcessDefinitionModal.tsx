@@ -125,7 +125,6 @@ import { compileParameterHook, type CompiledParameterHook } from "@/utils/proces
 import { applyUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
 import {
   CLASSIC_HOOK_RUNNER,
-  type ClassicHookRunner,
   createClassicHookRunner,
   namedHookScope,
   resolveProcessHookBodies,
@@ -176,9 +175,8 @@ import {
   PROCESS_FILE_MAX_SIZE_EXCEEDED_MESSAGE,
 } from "@/utils/process/fileUploadMaxSize";
 import { createI18N } from "@/utils/ob/i18n";
-import type { OBShim } from "@/utils/ob/types";
 import { type GridDictionaryHooks, resolveGridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
-import { bindsManualHandler } from "@/utils/processes/definition/manualHandler";
+import { bindsManualHandler, windowMessageBar } from "@/utils/processes/definition/manualHandler";
 import {
   isDirectExecuteResult,
   shouldFireDirectExecute,
@@ -189,7 +187,6 @@ import { buildSourceView, rootSelectedRecord } from "@/utils/processes/definitio
 import { useAncestorTabSnapshots } from "@/hooks/useAncestorTabSnapshots";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
-import { windowMessageBar } from "@/utils/processes/definition/manualHandler";
 import { getOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
 import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { REFRESH_TYPES } from "@/utils/toolbar/constants";
@@ -898,10 +895,10 @@ function ProcessDefinitionModalContent({
   const refreshLaunchingTab = useCallback(() => {
     if (!tab?.id) return;
     refetchDatasource?.(tab.id);
-    void triggerRefresh(tab.tabLevel, REFRESH_TYPES.FORM);
+    triggerRefresh(tab.tabLevel, REFRESH_TYPES.FORM);
   }, [refetchDatasource, triggerRefresh, tab?.id, tab?.tabLevel]);
   const refreshLaunchingParents = useCallback(() => {
-    if (tab) void triggerParentRefreshes(tab.tabLevel);
+    if (tab) triggerParentRefreshes(tab.tabLevel);
   }, [triggerParentRefreshes, tab]);
   const refreshLaunchingTabAndParents = useCallback(() => {
     refreshLaunchingTab();
@@ -1093,7 +1090,7 @@ function ProcessDefinitionModalContent({
   // Dictionary selection, validator and change functions of each grid parameter (see gridDictionaryHooks.ts).
   const gridDictionaryHooks = useMemo(() => {
     const map = new Map<string, GridDictionaryHooks>();
-    const registry = (scriptHookContext.OB as OBShim | undefined)?.OnChangeRegistry;
+    const registry = scriptHookContext.OB?.OnChangeRegistry;
     for (const param of Object.values(parameters)) {
       if (param.reference !== WINDOW_REFERENCE_ID) continue;
       const hooks = resolveGridDictionaryHooks({
@@ -1101,7 +1098,7 @@ function ProcessDefinitionModalContent({
         processId,
         parameterName: param.dBColumnName,
         ob: namedHookScope(scriptHookContext),
-        runner: scriptHookContext[CLASSIC_HOOK_RUNNER] as ClassicHookRunner | undefined,
+        runner: scriptHookContext[CLASSIC_HOOK_RUNNER],
         registry,
       });
       map.set(param.id || param.name, hooks);

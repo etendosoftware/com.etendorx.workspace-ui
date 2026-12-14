@@ -140,10 +140,7 @@ function encodeValue(value: unknown, path: string, ancestors: Map<object, string
   const encoded = isArray
     ? (value as unknown[]).map((item, index) => encodeValue(item, memberPath(path, index), ancestors))
     : Object.fromEntries(
-        readableEntries(value as Record<string, unknown>).map(([key, item]) => [
-          key,
-          encodeValue(item, memberPath(path, key), ancestors),
-        ])
+        readableEntries(value).map(([key, item]) => [key, encodeValue(item, memberPath(path, key), ancestors)])
       );
   ancestors.delete(container);
   return encoded;

@@ -1026,7 +1026,7 @@ describe("isFieldVisibleForContext", () => {
       expect(revalidatesAllRows({ obuiappCanAdd: true })).toBe(true);
       expect(revalidatesAllRows({ obuiappCanDelete: true })).toBe(true);
       expect(revalidatesAllRows({ obuiappCanAdd: false, obuiappCanDelete: false })).toBe(false);
-      expect(revalidatesAllRows(undefined)).toBe(false);
+      expect(revalidatesAllRows()).toBe(false);
     });
 
     it("returns the same map when nothing changes", () => {

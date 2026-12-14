@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import type { EntityData, Tab } from "@workspaceui/api-client/src/api/types";
+import type { Tab } from "@workspaceui/api-client/src/api/types";
 import { buildProcessPayload } from "@/utils";
 import type { AncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorSnapshot";
 
@@ -136,7 +136,7 @@ export function withoutDisplayData(context: Record<string, unknown>): Record<str
  *
  * @param chain - The launching tab and the tabs above it, from the launching tab up to the root
  */
-export function rootSelectedRecord(chain: AncestorSnapshot[] | undefined): EntityData | null {
+export function rootSelectedRecord(chain: AncestorSnapshot[] | undefined): Record<string, unknown> | null {
   const root = chain?.[chain.length - 1];
-  return (root?.values as EntityData | undefined) ?? null;
+  return root?.values ?? null;
 }

@@ -129,7 +129,9 @@ describe("dialogs", () => {
   });
 
   it("offers exactly the isc members the migration lint accepts", () => {
-    expect(Object.keys(isc).sort()).toEqual([...SUPPORTED_ISC_MEMBERS].sort());
+    expect(Object.keys(isc).sort((a, b) => a.localeCompare(b))).toEqual(
+      [...SUPPORTED_ISC_MEMBERS].sort((a, b) => a.localeCompare(b))
+    );
   });
 
   it("exposes the classic isc.OBMessageBar.TYPE_* severity constants", () => {

@@ -116,7 +116,7 @@ const ProcessParameterSelectorImpl = ({
   onOpenProcess,
 }: ProcessParameterSelectorProps) => {
   const session = useUserStore((s) => s.session);
-  const { watch, register, getValues } = useFormContext();
+  const { register, getValues } = useFormContext();
 
   // Map ProcessParameter to Field interface for FormView selector compatibility
   const mappedField = useMemo(() => {
