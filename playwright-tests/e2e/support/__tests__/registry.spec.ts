@@ -4,6 +4,8 @@ import { DATASOURCE } from "../registry/datasources";
 import { TABS, WINDOWS } from "../registry/windows";
 
 const RECORD_ID = /^[0-9A-F]{32}$/;
+/** A record id of a sample catalog: a UUID, or "0", the id of the System client and of its System Administrator role. */
+const CATALOG_RECORD_ID = /^([0-9A-F]{32}|0)$/;
 /** AD ids: core ones are numeric, module ones UUIDs. */
 const AD_ID = /^([0-9]+|[0-9A-F]{32})$/;
 const SAMPLE_CATALOGS = {
@@ -37,7 +39,7 @@ test.describe("sample data catalog", () => {
   for (const [catalog, records] of Object.entries(SAMPLE_CATALOGS)) {
     test(`${catalog} entries have a record id and a name`, () => {
       for (const record of Object.values(records)) {
-        expect(record.id).toMatch(RECORD_ID);
+        expect(record.id).toMatch(CATALOG_RECORD_ID);
         expect(record.name).not.toBe("");
       }
     });
