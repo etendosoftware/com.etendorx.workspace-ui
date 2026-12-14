@@ -570,7 +570,7 @@ identifiers inside every hook body and module file (alongside `Metadata`):
 | `callServlet(path, payload?, options?)` | POST/GET to an arbitrary servlet. |
 | `OB` | The `OB.*` shim (Section 8.6). |
 | `confirm` / `warn` / `say` | Promise-based modal dialogs (Section 8.1). |
-| `isc` | Classic alias namespace: the dialogs `confirm`, `ask`, `warn`, `say`; `OBMessageBar`; the utilities `isA`, `addProperties`, `clone`, `shallowClone`; the processing prompt `showPrompt` / `clearPrompt` (Section 8.13). Any other member is SmartClient and is not offered. |
+| `isc` | Classic alias namespace: the dialogs `confirm`, `ask`, `warn`, `say`; `OBMessageBar`; the utilities `isA`, `addProperties`, `clone`, `shallowClone`; the processing prompt `showPrompt` / `clearPrompt` (Section 8.13); the data helpers `OBRestDataSource.getDummyCriterion()` and `OBTextItem.create(props)`. Any other member is SmartClient and is not offered. |
 | `messageBar` | In-dialog banner handle (Section 8.2); also reachable as `view.messageBar`. |
 | `BigDecimal` | Decimal arithmetic class mirroring the Classic global (Section 8.11). |
 
