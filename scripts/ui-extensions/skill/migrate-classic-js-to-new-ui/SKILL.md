@@ -1,32 +1,32 @@
 ---
 name: migrate-classic-js-to-new-ui
-description: Adapt the Classic (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/) that reproduces its behavior. Use when asked to migrate, port or adapt Classic process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI.
+description: Adapt the classic UI (SmartClient) JavaScript of an Etendo Defined Process to a New UI module file (web/<java package>/newui/) that reproduces its behavior. Use when asked to migrate, port or adapt classic UI process JavaScript, OB.* process functions, isc / SmartClient code or a web/<package>/js/ file of an Etendo module to the new Etendo UI.
 ---
 
-# Migrate Classic process JavaScript to the Etendo New UI
+# Migrate process JavaScript from the classic UI to the Etendo New UI
 
-You adapt the JavaScript of Etendo **Defined Processes** from Etendo Classic, where it runs on SmartClient, to the
-**New UI**, which runs plain JavaScript against an emulation of the Classic script API. The output is a New UI
-**module file**: `web/<java package>/newui/<file>.js` plus its `manifest.json`, in the same module as the Classic
+You adapt the JavaScript of Etendo **Defined Processes** from the classic UI, where it runs on SmartClient, to the
+**New UI**, which runs plain JavaScript against an emulation of the classic UI script API. The output is a New UI
+**module file**: `web/<java package>/newui/<file>.js` plus its `manifest.json`, in the same module as the classic UI
 file. The New UI is available from Etendo 27.
 
-Your goal is **behavioral parity**: what the Classic code does to the interface (values, value lists, visibility,
-required and read-only state, messages, grid selection, filters and totals, focus, what is sent to the server and
-what is refreshed afterwards) must happen the same way in the New UI. You **adapt** the code, you do not copy it:
-keep the Classic structure, names and logic where the New UI supports them, and rewrite what it does not support so
-that the effect is the same. Prefer an honest "this cannot be reproduced yet, X is missing" over code that looks
-migrated but behaves differently.
+Your goal is **behavioral parity**: what the classic UI code does to the interface (values, value lists, visibility,
+required and read-only state, messages, grid selection, filters and totals, focus, what is sent to the server and what
+is refreshed afterwards) must happen the same way in the New UI. You **adapt** the code, you do not copy it: keep the
+classic UI structure, names and logic where the New UI supports them, and rewrite what it does not support so that the
+effect is the same. Prefer an honest "this cannot be reproduced yet, X is missing" over code that looks migrated but
+behaves differently.
 
 ### Two files per customization
 
-The Classic file is **not modified and not replaced**: Classic keeps loading it. The module ends up with two files
-for the same customization, `web/<java package>/js/<file>.js` for Classic and
+The classic UI file is **not modified and not replaced**: the classic UI keeps loading it. The module ends up with two
+files for the same customization, `web/<java package>/js/<file>.js` for the classic UI and
 `web/<java package>/newui/<file>.js` for the New UI. A later change of behavior must be made in both. The New UI
 module file is the only place for this code: do not put migrated code in Application Dictionary fields.
 
 ## Inputs
 
-1. The Classic file (`modules/<module>/web/<java package>/js/<file>.js`). Read it whole.
+1. The classic UI file (`modules/<module>/web/<java package>/js/<file>.js`). Read it whole.
 2. The functions the Application Dictionary binds for each process of the file. Ask the user for them, or for the
    process ids, when they are not evident. They are:
    - Process (`OBUIAPP_Process`): **On Load Function**, **Client Side Validation** (onProcess), **On Refresh
@@ -50,21 +50,21 @@ module file is the only place for this code: do not put migrated code in Applica
    (SmartClient, see [Rewrites](#rewrites)) or **unsupported**. If something is unsupported and its effect cannot be
    reproduced with supported APIs, **stop**: report what is missing, where it is used and which behavior of step 2
    would be lost. Do not invent APIs and do not stub them.
-4. **Write the New UI file.** Keep the functions with their **Classic names, arguments and `this`** (the New UI
-   calls them as Classic does: [Calling conventions](#calling-conventions)) and adapt their bodies: keep what is
-   supported as it is, and rewrite the rest with supported APIs that produce the same effect
+4. **Write the New UI file.** Keep the functions with their **classic UI names, arguments and `this`** (the New UI
+   calls them as the classic UI does: [Calling conventions](#calling-conventions)) and adapt their bodies: keep what
+   is supported as it is, and rewrite the rest with supported APIs that produce the same effect
    ([Rewrites](#rewrites)). Keep comments that still apply.
 5. **Write or update `manifest.json`**: `{ "apiVersion": 1, "files": ["<file>.js"] }` (files in load order).
-6. **Self-check**: the file parses as an ES2021 script; no top-level SmartClient code; no SmartClient array or
-   string methods; every name the dictionary binds is defined; every behavior of step 2 is reproduced; nothing reads
-   state that Classic kept between openings (see [Rules](#rules)).
-7. **Deliver**: the file and the manifest, a list of the adaptations you made against Classic and why, the behaviors
-   you could not reproduce, the APIs you could not verify, and a **manual test checklist** (one line per behavior of
-   step 2: action in the dialog → expected result, the same in Classic and in the New UI).
+6. **Self-check**: the file parses as an ES2021 script; no top-level SmartClient code; no SmartClient array or string
+   methods; every name the dictionary binds is defined; every behavior of step 2 is reproduced; nothing reads state
+   that the classic UI kept between openings (see [Rules](#rules)).
+7. **Deliver**: the file and the manifest, a list of the adaptations you made against the classic UI and why, the
+   behaviors you could not reproduce, the APIs you could not verify, and a **manual test checklist** (one line per
+   behavior of step 2: action in the dialog → expected result, the same in the classic UI and in the New UI).
 
-If the Classic code has an evident bug (for example, a namespace reset that wipes functions defined by another file,
-or a condition that is always true), do not silently fix it or reproduce it: point it out in the delivery and let
-the user decide.
+If the classic UI code has an evident bug (for example, a namespace reset that wipes functions defined by another
+file, or a condition that is always true), do not silently fix it or reproduce it: point it out in the delivery and
+let the user decide.
 
 Tell the user to check the result with the tooling of the New UI repository
 (`https://github.com/etendosoftware/com.etendorx.workspace-ui`, after `pnpm install`):
@@ -74,12 +74,12 @@ New UI page and run the checklist.
 
 ## Calling conventions
 
-Functions bound by their Classic name are called as Classic calls them:
+Functions bound by their classic UI name are called as the classic UI calls them:
 
 | Function | Call |
 |---|---|
 | On Load Function | `fn(view)`, `this = view`. Process metadata: `view.processDefinition` |
-| Client Side Validation (onProcess) | `fn(view, actionHandlerCall, clientSideValidationFail, additionalInfo)`, `this = view`. Call `actionHandlerCall()` to run the process (the dialog shows its result) or `clientSideValidationFail()` to stop (no message added; the dialog stays open). Calling neither leaves it pending, as Classic |
+| Client Side Validation (onProcess) | `fn(view, actionHandlerCall, clientSideValidationFail, additionalInfo)`, `this = view`. Call `actionHandlerCall()` to run the process (the dialog shows its result) or `clientSideValidationFail()` to stop (no message added; the dialog stays open). Calling neither leaves it pending, as in the classic UI |
 | On Refresh Function | `fn(view)`, `this = view` |
 | On Change Function (parameter) | `fn(item, view, form, grid)` |
 | On Grid Load Function | `fn(grid)`, `this = grid`; the view is `grid.view`. Runs on every data delivery, including empty ones and each new page |
@@ -92,15 +92,15 @@ Functions bound by their Classic name are called as Classic calls them:
 (ascending `fn.sort`, default 100; the dictionary function is `'default'` with sort 50; returning `false` stops
 the chain).
 
-Do **not** wrap Classic functions in `OB.NewUI.newUiSignature(...)`: that marker is only for code written with
-the New UI arguments (`(process, view)`).
+Do **not** wrap classic UI functions in `OB.NewUI.newUiSignature(...)`: that marker is only for code written with the
+New UI arguments (`(process, view)`).
 
 ## Rules
 
-- **The file runs once per dialog opening, on a fresh `OB`.** Nothing survives between openings or between
-  processes. Top-level code must only define namespaces, functions and constants: no SmartClient calls, no DOM
-  access, no requests. Classic code that caches data in `OB.<Module>` across openings still works, but recomputes
-  each time; code that **depends** on state from a previous opening cannot be migrated as is: report it.
+- **The file runs once per dialog opening, on a fresh `OB`.** Nothing survives between openings or between processes.
+  Top-level code must only define namespaces, functions and constants: no SmartClient calls, no DOM access, no
+  requests. Classic UI code that caches data in `OB.<Module>` across openings still works, but recomputes each time;
+  code that **depends** on state from a previous opening cannot be migrated as is: report it.
 - Define namespaces defensively: `OB.ACME = OB.ACME || {};`.
 - Each file runs on its own: top-level constants of one file are not visible in another. Share helpers through the
   module's `OB` namespace, defined in a file listed earlier in the manifest.
@@ -133,7 +133,7 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 
 ### SmartClient UI
 
-| Classic | New UI |
+| Classic UI | New UI |
 |---|---|
 | `isc.ClassFactory.defineClass(...)` cell component for grid rows (`clientclass`) | `grid.setRowActions((record) => ({ buttons: [...] }))` from On Grid Load, if the component is buttons; otherwise unsupported: report it |
 | Popup form (`isc.OBPopup` + `isc.DynamicForm`) of plain fields | `await openDynamicForm({ title, fields: [{ name, label?, inputType: 'TEXT' \| 'CHECK' \| 'LIST', defaultText?, defaultCheck?, refList?, defaultValue? }] })` → values or `null` (`name` is the form key: an id; the text goes in `label`) |
@@ -150,20 +150,20 @@ They throw in the New UI, or (`find`, `findIndex`) silently return `undefined`:
 
 Anything not listed throws `"<api> is not implemented yet"` when used (or is `undefined`).
 
-- **view**: `theForm`, `messageBar`, `getContextInfo()`, `callerField`, `windowId`, and the launching tab's
-  Classic view as `parentWindow.view`, `parentWindow.activeView`, `processOwnerView` and `sourceView`
-  (`tabId`, `getContextInfo()`, `viewGrid.getSelectedRecords()`, `lastRecordSelected`,
+- **view**: `theForm`, `messageBar`, `getContextInfo()`, `callerField`, `windowId`, and the launching tab's classic UI
+  view as `parentWindow.view`, `parentWindow.activeView`, `processOwnerView` and `sourceView` (`tabId`,
+  `getContextInfo()`, `viewGrid.getSelectedRecords()`, `lastRecordSelected`,
   `messageBar.setMessage(type, title, text)`, `refresh()`, `viewGrid.refreshGrid()`, `viewForm.refresh()`,
   `parentView.refresh()`), `parentWindow.windowId`, `parentWindow.view.standardWindow.openProcess(params)`,
   `processDefinition`, `getView(tabId)`, `refresh()`, `handleReadOnlyLogic()`, `handleButtonsStatus()`,
   `fireOnPause(id, fn, ms)`, `selectAllRecords()`, `getSelection()`, `openProcess(params)`,
-  `standardWindow.openProcess(params)`, `popupButtons.members` (each with `_buttonValue`, `title`, `hide()`,
-  `show()`, `setDisabled(b)`, assignable `action`; also as `popupButtons.members[0].members`),
-  `okButton.isEnabled()` / `enable()`, `cancelButton`, `parentElement.parentElement.closeButton` /
-  `closeClick()`, `executeProcess(buttonValue?)` (onProcess only). Launch data: `selectedRecords`, `recordIds`,
-  `tabId`, `tableId`, `parentRecord`, `buttonValue`, `entityName`, `viewGrid` (also as `hookData.*`), and
-  `onRefreshFunction(view)` (the caller's refresh, run after a process opened from a field).
-  Properties a script sets on `view` are shared by every hook of the dialog.
+  `standardWindow.openProcess(params)`, `popupButtons.members` (each with `_buttonValue`, `title`, `hide()`, `show()`,
+  `setDisabled(b)`, assignable `action`; also as `popupButtons.members[0].members`), `okButton.isEnabled()` /
+  `enable()`, `cancelButton`, `parentElement.parentElement.closeButton` / `closeClick()`,
+  `executeProcess(buttonValue?)` (onProcess only). Launch data: `selectedRecords`, `recordIds`, `tabId`, `tableId`,
+  `parentRecord`, `buttonValue`, `entityName`, `viewGrid` (also as `hookData.*`), and `onRefreshFunction(view)` (the
+  caller's refresh, run after a process opened from a field). Properties a script sets on `view` are shared by every
+  hook of the dialog.
 - **form** (`view.theForm`): `getItem(name)` (by column name, display name or key; a field group id gives the
   section: `show()`, `hide()`, `expandSection()`, `collapseSection()`, `isVisible()`), `getValue(name)`,
   `getValues()` / `values` (keyed by column name too), `getField(nameOrIndex)`, `getFields()`, `hideItem(name)`,
@@ -178,43 +178,43 @@ Anything not listed throws `"<api> is not implemented yet"` when used (or is `un
   selector's `getValue()` is the array of selected ids. The same item object in every hook: properties set on it are kept. Grid
   column items also have `record`, `grid`, `view`, `rowNum`, `columnName`.
 - **grid**: `ID`, `parameterName`, `view`, `getSelectedRecords()`, `getSelectedRecord()`, `selectedIds`,
-  `selectRecord` / `deselectRecord` (index or record; the selection function runs inside the call, as Classic),
-  `selectSingleRecord`, `deselectAllRecords`, `userSelectAllRecords`, `selectAllRecords`, `getSelection`,
+  `selectRecord` / `deselectRecord` (index or record; the selection function runs inside the call, as in the classic
+  UI), `selectSingleRecord`, `deselectAllRecords`, `userSelectAllRecords`, `selectAllRecords`, `getSelection`,
   `pneSelectedRecords`, `parentElement.messageBar`, `filterEditor.getEditForm().getValues()`,
   `setFilterEditorCriteria(values)`, `filterByEditor()`, `dataSource = null` / `= dataSourceOrig` (hold and release
-  the requests), `dataProperties.transformData = fn`, `removeRecordClick = fn` with `this.Super('removeRecordClick',
-  rowNum, record)`,
-  `getRecord(i)`, `getRecordIndex(r)`, `getEditedRecord`, `setEditValue`, `getEditValues`, `getEditedCell`,
-  `getData()`, `data` (`localData`, `allRows`, `cachedRows`, `totalRows` — `cachedRows < totalRows` while more
-  pages remain — `getLength()`, `get(i)`, `getRange(start, end)`: a range past the loaded rows asks for the next
-  page, which arrives in the next On Grid Load), `getTotalRows()`, `invalidateCache()`, `refreshGrid()`,
-  `fetchData()`, `getCriteria()`, `setCriteria(c)`, `addSelectedIDsToCriteria`, `disable()`, `enable()`,
-  `setAutoFitFieldWidths` / `autoFitFieldWidths` (no-ops), `show()`, `hide()`, `fireOnPause`, `setRowActions`,
-  `setRecordComponent`, `getFieldByColumnName`, and the subscriptions `dataArrived`, `selectionChanged` (the
-  whole selection), `onSelectionToggle` (per row: `(record, state, { bulk })`), `onRecordChange` (or
-  `recordChange = fn`), `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load; `setColumnOnChange` /
-  `setColumnValidator` replace the dictionary function of that column). A script's `setEditValue` runs no column
-  change function; a value a validator rejects is kept, marked, and keeps Done disabled. Properties set on a grid
-  are kept for that grid in the dialog. The tab's new-row (`newFn(grid)`) and remove-row
-  (`removeFn(grid, rowNum, record)`) functions are bound by their Classic names.
+  the requests), `dataProperties.transformData = fn`, `removeRecordClick = fn` with
+  `this.Super('removeRecordClick', rowNum, record)`, `getRecord(i)`, `getRecordIndex(r)`, `getEditedRecord`,
+  `setEditValue`, `getEditValues`, `getEditedCell`, `getData()`, `data` (`localData`, `allRows`, `cachedRows`,
+  `totalRows` — `cachedRows < totalRows` while more pages remain — `getLength()`, `get(i)`, `getRange(start, end)`: a
+  range past the loaded rows asks for the next page, which arrives in the next On Grid Load), `getTotalRows()`,
+  `invalidateCache()`, `refreshGrid()`, `fetchData()`, `getCriteria()`, `setCriteria(c)`, `addSelectedIDsToCriteria`,
+  `disable()`, `enable()`, `setAutoFitFieldWidths` / `autoFitFieldWidths` (no-ops), `show()`, `hide()`, `fireOnPause`,
+  `setRowActions`, `setRecordComponent`, `getFieldByColumnName`, and the subscriptions `dataArrived`,
+  `selectionChanged` (the whole selection), `onSelectionToggle` (per row: `(record, state, { bulk })`),
+  `onRecordChange` (or `recordChange = fn`), `setColumnOnChange`, `setColumnValidator` (registered from On Grid Load;
+  `setColumnOnChange` / `setColumnValidator` replace the dictionary function of that column). A script's
+  `setEditValue` runs no column change function; a value a validator rejects is kept, marked, and keeps Done disabled.
+  Properties set on a grid are kept for that grid in the dialog. The tab's new-row (`newFn(grid)`) and remove-row
+  (`removeFn(grid, rowNum, record)`) functions are bound by their classic UI names.
 - **OB**: `I18N.getLabel(key, params)`, `I18N.getLabelFromServer(key, params, object, property)`,
   `PropertyStore.get/set`, `Format.default*`, `Utilities.Number.JSToOBMasked`,
-  `Utilities.Action.set/execute/executeJSON` (a registered action gets `paramObj._processView`,
-  also for the response actions of an execution), `Utilities.generateRandomString`,
-  `Utilities.encodeXMLEscape`, `Utilities.getLocationUrlWithoutFragment`, `Application.contextUrl`, `Constants.*`
-  (Classic values), `MessageBar.TYPE_*`, `RemoteCallManager.call(handler, data, requestParams, callback)` (Classic
-  callback `(response, data, request)`; when the handler throws, the platform shows Classic's "Error occured: …"
-  warning and then calls the callback without data, so the script must not add its own message), `Datasource.create(config).fetchData(criteria, callback)`, `User.id` /
-  `name` / `userName`, `OnChangeRegistry`, `Styles.*`, `TestRegistry.register` (no-op) / `registry` (empty).
+  `Utilities.Action.set/execute/executeJSON` (a registered action gets `paramObj._processView`, also for the response
+  actions of an execution), `Utilities.generateRandomString`, `Utilities.encodeXMLEscape`,
+  `Utilities.getLocationUrlWithoutFragment`, `Application.contextUrl`, `Constants.*` (classic UI values),
+  `MessageBar.TYPE_*`, `RemoteCallManager.call(handler, data, requestParams, callback)` (classic UI callback
+  `(response, data, request)`; when the handler throws, the platform shows the classic UI's "Error occured: …" warning
+  and then calls the callback without data, so the script must not add its own message),
+  `Datasource.create(config).fetchData(criteria, callback)`, `User.id` / `name` / `userName`, `OnChangeRegistry`,
+  `Styles.*`, `TestRegistry.register` (no-op) / `registry` (empty).
 - **isc**: `confirm`, `ask`, `warn`, `say`, `OBMessageBar.TYPE_*`, `isA`, `addProperties`, `clone`,
   `shallowClone`, `showPrompt`, `clearPrompt`, `OBRestDataSource.getDummyCriterion()`, `OBTextItem.create(props)`.
-- **Globals**: `BigDecimal` (Classic API: `add`, `subtract`, `multiply`, `divide(d, scale, mode)`, `compareTo`,
-  `signum`, `negate`, `abs`, `setScale`, `prototype.ZERO/ONE/ROUND_HALF_UP`), `openDynamicForm`, `openComponent`, `callAction`,
-  `callDatasource`, `callServlet`, `confirm`, `warn`, `say`, `messageBar`.
+- **Globals**: `BigDecimal` (classic UI API: `add`, `subtract`, `multiply`, `divide(d, scale, mode)`, `compareTo`,
+  `signum`, `negate`, `abs`, `setScale`, `prototype.ZERO/ONE/ROUND_HALF_UP`), `openDynamicForm`, `openComponent`,
+  `callAction`, `callDatasource`, `callServlet`, `confirm`, `warn`, `say`, `messageBar`.
 
 ## Example
 
-Classic (`js/acme-invoice.js`):
+Classic UI (`js/acme-invoice.js`):
 
 ```javascript
 OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidationFail) {
@@ -249,5 +249,5 @@ OB.ACME.Invoice.validate = function (view, actionHandlerCall, clientSideValidati
 
 - Window customizations (window field changes, toolbar buttons, form displays, standard view extensions): this
   skill covers the JavaScript of Defined Processes only.
-- Changing the New UI, the Classic file or the Application Dictionary: you only write the `newui/` file and its
+- Changing the New UI, the classic UI file or the Application Dictionary: you only write the `newui/` file and its
   manifest.
