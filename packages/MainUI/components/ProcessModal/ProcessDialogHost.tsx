@@ -20,6 +20,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import ActionModal from "@workspaceui/componentlibrary/src/components/ActionModal";
 import type { ActionButton } from "@workspaceui/componentlibrary/src/components/ActionModal/types";
+import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   clearDialogs,
@@ -43,6 +44,11 @@ export default function ProcessDialogHost() {
 
   // Resolve any dialog still pending when the host unmounts (modal closed).
   useEffect(() => () => clearDialogs(false), []);
+
+  // Escape answers this dialog, not the process that opened it, even when the focus is not inside
+  useEscapeLayer(Boolean(current), () => {
+    if (current) resolveDialog(current.id, false);
+  });
 
   if (!current) return null;
 

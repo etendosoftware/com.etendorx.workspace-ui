@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFocusScope } from "@workspaceui/componentlibrary/src/hooks/useFocusScope";
+import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 
 export default function Modal({
   children,
@@ -50,25 +51,8 @@ export default function Modal({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (open) {
-      const handler = (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          // Capture phase + stopPropagation so this Escape closes only the modal and does not
-          // also reach the form's document-level Escape handler (which would navigate to Grid).
-          // ponytail: closes the outermost modal if two custom Modals ever stack; not a case today.
-          e.stopPropagation();
-          onClose?.();
-        }
-      };
-
-      document.addEventListener("keydown", handler, true);
-
-      return () => {
-        document.removeEventListener("keydown", handler, true);
-      };
-    }
-  }, [onClose, open]);
+  // Only the last modal opened closes, and the Escape does not reach the form behind it
+  useEscapeLayer(open, onClose);
 
   return createPortal(
     <div className="fixed inset-0 z-[1000] pointer-events-none overflow-hidden">

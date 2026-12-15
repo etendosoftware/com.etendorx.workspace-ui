@@ -27,6 +27,7 @@ work: use them instead of rebuilding the behaviour.
 | Dropdown menu | `Menu` | `ComponentLibrary/src/components/Menu`: takes the focus, Arrow/Home/End move, Tab closes, Escape closes and returns the focus |
 | Modal dialog | `Modal` (`ariaLabelledBy` or `ariaLabel`) | `MainUI/components/Modal.tsx`: `role="dialog"`, `aria-modal`, Tab trapped, focus returned |
 | Any other popup or panel | `useFocusScope(ref, active, { trap })` | `ComponentLibrary/src/hooks/useFocusScope.ts` |
+| Escape in a modal that does not use `Modal` | `useEscapeLayer(open, onClose)` | `MainUI/hooks/useEscapeLayer.ts`: with several modals open, only the last one opened closes |
 | Icon-only button | `IconButton` with `tooltip` or `ariaLabel` | the tooltip also shows on keyboard focus and Escape hides it |
 | Opening something from a menu item | `setFocusReturnTarget(menuElement, button)` | so the focus can go back to the button after the item is gone (`Menu` does it) |
 | Shortcuts that take Enter or arrows | `useKeyboardShortcuts` with `scopeRef` | `MainUI/hooks/useKeyboardShortcuts.ts` |
