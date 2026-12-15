@@ -12,6 +12,7 @@ const WINDOW_IDENTIFIER = "143_1";
 const TAB_ID = "186";
 const COLUMN_A = "Document No.";
 const COLUMN_B = "Business Partner";
+const DEFAULT_SORTS = [{ id: COLUMN_A, desc: false }];
 
 type HookProps = Parameters<typeof useColumnLayout>[0];
 
@@ -23,6 +24,7 @@ const renderColumnLayout = (overrides: Partial<HookProps> = {}) => {
     tabLevel: 0,
     columnOrder: [COLUMN_A, COLUMN_B],
     onColumnOrderChange: jest.fn(),
+    defaultSorts: DEFAULT_SORTS,
     ...overrides,
   };
   return { props, ...renderHook(() => useColumnLayout(props)) };
@@ -50,7 +52,7 @@ describe("useColumnLayout", () => {
 
     expect(getTableState()?.sizing).toEqual({ [COLUMN_A]: 200 });
     expect(result.current.columnSizing).toEqual({ [COLUMN_A]: 200 });
-    expect(scheduleGridConfigurationSave).toHaveBeenCalledWith(WINDOW_IDENTIFIER, TAB_ID);
+    expect(scheduleGridConfigurationSave).toHaveBeenCalledWith(WINDOW_IDENTIFIER, TAB_ID, DEFAULT_SORTS);
   });
 
   it("keeps the fixed columns when the user pins one", () => {
