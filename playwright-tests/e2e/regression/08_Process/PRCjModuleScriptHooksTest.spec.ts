@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import type { SavedRecord } from "../../support/api/ApiData";
 import { expect, test } from "../../support/fixtures";
 import { DATASOURCE } from "../../support/registry/datasources";
@@ -14,7 +15,19 @@ const COSTING_RULE_HELP = "Validate and initialize the Costing Rule";
 const ORGANIZATIONS = ["USA", "Spain"];
 const RESULT_TIMEOUT = 30_000;
 
+/** Title and text of the warning Classic `OB.KernelUtilities.handleSystemException` shows when a handler throws. */
+const HANDLER_WARNING_TITLE = "Warning";
+const HANDLER_WARNING_TEXT = /^Error occured: /;
+
 let costingRule: SavedRecord | undefined;
+
+/** Closes the warning the window shows when the organization handler throws, after checking it is that warning. */
+async function closeHandlerWarning(page: Page): Promise<void> {
+  const warning = page.getByRole("dialog", { name: HANDLER_WARNING_TITLE });
+  await expect(warning.getByText(HANDLER_WARNING_TEXT)).toBeVisible({ timeout: RESULT_TIMEOUT });
+  await warning.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(warning).toBeHidden();
+}
 
 // Removed while the page is still open, also when the test failed or timed out: the rule is never validated.
 test.afterEach(async ({ api }) => {
@@ -30,8 +43,9 @@ test.afterEach(async ({ api }) => {
  * `/meta/ui-extensions` and bound by the function name Classic stores for each hook.
  */
 test.describe("Process hooks from module files @regression @process", () => {
-  // The sample client keeps no currency on its organizations, so the handler cannot answer one there (as in Classic):
-  // the request the hook sends for each organization is what proves the module function ran.
+  // The sample client keeps no currency on its organizations, so the handler fails there and, as in Classic, the
+  // window shows its "Error occured: …" warning, which blocks the form until it is closed. The request the hook sends
+  // for each organization is what proves the module function ran.
   test("Valued Stock Report runs its organization change from the module file (parameter change by Classic name)", async ({
     app,
     page,
@@ -48,6 +62,7 @@ test.describe("Process hooks from module files @regression @process", () => {
         () => app.field.select(ORGANIZATION, organization)
       );
       sentOrganizations.push(String(response.request().postDataJSON()?.organization ?? ""));
+      await closeHandlerWarning(page);
     }
 
     expect(
