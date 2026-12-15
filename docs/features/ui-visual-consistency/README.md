@@ -99,6 +99,12 @@ the form (ETC-94). The multiple selector (`MultiRecordSelector`, form and proces
 chips box with the same classes (`getSearchActionClassName(true)`). Before, both showed a 32px round button beside
 the box, which made those fields narrower than the text fields of the same window.
 
+The whole box of the multiple selector opens its popup, not only the magnifier (ETC-94): a click anywhere but on a
+chip, or Enter, Space or Ctrl+Enter with the focus on the box. Empty, it shows the same "Select an option" text as
+the other selectors. The click area is a real button that lies behind the chips instead of wrapping them, because a
+button cannot contain other controls (the delete icon of each chip). It is the only tab stop of the box besides the
+chips, so the magnifier, which does the same, is for the mouse only. Read-only, the box opens nothing.
+
 ### Process fields look like form fields
 
 Process parameters reuse the selectors of the form, and must not differ from them (ETC-94):

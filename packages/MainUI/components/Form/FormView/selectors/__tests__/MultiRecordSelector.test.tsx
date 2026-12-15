@@ -38,6 +38,15 @@ jest.mock("@workspaceui/componentlibrary/src/components/IconButton", () => ({
   ),
 }));
 
+jest.mock("@/hooks/useTranslation", () => ({
+  useTranslation: () => ({
+    t: (key: string) =>
+      ({ "form.select.placeholder": "Select an option", "table.tooltips.search": "Search" })[key] ?? key,
+  }),
+}));
+
+const PLACEHOLDER = "Select an option";
+
 const FIELD: Field = {
   id: "f1",
   name: "Accounting Status",
@@ -46,6 +55,9 @@ const FIELD: Field = {
   columnName: "accounting_status",
   column: { reference: "87E6CFF8F71548AFA33F181C317970B5" },
 } as unknown as Field;
+
+/** The button that fills the box, found as a screen reader does. */
+const getTrigger = () => screen.getByRole("button", { name: `Search ${FIELD.name}` });
 
 const renderWithForm = (
   defaultValues: Record<string, unknown>,
@@ -75,9 +87,10 @@ describe("MultiRecordSelector", () => {
     capturedModalProps = null;
   });
 
-  it("renders no chips and a search button when form value is empty", () => {
+  it("renders the placeholder, no chips and a search button when form value is empty", () => {
     renderWithForm({});
-    expect(screen.queryAllByText(/^[A-Za-z]/)).toHaveLength(0);
+    expect(getTrigger()).toHaveTextContent(PLACEHOLDER);
+    expect(document.querySelector(".MuiChip-root")).toBeNull();
     expect(screen.getByTestId(`MultiRecordSelectorOpen__${FIELD.id}`)).toBeInTheDocument();
   });
 
@@ -89,6 +102,37 @@ describe("MultiRecordSelector", () => {
     expect(box).toContainElement(search);
     expect(screen.getByTestId(`MultiRecordSelectorChips__${FIELD.id}`)).not.toContainElement(search);
     expect(search).toHaveClass(getSearchActionClassName(true));
+  });
+
+  it("opens the modal from the box itself", () => {
+    renderWithForm({});
+
+    fireEvent.click(getTrigger());
+
+    expect(screen.getByTestId("MockSelectorModal")).toBeInTheDocument();
+  });
+
+  it("opens the modal with Ctrl+Enter on the box", () => {
+    renderWithForm({});
+
+    fireEvent.keyDown(getTrigger(), { key: "a" });
+    expect(screen.queryByTestId("MockSelectorModal")).not.toBeInTheDocument();
+
+    const wasNotPrevented = fireEvent.keyDown(getTrigger(), { key: "Enter", ctrlKey: true });
+
+    expect(screen.getByTestId("MockSelectorModal")).toBeInTheDocument();
+    expect(wasNotPrevented).toBe(false);
+  });
+
+  it("does not open the modal from a chip or its delete icon, which stay outside the button of the box", () => {
+    renderWithForm({ accounting_status: "a,b", accounting_status$_identifier: "Drafted, Completed" });
+
+    expect(screen.queryByText(PLACEHOLDER)).not.toBeInTheDocument();
+    expect(getTrigger()).not.toContainElement(screen.getByText("Drafted"));
+    fireEvent.click(screen.getByText("Drafted"));
+    fireEvent.click(document.querySelector(".MuiChip-deleteIcon") as Element);
+
+    expect(screen.queryByTestId("MockSelectorModal")).not.toBeInTheDocument();
   });
 
   it("renders one chip per id, paired with identifier labels", () => {
@@ -166,6 +210,7 @@ describe("MultiRecordSelector", () => {
       { isReadOnly: true }
     );
     expect(document.querySelector(".MuiChip-deleteIcon")).toBeNull();
-    expect(screen.queryByTestId("icon-button")).toBeNull();
+    expect(screen.queryByTestId(`MultiRecordSelectorOpen__${FIELD.id}`)).toBeNull();
+    expect(screen.queryByTestId(`MultiRecordSelectorTrigger__${FIELD.id}`)).toBeNull();
   });
 });
