@@ -48,6 +48,9 @@ const isContentTruncated = (wrapper: HTMLElement | null): boolean => {
   return content ? content.scrollWidth > content.clientWidth : false;
 };
 
+/** What makes the tooltip show: the pointer over its content or the keyboard focus in it. */
+export type TooltipTrigger = "hover" | "focus";
+
 export interface TooltipProps {
   title?: string;
   children: React.ReactNode;
@@ -61,6 +64,12 @@ export interface TooltipProps {
    * by an ellipsis. Checked on each hover, so it follows the width the content has at that time.
    */
   onlyWhenTruncated?: boolean;
+  /**
+   * Computes the title each time the tooltip is about to show, for a text that depends on what is on screen at that
+   * moment. An empty result shows nothing. It replaces `title`, and while there is a result the native `title` of
+   * the ancestors is silenced, so two tooltips never show at once.
+   */
+  resolveTitle?: (wrapper: HTMLElement, trigger: TooltipTrigger) => string;
 }
 
 /**
@@ -84,22 +93,27 @@ const Tooltip: React.FC<TooltipProps> = ({
   disabled,
   multiline = false,
   onlyWhenTruncated = false,
+  resolveTitle,
 }) => {
   const [visible, setVisible] = useState(false);
   const [coords, setCoords] = useState<TooltipPlacement | null>(null);
+  const [resolvedTitle, setResolvedTitle] = useState("");
+  const shownTitle = resolveTitle ? resolvedTitle : title;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const showTimer = useRef<number | null>(null);
+  // A press focuses a text field right after it; that focus must not bring back the tooltip the press has hidden
+  const isPressing = useRef(false);
 
   useEffect(() => {
-    if (!visible || !wrapperRef.current || !tooltipRef.current) return;
+    if (!visible || !shownTitle || !wrapperRef.current || !tooltipRef.current) return;
 
     const tooltipRect = tooltipRef.current.getBoundingClientRect();
     const viewport = { width: window.innerWidth, height: window.innerHeight };
 
     setCoords(computeTooltipPlacement(position, wrapperRef.current.getBoundingClientRect(), tooltipRect, viewport));
-  }, [visible, position]);
+  }, [visible, position, shownTitle]);
 
   useEffect(() => {
     return () => {
@@ -127,17 +141,49 @@ const Tooltip: React.FC<TooltipProps> = ({
       event.stopPropagation();
       hideTooltip();
     };
-    document.addEventListener("keydown", handleEscape, true);
-    return () => document.removeEventListener("keydown", handleEscape, true);
+    // On the window, which gets the key before the document, where the modals listen for their own Escape
+    window.addEventListener("keydown", handleEscape, true);
+    return () => window.removeEventListener("keydown", handleEscape, true);
   }, [visible]);
 
-  const showTooltip = () => {
+  /** Updates the computed title. Returns whether there is something to show. */
+  const refreshTitle = (trigger: TooltipTrigger): boolean => {
+    if (!resolveTitle) return true;
+    const nextTitle = wrapperRef.current ? resolveTitle(wrapperRef.current, trigger) : "";
+    setResolvedTitle(nextTitle);
+    return nextTitle !== "";
+  };
+
+  const showTooltip = (trigger: TooltipTrigger) => {
     if (disabled) return;
     if (onlyWhenTruncated && !isContentTruncated(wrapperRef.current)) return;
+    if (!refreshTitle(trigger)) return;
     if (showTimer.current) clearTimeout(showTimer.current);
     showTimer.current = window.setTimeout(() => {
-      setVisible(true);
+      // Computed again: the content may have changed during the delay
+      setVisible(refreshTitle(trigger));
     }, SHOW_DELAY);
+  };
+
+  /**
+   * React sends to the wrapper the events of the popups its content opens, although they are drawn elsewhere in the
+   * page. They are not about the content, so a computed title ignores them.
+   */
+  const isFromPopup = (target: EventTarget): boolean =>
+    Boolean(resolveTitle) && !wrapperRef.current?.contains(target as Node);
+
+  const handleMouseDown = () => {
+    hideTooltip();
+    isPressing.current = true;
+    window.setTimeout(() => {
+      isPressing.current = false;
+    }, 0);
+  };
+
+  const handleFocus = (target: EventTarget) => {
+    if (resolveTitle && isPressing.current) return;
+    if (isFromPopup(target) || !isKeyboardFocus(target)) return;
+    showTooltip("focus");
   };
 
   const hideTooltip = () => {
@@ -168,18 +214,23 @@ const Tooltip: React.FC<TooltipProps> = ({
     return { top: coords?.arrowOffset };
   };
 
-  if (!title) return <>{children}</>;
+  // With a computed title the wrapper is always there: adding it later would mount the content again
+  if (!title && !resolveTitle) return <>{children}</>;
+
+  // `group` is left out with a computed title: the content may have its own `group-hover` styles
+  const wrapperClassName = resolveTitle ? "relative" : "relative group";
 
   return (
     <div
       ref={wrapperRef}
-      className={`relative group ${containerClassName ?? ""}`}
-      onMouseEnter={showTooltip}
-      onMouseLeave={hideTooltip}
-      onMouseDown={hideTooltip}
-      onFocus={(event) => {
-        if (isKeyboardFocus(event.target)) showTooltip();
+      className={`${wrapperClassName} ${containerClassName ?? ""}`}
+      title={resolvedTitle ? "" : undefined}
+      onMouseEnter={(event) => {
+        if (!isFromPopup(event.target)) showTooltip("hover");
       }}
+      onMouseLeave={hideTooltip}
+      onMouseDown={handleMouseDown}
+      onFocus={(event) => handleFocus(event.target)}
       onBlur={hideTooltip}>
       {children}
       {visible &&
@@ -196,7 +247,7 @@ const Tooltip: React.FC<TooltipProps> = ({
             className="fixed z-[1000] w-max opacity-100 transition-opacity duration-100 pointer-events-none">
             <div className="relative">
               <div className={getArrowStyles()} style={getArrowOffsetStyle()} />
-              <div className={getTitleClassName(multiline)}>{title}</div>
+              <div className={getTitleClassName(multiline)}>{shownTitle}</div>
             </div>
           </div>,
           document.body
