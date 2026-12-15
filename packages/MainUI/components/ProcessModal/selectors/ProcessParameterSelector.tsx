@@ -70,6 +70,7 @@ import { createProcessExpressionContext, isParameterDisplayed } from "../utils/p
 import { toClassicBoolean } from "@/utils/toClassicBoolean";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 import FieldLabelRow from "@/components/Form/FormView/selectors/components/FieldLabelRow";
+import FieldFullTextTooltip from "@/components/Form/FormView/selectors/components/FieldFullTextTooltip";
 
 // ... imports remain the same
 
@@ -401,19 +402,24 @@ const ProcessParameterSelectorImpl = ({
 
   return (
     <div className="h-12 flex items-center" title={parameter.description}>
-      <FieldLabelRow
-        label={
-          <Label
-            htmlFor={parameter.name}
-            name={labelOverrides?.[parameter.name] ?? parameterLabel(parameter)}
-            data-testid="Label__dac06b"
-          />
-        }
-        mandatory={Boolean(parameter.mandatory)}
-        widthClassName="w-[45%]"
-        data-testid="FieldLabelRow__dac06b"
-      />
-      <div className="w-[55%]">{renderSelector()}</div>
+      <FieldFullTextTooltip
+        help={parameter.description}
+        className="flex w-full items-center"
+        data-testid="FieldFullTextTooltip__dac06b">
+        <FieldLabelRow
+          label={
+            <Label
+              htmlFor={parameter.name}
+              name={labelOverrides?.[parameter.name] ?? parameterLabel(parameter)}
+              data-testid="Label__dac06b"
+            />
+          }
+          mandatory={Boolean(parameter.mandatory)}
+          widthClassName="w-[45%]"
+          data-testid="FieldLabelRow__dac06b"
+        />
+        <div className="w-[55%]">{renderSelector()}</div>
+      </FieldFullTextTooltip>
     </div>
   );
 };

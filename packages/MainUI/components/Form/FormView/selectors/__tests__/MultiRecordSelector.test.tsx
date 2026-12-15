@@ -7,6 +7,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useForm, FormProvider } from "react-hook-form";
 import type { Field, EntityData } from "@workspaceui/api-client/src/api/types";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
 import { getSearchActionClassName } from "../components/Select/FieldTrailingAction";
 import { MultiRecordSelector } from "../MultiRecordSelector";
 
@@ -212,5 +213,14 @@ describe("MultiRecordSelector", () => {
     expect(document.querySelector(".MuiChip-deleteIcon")).toBeNull();
     expect(screen.queryByTestId(`MultiRecordSelectorOpen__${FIELD.id}`)).toBeNull();
     expect(screen.queryByTestId(`MultiRecordSelectorTrigger__${FIELD.id}`)).toBeNull();
+  });
+
+  it("gives the tooltip of the field the names of every chip, which may not fit in the box", () => {
+    renderWithForm({ accounting_status: "a,b", accounting_status$_identifier: "Drafted, Completed" });
+
+    expect(screen.getByTestId(`MultiRecordSelectorChips__${FIELD.id}`)).toHaveAttribute(
+      FULL_TEXT_ATTRIBUTE,
+      "Drafted, Completed"
+    );
   });
 });

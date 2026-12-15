@@ -6,6 +6,7 @@ import { type KeyboardEvent, useCallback, useMemo, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslation } from "@/hooks/useTranslation";
 import { NOT_TABBABLE } from "@/utils/form/focus";
+import { fullTextProps } from "@/utils/form/fullText";
 import { isSelectorPopupShortcut } from "@/utils/form/keyboard";
 import { parseCsvIds, parseCsvIdentifiers, toCsv, toCsvIdentifiers } from "@/utils/form/selectors/multiSelectorCsv";
 import SelectorModal from "./SelectorModal";
@@ -124,6 +125,7 @@ const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorP
             )}
             <div
               className="relative mr-2 flex min-w-0 max-h-full flex-nowrap items-center gap-1 py-1 overflow-x-auto overflow-y-hidden"
+              {...fullTextProps(items.map((item) => item.label).join(", "))}
               data-testid={`MultiRecordSelectorChips__${field.id}`}>
               {items.map((item) => (
                 <Chip

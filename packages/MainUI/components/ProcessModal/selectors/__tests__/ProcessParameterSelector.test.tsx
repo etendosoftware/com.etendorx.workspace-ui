@@ -1,4 +1,6 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
+import { cutText } from "@/utils/testUtils/elementSize";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { ProcessParameterSelector } from "../ProcessParameterSelector";
 import { REQUIRED_MARK_LABEL } from "@/components/Form/FormView/selectors/components/FieldLabelRow";
@@ -308,6 +310,27 @@ describe("ProcessParameterSelector", () => {
 
     const container = screen.getByTitle("This is a test parameter description");
     expect(container).toBeInTheDocument();
+  });
+
+  it("shows the full value of a cut field with its description, as in the form", () => {
+    jest.useFakeTimers();
+    const description = "Document type of the report";
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector parameter={{ ...baseParameter, description }} />
+      </TestWrapper>
+    );
+    const label = screen.getByTestId("parameter-label");
+    label.setAttribute(FULL_TEXT_ATTRIBUTE, "");
+    cutText(label);
+
+    fireEvent.mouseEnter(label);
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(`${baseParameter.name}\n\n${description}`);
+    jest.useRealTimers();
   });
 
   it("should handle integer reference as numeric type", () => {
