@@ -104,6 +104,21 @@ export class Grid {
   }
 
   /**
+   * Removes the sort of a column, clicking its sort button until the header stops saying it is sorted: after both
+   * directions the next click removes it and the grid goes back to its default sort.
+   */
+  async removeSort(column: string): Promise<void> {
+    const sorted = this.page.locator(`thead:visible [aria-label^="Sorted by ${column} "]`);
+    await expect(async () => {
+      if (await sorted.first().isVisible()) {
+        await this.sortButton(column).click();
+      }
+      await expect(sorted).toHaveCount(0, { timeout: SORT_STEP_TIMEOUT });
+    }).toPass();
+    await this.closeSortTooltip(column);
+  }
+
+  /**
    * Sort indicator of a column header once the grid is sorted by it ("Sorted by <column> descending"), e.g. the
    * default sort of the tab, shown without clicking.
    */
