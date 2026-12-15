@@ -79,6 +79,7 @@ import {
   isDefaultSortingActive,
   resolveTabDefaultSorts,
 } from "@/utils/table/defaultOrderBy";
+import { resolveSortProperty } from "@/utils/table/sortProperty";
 import { buildBaseCriteria, resolveParentFieldName } from "@/utils/criteriaUtils";
 import { isSrOneToOneExtension } from "@/utils/window/utils";
 import { parseColumns } from "@/utils/tableColumns";
@@ -148,6 +149,8 @@ interface UseTableDataReturn {
   fetchSummary: (summaries: Record<string, string>) => Promise<Record<string, number | string> | null>;
   /** Params of the grid's current query, without paging (see `useDatasource`). */
   getRequestParams: () => DatasourceOptions;
+  /** Default sorts of the tab: what the grid is sorted by until the user sorts it. */
+  defaultSorts: GroupingSort[];
 }
 
 export const useTableData = ({
@@ -428,7 +431,7 @@ export const useTableData = ({
     return { fieldName, directReference: true };
   }, [tab, parentTab]);
 
-  // Helper to resolve a column id to the property the datasource sorts by
+  // Helper to resolve a column id to its property, the one a grouped grid groups and sorts by
   const resolveSortField = useCallback(
     (columnId: string) => {
       const field = Object.values(tab.fields).find((f) => f.name === columnId);
@@ -437,7 +440,7 @@ export const useTableData = ({
     [tab.fields]
   );
 
-  // Helper to resolve the column ids of the sorts to the properties the datasource sorts by
+  // Helper to resolve the column ids of the sorts of a grouped grid to their properties
   const resolveSorts = useCallback(
     (sorts: readonly GroupingSort[]): GroupingSort[] =>
       sorts.map((sort) => ({ id: resolveSortField(sort.id), desc: sort.desc })),
@@ -445,15 +448,19 @@ export const useTableData = ({
   );
 
   // Helper to apply sort options to query: every sorted column, in order, so the
-  // server returns the rows as the grid (and the CSV export) shows them.
+  // server returns the rows as the grid (and the CSV export) shows them. As classic,
+  // a reference is sorted by the name it shows.
   const applySortToOptions = useCallback(
     (options: DatasourceOptions, sorts: readonly GroupingSort[]) => {
       if (sorts.length === 0) return;
 
-      options.sortBy = buildMultiSortBy(resolveSorts(sorts));
+      const fields = Object.values(tab.fields);
+      options.sortBy = buildMultiSortBy(
+        sorts.map((sort) => ({ id: resolveSortProperty(fields, sort.id), desc: sort.desc }))
+      );
       options.isSorting = true;
     },
-    [resolveSorts]
+    [tab.fields]
   );
 
   // Helper to apply the order to query: as classic, the tab order-by clause always travels untouched as
@@ -1480,5 +1487,6 @@ export const useTableData = ({
     fetchSummary,
     hasMoreRecords,
     getRequestParams,
+    defaultSorts,
   };
 };
