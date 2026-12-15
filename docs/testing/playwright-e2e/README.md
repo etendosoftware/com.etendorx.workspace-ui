@@ -78,7 +78,7 @@ inside a project, spec files run in parallel up to the project's `workers`.
 | `suite-03-procurement-landed-cost` | PROe | default | Same dependency as `suite-03-procurement`, which is limited to 2 workers: the third one is free for PROe, the longest spec of the group, from the start instead of last (alphabetical order). It runs the client-wide "Costing Background" process, which does not change the others' documents. |
 | `suite-03-procurement` | PROa–PROd | 2 | Vendor A; each spec filters by its own document numbers. PurchaseOrderDisplayLogicTest runs in `suite-01-base` only. |
 | `suite-04-financial-match-statement` | FINe | default | Same dependencies as `suite-04-financial`, which is limited to 2 workers: the third one is free for FINe, the longest spec of the group, from the start. FINe (Match Statement) is the only spec on Spain Bank: the matching algorithm runs on every unmatched line of the account. Its tests run in order (`mode: "serial"`) on one statement. |
-| `suite-04-financial` | FINb–FINd, FINf | 2 | Customer A, Vendor A/B, Spain Cashbook; each spec selects only its own invoices and payments. |
+| `suite-04-financial` | FINb–FINd, FINf–FINi | 2 | Customer A, Vendor A/B, Spain Cashbook; each spec selects only its own invoices and payments. FINg–FINi work on financial accounts they create and remove. |
 | `suite-05-regression` | `regression/` | 3 | `@regression` probes, each on its own records or on a window no other spec uses (Currency for saved views, Country and Region for grouping). PREFa is three files that run side by side, each on preferences only its own tests read (Product and tree, Goods Transaction, login and filter messages). |
 | `mocked` | `mocked/` | default | Recorded responses only: no ERP needed. Run it alone with `pnpm pw:mocked`. |
 
@@ -214,7 +214,7 @@ answer those requests from recordings, so the real UI runs in a real browser wit
 | PurchaseOrderDisplayLogic | mockable | Display logic evaluation of a new record. |
 | FiltersComplete | split | Building the advanced filter is client side; that rows are filtered is server side. |
 | LNKa | split | Linked-items rendering and navigation are client side; the categories come from a server handler. |
-| SALa–SALd, PROa–PROe, FINb–FINf | real backend | Document processing, Classic popups, accounting, background processes. |
+| SALa–SALd, PROa–PROe, FINb–FINi | real backend | Document processing, Classic popups, accounting, background processes. |
 | crud-performance | real backend | Measures real latency. |
 | rendering, stress | split | Page load, Web Vitals and 404 recovery are client side; dashboard timings and login cycles need the server. |
 | PRCb | split | Grid selection and onProcess abort are client side; amounts come from the Add Payment handlers. |

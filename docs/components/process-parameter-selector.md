@@ -142,8 +142,10 @@ select box, after its clear icon, and the "+" beside the box, exactly as in a fo
 see [UI visual consistency](../features/ui-visual-consistency/README.md#actions-inside-the-input-box)).
 
 - **Same filtering as the combo.** The search popup receives the process context of the combo
-  (`buildProcessSelectorOverlay`: `_processDefinitionId`, `_selectorFieldId` and the parameter values by
-  `dBColumnName`) through its `extraParams` prop, and the process tab as `currentTab`. A nested process has no
+  (`buildProcessSelectorOverlay`: `_processDefinitionId`, `_selectorFieldId`, the parameter values by
+  `dBColumnName` and the values of the record the process was opened from, which no parameter replaces: see
+  [Cascading process-modal selectors](../process/pickAndExecute/README.md#96-cascading-process-modal-selectors))
+  through its `extraParams` prop, and the process tab as `currentTab`. A nested process has no
   TabContext, so the modal passes its tab (`tab ?? ownerTab`).
 - **The "+" process.** It is titled after the field ("Add Payment", Classic `OBUISEL_AddNewRecord`) and runs in
   the launcher's tab, record and window (the nested-process stack); the launcher keeps its values while it is open. Its defaults
