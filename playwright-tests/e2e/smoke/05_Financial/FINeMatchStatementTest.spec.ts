@@ -1,10 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
-import { ApiData } from "../../support/api/ApiData";
 import { App, MATCH_ROW_ACTION, SECOND_NESTED_LEVEL } from "../../support/components";
 import { expect, test } from "../../support/fixtures";
+import { createStatement, type MatchPair, openAccount } from "../../support/flows/bankStatement";
 import * as data from "../../support/registry/data";
-import { DATASOURCE } from "../../support/registry/datasources";
-import { TABS } from "../../support/registry/windows";
 
 /**
  * Match Statement (ETP-5877): the matching algorithm prompt, the row buttons of the Match column
@@ -14,19 +12,17 @@ import { TABS } from "../../support/registry/windows";
  * left (Search matches the line Clear then unmatches). Spain Bank is used by this spec only.
  */
 
-const ACCOUNT = data.FINANCIAL_ACCOUNT.SPAIN_BANK;
-const ONE_DAY_MS = 86_400_000;
+const ACCOUNT = { ...data.FINANCIAL_ACCOUNT.SPAIN_BANK, organizationId: data.ORGANIZATION_ID.SPAIN };
 const MATCH_COLUMN = "Match";
 /** Text of the "Matched Document" cell of a matched line. */
 const MATCHED_DOCUMENT = "Transaction";
-const BP_WITHDRAWAL = { value: "BPW", name: "BP Withdrawal" };
+const BP_WITHDRAWAL = "BP Withdrawal";
 const ALGORITHM_PROMPT = "Do you want the algorithm to be run against unmatched bank statement lines?";
 const UNTRANSLATED_MESSAGE = "APRM_";
 const ALGORITHM_RESULT = /The automatic matching algorithm has matched \d+ transaction\(s\)/;
 const UNMATCHED_RESULT = /1 record\(s\) were properly unmatched/;
 const SEARCH_TITLE = "Match to a not cleared transaction";
 const ADD_TITLE = "Add new transaction";
-const PROCESS = "Process";
 const BUSINESS_PARTNER = "Business Partner";
 /** Column of the Business Partner search popup of Add Transaction. */
 const COMMERCIAL_NAME = "Commercial Name";
@@ -37,107 +33,9 @@ const RECEIVED_FROM = "Received From";
 const ACTION_REGARDING_DOCUMENT = "Action Regarding Document";
 const PROCESS_MADE_PAYMENT = "Process Made Payment(s)";
 
-/**
- * A bank statement line and a transaction that matches it: same G/L item, date and amount. A pair
- * `withoutGLItem` is a line alone, with no G/L item, so Add Transaction offers its Payment field.
- */
-interface MatchPair {
-  reference: string;
-  amount: number;
-  withoutGLItem?: boolean;
-}
-
-/** Day after `isoDate` ("2026-10-23" → "2026-10-24"). */
-function nextDay(isoDate: string): string {
-  return new Date(Date.parse(`${isoDate}T00:00:00Z`) + ONE_DAY_MS).toISOString().slice(0, 10);
-}
-
-/**
- * Date of the new statement lines. Classic only processes a statement whose lines are later than
- * every line of the processed statements of the account: the day after the last one, or today.
- */
-async function nextStatementDate(api: ApiData): Promise<string> {
-  const [last] = await api.fetch(DATASOURCE.BANK_STATEMENT_LINE, {
-    criteria: [
-      { fieldName: "bankStatement.account.id", operator: "equals", value: ACCOUNT.id },
-      { fieldName: "bankStatement.processed", operator: "equals", value: true },
-    ],
-    sortBy: "-transactionDate",
-    limit: 1,
-  });
-  const today = new Date().toISOString().slice(0, 10);
-  const after = last ? nextDay(String(last.transactionDate).slice(0, 10)) : today;
-  return after > today ? after : today;
-}
-
-/** Creates a processed statement with a line per pair, and a processed transaction per pair. */
-async function createStatement(app: App, statementName: string, pairs: MatchPair[]): Promise<void> {
-  const api = new ApiData(app.page);
-  const date = await nextStatementDate(api);
-  const statement = await api.add(DATASOURCE.BANK_STATEMENT, {
-    organization: data.ORGANIZATION_ID.SPAIN,
-    account: ACCOUNT.id,
-    documentType: data.DOCUMENT_TYPE.BANK_STATEMENT_FILE.id,
-    documentNo: statementName,
-    name: statementName,
-    importdate: date,
-    transactionDate: date,
-  });
-  for (const [index, pair] of pairs.entries()) {
-    const shared = {
-      organization: data.ORGANIZATION_ID.SPAIN,
-      transactionDate: date,
-      ...(pair.withoutGLItem ? {} : { gLItem: data.GL_ITEM.SALARIES.id }),
-    };
-    await api.add(DATASOURCE.BANK_STATEMENT_LINE, {
-      ...shared,
-      bankStatement: statement.id,
-      lineNo: (index + 1) * 10,
-      referenceNo: pair.reference,
-      dramount: pair.amount,
-      cramount: 0,
-    });
-    if (pair.withoutGLItem) continue;
-    await api.add(DATASOURCE.FINANCIAL_ACCOUNT_TRANSACTION, {
-      ...shared,
-      account: ACCOUNT.id,
-      transactionType: BP_WITHDRAWAL.value,
-      lineNo: (index + 1) * 10,
-      dateAcct: date,
-      currency: data.CURRENCY_ID.EUR,
-      paymentAmount: pair.amount,
-      depositAmount: 0,
-      description: pair.reference,
-    });
-  }
-  await processRecord(app, TABS.FINANCIAL_ACCOUNT_BANK_STATEMENT, "Imported Bank Statements", "Name", statementName);
-  for (const pair of pairs.filter((candidate) => !candidate.withoutGLItem)) {
-    await processRecord(app, TABS.FINANCIAL_ACCOUNT_TRANSACTION, "Transaction", "Description", pair.reference);
-  }
-}
-
-/** Runs the legacy "Process" of the record of a child tab of the account with `value` in `column`. */
-async function processRecord(app: App, tabId: string, tabName: string, column: string, value: string): Promise<void> {
-  await app.tabs.open(tabName);
-  const tab = app.page.getByTestId(`Tab__${tabId}`);
-  await app.grid.filter(column, value, tab);
-  await app.grid.setRowSelected(app.grid.rowWithCell(value, tab), true);
-  await app.toolbar.inTab(tabId).process(PROCESS);
-  await app.processModal.waitForLegacy();
-  await app.processModal.confirm();
-  await app.processModal.expectSuccess();
-  await app.processModal.finishLegacy();
-}
-
-async function openAccount(app: App): Promise<void> {
-  await app.sidebar.navigateTo("financialAccount");
-  await app.grid.filter("Name", ACCOUNT.name);
-  await app.grid.selectRow(ACCOUNT.name);
-}
-
 /** Opens Match Statement from the account; it opens asking whether to run the matching algorithm. */
 async function openMatchStatement(app: App): Promise<void> {
-  await openAccount(app);
+  await openAccount(app, ACCOUNT.name);
   await app.toolbar.process("Match Statement");
   await app.processModal.expectTitle("Match Statement");
 }
@@ -198,8 +96,8 @@ test.describe("Financial Account - Match Statement @smoke", () => {
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
     const app = await login(page);
-    await openAccount(app);
-    await createStatement(app, statementName, [algorithmLine, rowButtonsLine, paymentLine]);
+    await openAccount(app, ACCOUNT.name);
+    await createStatement(app, ACCOUNT, statementName, [algorithmLine, rowButtonsLine, paymentLine]);
     await page.close();
   });
 
@@ -250,7 +148,7 @@ test.describe("Financial Account - Match Statement @smoke", () => {
 
     await matchStatement.openFromRow(row, MATCH_ROW_ACTION.ADD);
     await expect(matchStatement.nestedTitle).toHaveText(ADD_TITLE);
-    await app.field.expectToContain("Transaction Type", BP_WITHDRAWAL.name);
+    await app.field.expectToContain("Transaction Type", BP_WITHDRAWAL);
     await app.field.expectToContain("G/L Item", data.GL_ITEM.SALARIES.name);
     await expect(app.field.input("Withdrawal Amount")).toHaveValue(rowButtonsLine.amount.toFixed(2));
 
