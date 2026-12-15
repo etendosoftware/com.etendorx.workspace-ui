@@ -224,6 +224,10 @@ window grid height.
   was resized and the last tabs could not be reached (its scrollbar is hidden). The active tab is scrolled into view
   by its window identifier, the key its tab is registered with. Unchanged button states do not re-render the bar
   (`tabsStore.setScrollButtonsState`) (ETC-94).
+- The list of open windows (`»`, `NavigationTabs/MenuTabs`) selects a window by its window identifier and closes
+  after the pick. It used the window id, which every copy of a window shares and which is not a key of the window
+  store, so picking an entry opened a new untitled window ("Loading...") instead of moving to the chosen one. The
+  entries are keyed by window identifier and titled like the tabs (`getTitleForWindow`) (ETC-94).
 - The status bar of the form wraps instead of hiding the fields past the right edge.
 - The child tab panel starts at the same left edge as the parent grid and form.
 - The login error hangs below the card, so the card does not move when it appears.

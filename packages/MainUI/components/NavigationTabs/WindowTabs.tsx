@@ -87,6 +87,15 @@ export default function WindowTabs() {
     [setWindowActive]
   );
 
+  /** A window picked in the list of open windows becomes active, and the list closes. */
+  const handleMenuSelectWindow = useCallback(
+    (windowIdentifier: string) => {
+      handleSelectWindow(windowIdentifier);
+      handleTabMenuClose();
+    },
+    [handleSelectWindow, handleTabMenuClose]
+  );
+
   const handleCloseWindow = useCallback(
     (window: WindowState) => {
       if (isWindowDirty(dirtyWindows, window.windowIdentifier)) {
@@ -234,7 +243,7 @@ export default function WindowTabs() {
       <MenuTabs
         anchorEl={anchorEl}
         onClose={handleTabMenuClose}
-        onSelect={handleSelectWindow}
+        onSelect={handleMenuSelectWindow}
         data-testid="MenuTabs__c8117d"
       />
       <SaveDiscardCancelModal
