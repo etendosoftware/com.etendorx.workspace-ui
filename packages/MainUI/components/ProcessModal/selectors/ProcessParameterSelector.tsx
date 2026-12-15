@@ -1,6 +1,7 @@
 import type { ProcessParameter, Field, EntityValue, Tab } from "@workspaceui/api-client/src/api/types";
 import type { ExtendedProcessParameter } from "../types/ProcessParameterExtensions";
 import type { ProcessSelectorContext } from "@/hooks/types";
+import { buildSelectorRecordValues } from "@/hooks/datasource/useTableDirDatasource";
 import type { OpenProcessParams } from "@/utils/processes/definition/scriptProxies";
 import { parameterLabel } from "@/utils/processes/definition/uniqueParameterNames";
 import { memo, useMemo } from "react";
@@ -190,10 +191,17 @@ const ProcessParameterSelectorImpl = ({
   // (`payment_method`, `ad_org_id`). We remap here by walking the parameters
   // metadata: each entry contributes `values[parameter.name]` under its
   // `dBColumnName`.
+  //
+  // The values of the record go apart, so a parameter never replaces them.
   const processContext = useMemo<ProcessSelectorContext | undefined>(() => {
     if (!processId) return undefined;
-    return { processId, values: mapValuesByDBColumnName(values, parameters) };
-  }, [processId, values, parameters]);
+    return {
+      processId,
+      values: mapValuesByDBColumnName(values, parameters),
+      recordValues: buildSelectorRecordValues(recordValues, tab),
+      hasMultipleRecords: (selectedRecordsCount ?? 0) > 1,
+    };
+  }, [processId, values, parameters, recordValues, tab, selectedRecordsCount]);
 
   // Don't render if display logic evaluates to false
   // EXCEPT for auxiliary logic fields (*_readonly_logic, *_display_logic) which need to be in the form

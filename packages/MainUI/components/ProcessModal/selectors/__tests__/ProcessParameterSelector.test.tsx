@@ -94,6 +94,8 @@ jest.mock("../ProcessSelectorActions", () => ({
       data-testid="selector-actions"
       data-tab={currentTab?.id ?? ""}
       data-process={processContext?.processId ?? ""}
+      data-record={JSON.stringify(processContext?.recordValues ?? {})}
+      data-multiple={String(Boolean(processContext?.hasMultipleRecords))}
       data-can-open={String(Boolean(onOpenProcess))}>
       {children}
     </div>
@@ -454,6 +456,32 @@ describe("ProcessParameterSelector", () => {
     expect(actions).toHaveAttribute("data-process", "PROCESS-1");
     expect(actions).toHaveAttribute("data-can-open", "true");
     expect(screen.getByTestId("tabledir-selector")).toBeInTheDocument();
+  });
+
+  it.each([
+    [1, "false"],
+    [2, "true"],
+  ])("hands the values of the origin record to the selector with %s selected", (selectedRecordsCount, isMultiple) => {
+    const recordValues = { inpadOrgId: "ORG-1" };
+
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector
+          parameter={{
+            ...baseParameter,
+            reference: "Product",
+            selector: { datasourceName: "Organization", hasTableRelated: true },
+          }}
+          processId="PROCESS-1"
+          recordValues={recordValues}
+          selectedRecordsCount={selectedRecordsCount}
+        />
+      </TestWrapper>
+    );
+
+    const actions = screen.getByTestId("selector-actions");
+    expect(actions).toHaveAttribute("data-record", JSON.stringify(recordValues));
+    expect(actions).toHaveAttribute("data-multiple", isMultiple);
   });
 
   it("keeps the legacy search affix, without the search and add buttons, when legacySearchUrl exists", () => {

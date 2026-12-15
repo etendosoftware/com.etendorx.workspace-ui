@@ -65,7 +65,12 @@ const ADD_PROCESS_ID = "9BED7889E1034FE68BD85D5D16857320";
 const PAYMENT_ID = "PAY-1";
 const SEARCH_BUTTON = { name: "Search" };
 const ADD_BUTTON = { name: "Add" };
-const PROCESS_CONTEXT = { processId: PROCESS_ID, values: { trxtype: "BPW", fin_payment_id: "" } };
+const RECORD_VALUES = { inpadOrgId: "ORG-1" };
+const PROCESS_CONTEXT = {
+  processId: PROCESS_ID,
+  values: { trxtype: "BPW", fin_payment_id: "" },
+  recordValues: RECORD_VALUES,
+};
 
 const buildField = (selector: Record<string, unknown>): Field =>
   ({
@@ -165,7 +170,12 @@ describe("ProcessSelectorActions", () => {
     const modal = screen.getByTestId("selector-modal");
     expect(modal).toHaveAttribute("data-tab", "TAB-1");
     expect(JSON.parse(modal.getAttribute("data-params") ?? "{}")).toEqual(
-      expect.objectContaining({ trxtype: "BPW", _processDefinitionId: PROCESS_ID, _selectorFieldId: FIELD_ID })
+      expect.objectContaining({
+        ...RECORD_VALUES,
+        trxtype: "BPW",
+        _processDefinitionId: PROCESS_ID,
+        _selectorFieldId: FIELD_ID,
+      })
     );
   });
 
