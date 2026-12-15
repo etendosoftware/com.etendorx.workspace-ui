@@ -29,6 +29,7 @@ work: use them instead of rebuilding the behaviour.
 | Any other popup or panel | `useFocusScope(ref, active, { trap })` | `ComponentLibrary/src/hooks/useFocusScope.ts` |
 | Escape in a modal that does not use `Modal` | `useEscapeLayer(open, onClose)` | `MainUI/hooks/useEscapeLayer.ts`: with several modals open, only the last one opened closes |
 | Icon-only button | `IconButton` with `tooltip` or `ariaLabel` | the tooltip also shows on keyboard focus and Escape hides it |
+| A text that can end in "…" inside a field | `fullTextProps()` | `MainUI/utils/form/fullText.ts`: the tooltip of the field shows it in full, also on keyboard focus ([Cut texts](../features/ui-visual-consistency/README.md#cut-texts-can-always-be-read)) |
 | Opening something from a menu item | `setFocusReturnTarget(menuElement, button)` | so the focus can go back to the button after the item is gone (`Menu` does it) |
 | Shortcuts that take Enter or arrows | `useKeyboardShortcuts` with `scopeRef` | `MainUI/hooks/useKeyboardShortcuts.ts` |
 

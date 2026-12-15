@@ -1,4 +1,4 @@
-# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287, ETC-94)
+# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287, ETC-94, ETC-97)
 
 A visual pass over the new UI (login, home, sidebar, header menus, grid, form, child tabs, modals and
 dark mode, at 1440 × 900 and 1280 × 720) found details that did not match the design or each other.
@@ -81,8 +81,36 @@ Form fields and process parameters share `FieldLabelRow`: label, dotted leader a
   1280px). A field spanning several columns keeps the same absolute label width.
 - The required mark sits at the end of the column, in a slot that is kept empty for optional fields,
   so the asterisks of a column line up.
-- The leader keeps a minimum width, so it never shrinks to a few stray dots or disappears.
+- The leader keeps a minimum width, so it never shrinks to a few stray dots. It is hidden only when the label column
+  is narrower than 144px (a form shown next to its grid): the label needs that space more, and would break words
+  such as "Currency" in two (ETC-97).
 - The mark is the same SVG asterisk in forms and process modals (accessible name `required`).
+- A long name uses up to three lines of 16px (`components/Label`), which fit in the 48px of a field row, so it never
+  moves other fields. Two lines were not enough: at 1440px they cut "Number Of Days Overdue: Group One" right before
+  the word that tells the four fields of Payables Aging Schedule apart. A name that fits in one line keeps its place
+  (ETC-97).
+
+### Cut texts can always be read
+
+The name and the value of a field can still be longer than their space. `FieldFullTextTooltip` wraps the name and the
+control of every form field (`BaseSelector`) and process parameter (`ProcessParameterSelector`), and shows the full
+text of those that are cut, in one tooltip, when the pointer is over the field or the keyboard reaches it (ETC-97).
+When everything fits, it does nothing.
+
+- A component declares a text that can be cut with `fullTextProps()` (`utils/form/fullText.ts`). Marked today: the
+  field name, the value of the list, table, search, tree and attribute set selectors, the chips of the multiple
+  selector and read-only text inputs. A hidden password is never marked. A new selector only needs the mark.
+- The text is measured and read from the screen when the tooltip is about to show, so it follows the width of the
+  window, the labels set by scripts and the last value picked.
+- The tooltip wraps the whole field because a read-only control ignores the pointer.
+- The help of a field is the native `title` of its row. While something is cut, the tooltip replaces it and shows the
+  help below the full text, so two tooltips never show at once. The keyboard focus shows only the full text: help on
+  every Tab would get in the way.
+- With the tooltip open by the keyboard, the first Escape closes the tooltip and the next one the process window.
+- The options of a dropdown with a single column, and of the tree selector, use as many lines as they need. The
+  lists with several columns still cut each cell.
+
+`Tooltip` (ComponentLibrary) supports it with `resolveTitle`, which computes the title each time.
 
 ### Actions inside the input box
 
@@ -240,7 +268,10 @@ window grid height.
 
 ## Differences with Classic
 
-None in behavior. Visual changes only.
+None in behavior, except for long texts. Classic places the name above the field, where it has more room, and shows
+the full value of a selector or a disabled text field only with the mouse (`itemHoverHTML`); here the keyboard shows it
+too. As in Classic, read-only fields are out of the tab order, so their full value is read with the mouse or a screen
+reader.
 
 ## Not changed
 
@@ -257,6 +288,7 @@ None in behavior. Visual changes only.
 | Tokens | `packages/MainUI/app/styles/global.css` |
 | Primitives | `ComponentLibrary/src/components/{Tooltip,Menu,Button,BasicModal,Tag,Toggle,Input/Select}` |
 | Grid | `hooks/table/useColumns.tsx`, `utils/tableColumns.tsx`, `utils/table/numericAlignment.ts`, `components/Table/{styles.ts,ActionsColumn.tsx}`, `utils/menuClasses.ts` |
+| Cut texts | `utils/form/fullText.ts`, `Form/FormView/selectors/components/FieldFullTextTooltip.tsx`, `components/Label/index.tsx`, `ComponentLibrary/src/components/Tooltip` |
 | Process fields | `ProcessModal/selectors/{ProcessSelectorActions,GenericSelector,ProcessParameterSelector}.tsx`, `Form/FormView/selectors/MultiRecordSelector.tsx` |
 | Toolbar | `utils/toolbar/actionIcons.ts`, `components/Toolbar/{TopToolbar,ToolbarSection,SearchPortal}` |
 | Form | `selectors/components/FieldLabelRow.tsx`, `selectors/components/Select/FieldTrailingAction.tsx`, `selectors/{BaseSelector,GenericSelector}.tsx`, `FormView/StatusBar.tsx` |
