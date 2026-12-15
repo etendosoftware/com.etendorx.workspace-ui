@@ -1,8 +1,9 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Response } from "@playwright/test";
 import { App, MATCH_ROW_ACTION, SECOND_NESTED_LEVEL } from "../../support/components";
 import { expect, test } from "../../support/fixtures";
 import { createStatement, type MatchPair, openAccount } from "../../support/flows/bankStatement";
 import * as data from "../../support/registry/data";
+import { runAndWaitForResponse } from "../../support/wait";
 
 /**
  * Match Statement (ETP-5877): the matching algorithm prompt, the row buttons of the Match column
@@ -31,7 +32,22 @@ const ADD_PAYMENT_TITLE = "Add Payment";
 const DEPOSIT_TO = "Deposit To";
 const RECEIVED_FROM = "Received From";
 const ACTION_REGARDING_DOCUMENT = "Action Regarding Document";
+const PARTNER_PAYMENT_METHOD_HANDLER = /ReceivedFromPaymentMethodActionHandler/;
+const CURRENCY_CHECK_HANDLER = /PaymentMethodMulticurrencyActionHandler/;
 const PROCESS_MADE_PAYMENT = "Process Made Payment(s)";
+
+/**
+ * Accepts the response that tells Add Payment applied the payment method of the partner just picked: the currency
+ * check it asks for right after getting it. Applying it empties Action Regarding Document, as in Classic, so an
+ * action picked before would be lost.
+ */
+function isPartnerPaymentMethodApplied(): (response: Response) => boolean {
+  let hasPaymentMethod = false;
+  return (response) => {
+    hasPaymentMethod ||= PARTNER_PAYMENT_METHOD_HANDLER.test(response.url());
+    return hasPaymentMethod && CURRENCY_CHECK_HANDLER.test(response.url());
+  };
+}
 
 /** Opens Match Statement from the account; it opens asking whether to run the matching algorithm. */
 async function openMatchStatement(app: App): Promise<void> {
@@ -84,14 +100,21 @@ test.describe.configure({ mode: "serial" });
 
 test.describe("Financial Account - Match Statement @smoke", () => {
   const statementName = data.uniqueValue("FINe");
-  /** Amounts unique to the run (lines are found by amount), below 1000 so they show without a group separator. */
-  const baseAmount = 100 + Math.round(Date.now() % 80_000) / 100;
+  /**
+   * Amounts unique to the run, in cents: lines are found by the text of their amount. Below 1000, so they show without
+   * a group separator, and never ending in zero, which the grid shows ("589.40") and the number does not ("589.4").
+   */
+  const baseCents = 10_001 + (Date.now() % 8_000) * 10 + (process.pid % 9);
   /** Matched by the algorithm (happy path), then unmatched with "Unmatch Selected". */
-  const algorithmLine: MatchPair = { reference: data.uniqueValue("FINe-A"), amount: baseAmount };
+  const algorithmLine: MatchPair = { reference: data.uniqueValue("FINe-A"), amount: baseCents / 100 };
   /** Matched and unmatched with the row buttons. */
-  const rowButtonsLine: MatchPair = { reference: data.uniqueValue("FINe-B"), amount: baseAmount + 1 };
+  const rowButtonsLine: MatchPair = { reference: data.uniqueValue("FINe-B"), amount: (baseCents + 100) / 100 };
   /** Opens Add Transaction with its Payment field, to create the payment from its "+". */
-  const paymentLine: MatchPair = { reference: data.uniqueValue("FINe-C"), amount: baseAmount + 2, withoutGLItem: true };
+  const paymentLine: MatchPair = {
+    reference: data.uniqueValue("FINe-C"),
+    amount: (baseCents + 200) / 100,
+    withoutGLItem: true,
+  };
 
   test.beforeAll(async ({ browser }) => {
     const page = await browser.newPage();
@@ -191,7 +214,9 @@ test.describe("Financial Account - Match Statement @smoke", () => {
     // Add Payment opens on top with the data of the transaction: a payment made from the account
     await expect(matchStatement.secondNestedTitle).toHaveText(ADD_PAYMENT_TITLE);
     await app.field.expectToContain(DEPOSIT_TO, ACCOUNT.name);
-    await app.field.selectById(RECEIVED_FROM, vendor.id, { search: vendor.name });
+    await runAndWaitForResponse(app.page, isPartnerPaymentMethodApplied(), () =>
+      app.field.selectById(RECEIVED_FROM, vendor.id, { search: vendor.name })
+    );
     await app.field.select(ACTION_REGARDING_DOCUMENT, PROCESS_MADE_PAYMENT);
     await matchStatement.executeNested(SECOND_NESTED_LEVEL);
 
