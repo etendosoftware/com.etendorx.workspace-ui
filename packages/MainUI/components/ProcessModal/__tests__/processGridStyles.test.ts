@@ -21,7 +21,10 @@ import {
   type GridSx,
   getProcessGridRowSx,
   getProcessGridSx,
+  withHeadCellSx,
 } from "../processGridStyles";
+
+const CONTENT_SELECTOR = "& .Mui-TableHeadCell-Content";
 
 const windowGridSx: GridSx = {
   tablePaper: { display: "flex", borderLeft: "1px solid red" },
@@ -58,5 +61,29 @@ describe("processGridStyles", () => {
   it("paints only selected rows, with the selected colour of the window grid", () => {
     expect(getProcessGridRowSx(windowGridSx, true)).toBe(windowGridSx.rowSelected);
     expect(getProcessGridRowSx(windowGridSx, false)).toBeUndefined();
+  });
+
+  describe("withHeadCellSx", () => {
+    const headCell = { fontSize: "0.8rem", [CONTENT_SELECTOR]: { height: "27px", padding: "0 8px" } };
+
+    it("keeps the header of the grid and merges the content style of the column", () => {
+      expect(withHeadCellSx(headCell, { justifyContent: "center" })).toEqual({
+        fontSize: "0.8rem",
+        [CONTENT_SELECTOR]: { height: "27px", padding: "0 8px", justifyContent: "center" },
+      });
+    });
+
+    it("adds the content style when the grid has none", () => {
+      expect(withHeadCellSx({ fontSize: "0.8rem" }, { justifyContent: "center" })).toEqual({
+        fontSize: "0.8rem",
+        [CONTENT_SELECTOR]: { justifyContent: "center" },
+      });
+    });
+
+    it("leaves the header of the grid untouched", () => {
+      withHeadCellSx(headCell, { justifyContent: "center" });
+
+      expect(headCell[CONTENT_SELECTOR]).toEqual({ height: "27px", padding: "0 8px" });
+    });
   });
 });

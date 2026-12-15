@@ -63,7 +63,13 @@ import EmptyState from "../Table/EmptyState";
 import Loading from "../loading";
 import { tableStyles } from "./styles";
 import { useStyle as useWindowGridStyle } from "@/components/Table/styles";
-import { GRID_BAR_BUTTON_SX, GRID_BAR_CLASSES, getProcessGridRowSx, getProcessGridSx } from "./processGridStyles";
+import {
+  GRID_BAR_BUTTON_SX,
+  GRID_BAR_CLASSES,
+  getProcessGridRowSx,
+  getProcessGridSx,
+  withHeadCellSx,
+} from "./processGridStyles";
 import type { WindowReferenceGridProps } from "./types";
 import type { GridSelectionStructure } from "./ProcessDefinitionModal";
 import { useUserStore } from "@/stores/userStore";
@@ -3957,10 +3963,9 @@ const WindowReferenceGrid = ({
           size: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           minSize: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           enableResizing: false,
-          // Center the "Actions" header label over the centered icon row.
+          // Center the "Actions" header label over the centered icon row, keeping the header look of the grid.
           muiTableHeadCellProps: {
-            // align: "center",
-            sx: { "& .Mui-TableHeadCell-Content": { justifyContent: "center" } },
+            sx: withHeadCellSx(gridSx.headCell, { justifyContent: "center" }),
           },
           // Own the actions cell directly. MRT's default actions cell forces its
           // built-in MRT_EditActionButtons for the create-row in row create/edit
