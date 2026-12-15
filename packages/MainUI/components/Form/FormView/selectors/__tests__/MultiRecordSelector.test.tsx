@@ -7,6 +7,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { useForm, FormProvider } from "react-hook-form";
 import type { Field, EntityData } from "@workspaceui/api-client/src/api/types";
+import { getSearchActionClassName } from "../components/Select/FieldTrailingAction";
 import { MultiRecordSelector } from "../MultiRecordSelector";
 
 // Capture the props the (mocked) SelectorModal receives so each test can assert
@@ -78,6 +79,16 @@ describe("MultiRecordSelector", () => {
     renderWithForm({});
     expect(screen.queryAllByText(/^[A-Za-z]/)).toHaveLength(0);
     expect(screen.getByTestId(`MultiRecordSelectorOpen__${FIELD.id}`)).toBeInTheDocument();
+  });
+
+  it("shows the search button inside the box, after the chips, as the FK selectors do", () => {
+    renderWithForm({ accounting_status: "a", accounting_status$_identifier: "Drafted" });
+
+    const box = screen.getByTestId(`MultiRecordSelectorBox__${FIELD.id}`);
+    const search = screen.getByTestId(`MultiRecordSelectorOpen__${FIELD.id}`);
+    expect(box).toContainElement(search);
+    expect(screen.getByTestId(`MultiRecordSelectorChips__${FIELD.id}`)).not.toContainElement(search);
+    expect(search).toHaveClass(getSearchActionClassName(true));
   });
 
   it("renders one chip per id, paired with identifier labels", () => {

@@ -20,6 +20,7 @@ import type React from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import type { Field, Tab } from "@workspaceui/api-client/src/api/types";
 import type { OpenProcessParams } from "@/utils/processes/definition/scriptProxies";
+import { useFieldTrailingAction } from "@/components/Form/FormView/selectors/components/Select/FieldTrailingAction";
 import ProcessSelectorActions from "../ProcessSelectorActions";
 
 // The shared IconButton mock drops onClick; this one keeps it and names the button by its tooltip.
@@ -89,16 +90,24 @@ const FormProbe = () => {
   return <span data-testid="probe">{JSON.stringify(values)}</span>;
 };
 
+/** A select that hosts the trailing action of its field inside its box, like the form `Select`. */
+const HostingCombo = () => {
+  const action = useFieldTrailingAction();
+  return <div data-testid="hosting-combo">{action}</div>;
+};
+
 const readValues = (): Record<string, unknown> => JSON.parse(screen.getByTestId("probe").textContent || "{}");
 
 interface RenderOptions {
   selector?: Record<string, unknown>;
   isReadOnly?: boolean;
   onOpenProcess?: (params: OpenProcessParams) => void;
+  /** The selector control; a plain `select`, which cannot host the magnifier, by default. */
+  control?: React.ReactNode;
 }
 
 const renderActions = (options: RenderOptions = {}) => {
-  const { selector = SEARCH_AND_ADD, isReadOnly = false } = options;
+  const { selector = SEARCH_AND_ADD, isReadOnly = false, control = <select data-testid="combo" /> } = options;
   // An explicit `onOpenProcess: undefined` means "no launcher".
   const onOpenProcess = "onOpenProcess" in options ? options.onOpenProcess : jest.fn();
   const Wrapper = ({ children }: { children: React.ReactNode }) => {
@@ -118,7 +127,7 @@ const renderActions = (options: RenderOptions = {}) => {
         currentTab={{ id: "TAB-1" } as Tab}
         processContext={PROCESS_CONTEXT}
         onOpenProcess={onOpenProcess}>
-        <select data-testid="combo" />
+        {control}
       </ProcessSelectorActions>
     </Wrapper>
   );
@@ -203,5 +212,33 @@ describe("ProcessSelectorActions", () => {
     renderActions({ onOpenProcess: undefined });
 
     expect(screen.queryByRole("button", ADD_BUTTON)).not.toBeInTheDocument();
+  });
+
+  describe("inside the select box", () => {
+    const renderHosted = (options: RenderOptions = {}) =>
+      renderActions({ ...options, control: <HostingCombo data-testid="HostingCombo__test" /> });
+
+    it("shows the magnifier inside the select box, once, and keeps the add button beside it", () => {
+      renderHosted();
+
+      const combo = screen.getByTestId("hosting-combo");
+      expect(screen.getAllByRole("button", SEARCH_BUTTON)).toHaveLength(1);
+      expect(combo).toContainElement(screen.getByRole("button", SEARCH_BUTTON));
+      expect(combo).not.toContainElement(screen.getByRole("button", ADD_BUTTON));
+    });
+
+    it("opens the search popup from the magnifier inside the box", () => {
+      renderHosted();
+
+      fireEvent.click(screen.getByRole("button", SEARCH_BUTTON));
+
+      expect(screen.getByTestId("selector-modal")).toBeInTheDocument();
+    });
+
+    it("offers no magnifier to the box on a read-only parameter", () => {
+      renderHosted({ isReadOnly: true });
+
+      expect(screen.getByTestId("hosting-combo")).toBeEmptyDOMElement();
+    });
   });
 });

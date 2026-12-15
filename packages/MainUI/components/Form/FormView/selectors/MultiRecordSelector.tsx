@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { parseCsvIds, parseCsvIdentifiers, toCsv, toCsvIdentifiers } from "@/utils/form/selectors/multiSelectorCsv";
 import SelectorModal from "./SelectorModal";
+import { getSearchActionClassName } from "./components/Select/FieldTrailingAction";
 
 type MultiRecordSelectorProps = {
   field: Field;
@@ -78,8 +79,8 @@ const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorP
         <div className="flex-grow min-w-0 font-['Inter'] font-medium">
           <div
             className={[
-              "w-full flex flex-nowrap items-center gap-1",
-              "px-3 py-1 rounded-t tracking-normal h-10.5 overflow-x-auto overflow-y-hidden",
+              "w-full flex flex-nowrap items-center",
+              "px-3 rounded-t tracking-normal h-10.5",
               "border-0 border-b-2 transition-colors",
               "bg-(--color-transparent-neutral-5) border-(--color-transparent-neutral-30)",
               "text-(--color-transparent-neutral-80) text-sm leading-5",
@@ -87,29 +88,37 @@ const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorP
                 ? "cursor-not-allowed bg-transparent rounded-t-lg border-dotted border-(--color-transparent-neutral-40)"
                 : "hover:border-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10)",
             ].join(" ")}
-            data-testid={`MultiRecordSelectorChips__${field.id}`}>
-            {items.map((item) => (
-              <Chip
-                key={item.id}
-                label={item.label}
-                size="small"
-                className="flex-shrink-0"
-                onDelete={isReadOnly ? undefined : () => handleRemove(item.id)}
-                data-testid={`MultiRecordSelectorChip__${item.id}`}
-              />
-            ))}
+            data-testid={`MultiRecordSelectorBox__${field.id}`}>
+            <div
+              className="flex flex-1 min-w-0 flex-nowrap items-center gap-1 py-1 h-full overflow-x-auto overflow-y-hidden"
+              data-testid={`MultiRecordSelectorChips__${field.id}`}>
+              {items.map((item) => (
+                <Chip
+                  key={item.id}
+                  label={item.label}
+                  size="small"
+                  className="flex-shrink-0"
+                  onDelete={isReadOnly ? undefined : () => handleRemove(item.id)}
+                  data-testid={`MultiRecordSelectorChip__${item.id}`}
+                />
+              ))}
+            </div>
+            {/* The magnifier sits inside the box, like the one of the FK selectors, so the field keeps the width of
+                its column. */}
+            {!isReadOnly && (
+              <div className="flex items-center flex-shrink-0 ml-2">
+                <IconButton
+                  onClick={() => setIsModalOpen(true)}
+                  className={getSearchActionClassName(true)}
+                  tooltip="Search"
+                  tooltipPosition="top"
+                  data-testid={`MultiRecordSelectorOpen__${field.id}`}>
+                  <SearchIcon className="w-5 h-5 fill-current" data-testid={`SearchIcon__${field.id}`} />
+                </IconButton>
+              </div>
+            )}
           </div>
         </div>
-        {!isReadOnly && (
-          <IconButton
-            onClick={() => setIsModalOpen(true)}
-            className="w-8 h-8 flex-shrink-0"
-            tooltip="Search"
-            tooltipPosition="top"
-            data-testid={`MultiRecordSelectorOpen__${field.id}`}>
-            <SearchIcon className="w-5 h-5 fill-current" data-testid={"SearchIcon__" + field.id} />
-          </IconButton>
-        )}
       </div>
       {isModalOpen && (
         <SelectorModal
