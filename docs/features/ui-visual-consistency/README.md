@@ -1,4 +1,4 @@
-# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287)
+# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287, ETC-94)
 
 A visual pass over the new UI (login, home, sidebar, header menus, grid, form, child tabs, modals and
 dark mode, at 1440 × 900 and 1280 × 720) found details that did not match the design or each other.
@@ -93,6 +93,24 @@ action outside, as before. The Classic popup search of `LegacySelectorAffix` use
 The action goes after the clear icon: that icon appears on hover, and a press must not move the
 action between mouse down and mouse up.
 
+Process selectors (`ProcessSelectorActions`) offer their magnifier through the same context, so a selector in a
+process window has the width, icons and states of the same selector in a form; the "+" stays beside the box, as in
+the form (ETC-94). The multiple selector (`MultiRecordSelector`, form and process) draws its magnifier inside its
+chips box with the same classes (`getSearchActionClassName(true)`). Before, both showed a 32px round button beside
+the box, which made those fields narrower than the text fields of the same window.
+
+### Process fields look like form fields
+
+Process parameters reuse the selectors of the form, and must not differ from them (ETC-94):
+
+- A text parameter (and any reference without a selector of its own, such as Long Text) is drawn with the form
+  `TextInput` (`ProcessModal/selectors/GenericSelector.tsx`): bottom line, 42px height, clear icon, and the dotted
+  disabled style. It had its own full grey border and a grey read-only fill. Its value, validation and registration
+  (`register(name, { required, disabled })`) are unchanged.
+- A quantity parameter receives its read-only state (`QuantitySelector isReadOnly`); it was never passed.
+- Long Text, Window and attribute set parameters stay one-line text inputs: the form uses a text area or the
+  attribute selector for them, which is a behavior change out of the scope of this rule.
+
 ### Toolbar icons
 
 Four toolbar icons stored in `ETMETA_TOOLBAR_BUTTON` did not match the monochrome outline set: the
@@ -163,6 +181,11 @@ The grids of process modals (`WindowReferenceGrid`) use the styles of the window
 (`components/Table/styles.ts`) through `ProcessModal/processGridStyles.ts`: two-band header (labels,
 then filters), 32px rows, 13px text, column actions and sort icons shown on hover, empty filters at
 rest and the selected row colour. Their filters were already the same components (`useColumns`).
+Material React Table uses the header sx of a column instead of the one of the table, so a system column that sets
+its own header sx loses the bands. The Actions column merges its centering into the grid header
+(`withHeadCellSx`), and the checkbox column of the selector popup (`SelectorModal`) sets no sx at all: the grid
+rules already center a checkbox column (ETC-94). Before, both headers looked different from the rest of the row
+(the popup one had a fixed grey fill).
 Differences kept on purpose: the grid has a fixed height and a closed frame, because it stands alone in
 the modal, and a small bar above it (selection count, add row, implicit filter, filters, columns,
 fullscreen) in the toolbar button style, since a modal has no window toolbar. Summary functions and
@@ -195,6 +218,12 @@ window grid height.
   bell (`useOpenAlertManagement`).
 - Home: widgets move left into columns left empty by hidden or unavailable widgets
   (`closeHorizontalGaps`, render only; positions are stored only when the user moves a widget).
+- The window tab bar shows its scroll arrows and the list of open windows whenever the tabs do not fit
+  (`contexts/tabs.tsx`). Opening, closing or renaming a tab changes the width of the tabs, not the one of the bar,
+  so a `MutationObserver` on the tab strip updates the buttons; before, they only updated when the browser window
+  was resized and the last tabs could not be reached (its scrollbar is hidden). The active tab is scrolled into view
+  by its window identifier, the key its tab is registered with. Unchanged button states do not re-render the bar
+  (`tabsStore.setScrollButtonsState`) (ETC-94).
 - The status bar of the form wraps instead of hiding the fields past the right edge.
 - The child tab panel starts at the same left edge as the parent grid and form.
 - The login error hangs below the card, so the card does not move when it appears.
@@ -218,8 +247,9 @@ None in behavior. Visual changes only.
 | Tokens | `packages/MainUI/app/styles/global.css` |
 | Primitives | `ComponentLibrary/src/components/{Tooltip,Menu,Button,BasicModal,Tag,Toggle,Input/Select}` |
 | Grid | `hooks/table/useColumns.tsx`, `utils/tableColumns.tsx`, `utils/table/numericAlignment.ts`, `components/Table/{styles.ts,ActionsColumn.tsx}`, `utils/menuClasses.ts` |
+| Process fields | `ProcessModal/selectors/{ProcessSelectorActions,GenericSelector,ProcessParameterSelector}.tsx`, `Form/FormView/selectors/MultiRecordSelector.tsx` |
 | Toolbar | `utils/toolbar/actionIcons.ts`, `components/Toolbar/{TopToolbar,ToolbarSection,SearchPortal}` |
 | Form | `selectors/components/FieldLabelRow.tsx`, `selectors/components/Select/FieldTrailingAction.tsx`, `selectors/{BaseSelector,GenericSelector}.tsx`, `FormView/StatusBar.tsx` |
-| Modals | `utils/form/selectors/selectorColumns.tsx`, `ProcessModal/{WindowReferenceGrid.tsx,processGridStyles.ts}`, `ProcessModal/Custom/shared/ProcessModalShared.tsx`, `ComponentLibrary/.../{Modal/CustomModal.tsx,StatusModal}` |
-| Shell | `components/{layout,ThemeToggle}.tsx`, `utils/workspaceEdge.ts`, `NavigationTabs/WindowTabs.tsx`, `window/SubTabsSwitch.tsx`, `ComponentLibrary/.../Copilot/CopilotPopup`, `HelpDrawer/HelpDrawer.tsx`, `Drawer/RecentlyViewed`, `ComponentLibrary/.../Drawer/MenuTitle` |
+| Modals | `utils/form/selectors/selectorColumns.tsx`, `Form/FormView/selectors/SelectorModal.tsx`, `ProcessModal/{WindowReferenceGrid.tsx,processGridStyles.ts}`, `ProcessModal/Custom/shared/ProcessModalShared.tsx`, `ComponentLibrary/.../{Modal/CustomModal.tsx,StatusModal}` |
+| Shell | `components/{layout,ThemeToggle}.tsx`, `utils/workspaceEdge.ts`, `NavigationTabs/WindowTabs.tsx`, `contexts/tabs.tsx`, `stores/tabsStore.ts`, `window/SubTabsSwitch.tsx`, `ComponentLibrary/.../Copilot/CopilotPopup`, `HelpDrawer/HelpDrawer.tsx`, `Drawer/RecentlyViewed`, `ComponentLibrary/.../Drawer/MenuTitle` |
 | Home | `screens/Home/widgets/{DashboardGrid,WidgetCard,CTABanner,AddWidgetDialog}.tsx`, `renderers/chipClasses.ts` |

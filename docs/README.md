@@ -87,7 +87,7 @@ docs/
 │   │   └── README.md                # Ancestor values, per-record auxiliary inputs, preferences
 │   ├── toolbar-print-email/          # Feature: Toolbar Print and Email (Classic visibility and printing)
 │   │   └── README.md                # printConfig, enable rules, classic PrinterReports delegation
-│   ├── ui-visual-consistency/        # Feature: Shared styles, contrast and alignment rules (ETP-6287)
+│   ├── ui-visual-consistency/        # Feature: Shared styles, contrast and alignment rules (ETP-6287, ETC-94)
 │   │   └── README.md                # Theme tokens, ellipsis, numeric alignment, label column, toolbar icons
 │   ├── performance-benchmark/        # Feature: Performance benchmark and perf:compare (branch against its base)
 │   │   ├── 2026-10-08-perf-compare-design.md # Local comparison workflow, statistics, pre-push warning
