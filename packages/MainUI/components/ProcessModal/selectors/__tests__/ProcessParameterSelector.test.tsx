@@ -51,8 +51,10 @@ jest.mock("@/components/Form/FormView/selectors/TableDirSelector", () => ({
 }));
 
 jest.mock("@/components/Form/FormView/selectors/QuantitySelector", () => {
-  return function QuantitySelector({ field }: { field: { hqlName: string } }) {
-    return <input data-testid="quantity-selector" name={field.hqlName} type="number" step="any" />;
+  return function QuantitySelector({ field, isReadOnly }: { field: { hqlName: string }; isReadOnly?: boolean }) {
+    return (
+      <input data-testid="quantity-selector" name={field.hqlName} type="number" step="any" readOnly={isReadOnly} />
+    );
   };
 });
 
@@ -65,8 +67,10 @@ jest.mock("@/components/Form/FormView/selectors/ImageSelector", () => ({
 }));
 
 jest.mock("../GenericSelector", () => {
-  return function GenericSelector({ parameter }: any) {
-    return <input data-testid="generic-selector" name={parameter.name} />;
+  return function GenericSelector({ parameter, field, readOnly }: any) {
+    return (
+      <input data-testid="generic-selector" name={parameter.name} data-field={field?.hqlName} readOnly={readOnly} />
+    );
   };
 });
 
@@ -240,6 +244,29 @@ describe("ProcessParameterSelector", () => {
     );
 
     expect(screen.getByTestId("generic-selector")).toBeInTheDocument();
+  });
+
+  it("passes the parameter as a form field to GenericSelector, so it draws the text input of the form", () => {
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector parameter={{ ...baseParameter, reference: "String" }} />
+      </TestWrapper>
+    );
+
+    expect(screen.getByTestId("generic-selector")).toHaveAttribute("data-field", baseParameter.name);
+  });
+
+  it("shows a read-only quantity parameter as read-only", () => {
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector
+          parameter={{ ...baseParameter, reference: "Quantity" }}
+          logicFields={{ [`${baseParameter.name}.readonly`]: true }}
+        />
+      </TestWrapper>
+    );
+
+    expect(screen.getByTestId("quantity-selector")).toHaveAttribute("readonly");
   });
 
   it("should render GenericSelector as fallback for unknown references", () => {

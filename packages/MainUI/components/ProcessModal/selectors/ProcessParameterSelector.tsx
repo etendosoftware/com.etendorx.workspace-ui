@@ -333,7 +333,14 @@ const ProcessParameterSelectorImpl = ({
         }
 
         case "quantity":
-          return <QuantitySelector allowNegative={true} field={mappedField} data-testid="QuantitySelector__dac06b" />;
+          return (
+            <QuantitySelector
+              allowNegative={true}
+              field={mappedField}
+              isReadOnly={isReadOnly}
+              data-testid="QuantitySelector__dac06b"
+            />
+          );
 
         case "image":
           return <ImageSelector field={mappedField} isReadOnly={isReadOnly} data-testid="ImageSelector__dac06b" />;
@@ -368,7 +375,14 @@ const ProcessParameterSelectorImpl = ({
 
         default:
           // Fallback to GenericSelector for text, window references, and unknown types
-          return <GenericSelector parameter={parameter} readOnly={isReadOnly} data-testid="GenericSelector__dac06b" />;
+          return (
+            <GenericSelector
+              parameter={parameter}
+              field={mappedField}
+              readOnly={isReadOnly}
+              data-testid="GenericSelector__dac06b"
+            />
+          );
       }
     } catch (error) {
       logger.error("Error rendering selector for parameter:", parameter.name, error);
