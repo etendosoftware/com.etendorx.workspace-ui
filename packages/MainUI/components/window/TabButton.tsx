@@ -154,7 +154,11 @@ export const TabButton = ({
           </span>
         </button>
         {canClose && onClose && (
-          <button type="button" className={getCloseButtonClass()} onClick={handleClose} title={t("primaryTabs.closeWindow")}>
+          <button
+            type="button"
+            className={getCloseButtonClass()}
+            onClick={handleClose}
+            title={t("primaryTabs.closeWindow")}>
             ✕
           </button>
         )}

@@ -413,8 +413,12 @@ const EmailSendModal: React.FC<EmailSendModalProps> = ({
                 <table className="w-full border border-gray-200 text-sm rounded-md overflow-hidden">
                   <thead>
                     <tr className="bg-gray-50">
-                      <th className="text-left px-3 py-1 border-b border-gray-200 font-semibold">{t("email.fileName")}</th>
-                      <th className="text-center px-3 py-1 border-b border-gray-200 font-semibold w-20">{t("email.archive")}</th>
+                      <th className="text-left px-3 py-1 border-b border-gray-200 font-semibold">
+                        {t("email.fileName")}
+                      </th>
+                      <th className="text-center px-3 py-1 border-b border-gray-200 font-semibold w-20">
+                        {t("email.archive")}
+                      </th>
                       <th className="w-8 border-b border-gray-200" />
                     </tr>
                   </thead>
