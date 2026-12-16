@@ -17,6 +17,7 @@
 
 import { useMemo } from "react";
 import { type Theme, type SxProps, useTheme } from "@mui/material";
+import { focusedFieldSx } from "../focusedFieldSx";
 
 export const useStyle = () => {
   const theme = useTheme();
@@ -52,13 +53,8 @@ export const useStyle = () => {
                 borderBottom: `1px dotted ${theme.palette.baselineColor.transparentNeutral[70]}`,
               },
             },
-            "&:focus-within": {
-              "&:after": {
-                borderColor: theme.palette.baselineColor.etendoPrimary.main,
-                borderWidth: "0 0 2px",
-              },
-            },
           },
+          ...focusedFieldSx,
           "& .MuiInputLabel-root": {
             color: theme.palette.baselineColor.neutral[80],
             fontWeight: "bold",

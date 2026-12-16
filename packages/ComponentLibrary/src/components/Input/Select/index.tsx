@@ -32,7 +32,6 @@ import {
   useTheme,
 } from "@mui/material";
 import type React from "react";
-import { useState } from "react";
 import { useStyle } from "./style";
 import type { ISelectInput, Option as BaseOption } from "./types";
 import { useTypeToSelect } from "./useTypeToSelect";
@@ -54,8 +53,6 @@ const Select: React.FC<ISelectInput> = ({
 }) => {
   const { sx } = useStyle();
   const theme = useTheme();
-  const [inputValue, setInputValue] = useState<string>("");
-  const [focused, setFocused] = useState<boolean>(false);
   const { handleKeyDown, announcement } = useTypeToSelect({
     enabled: typeToSelect,
     options,
@@ -66,40 +63,14 @@ const Select: React.FC<ISelectInput> = ({
 
   // Use inline Paper renderer to avoid recreating a local component
 
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(event.target.value);
-  };
-
-  const handleFocus = () => {
-    setFocused(true);
-  };
-
-  const handleBlur = () => {
-    setFocused(false);
-    setInputValue("");
-  };
-
   const handleSelectionChange = (event: React.SyntheticEvent<Element, Event>, value: Option | null) => {
     props.onChange?.(event, value);
-  };
-
-  const getBackgroundFocus = (): string => {
-    if (!focused || inputValue) {
-      return "transparent";
-    }
-    return theme.palette.baselineColor.neutral[0];
   };
 
   const renderInput = (params: AutocompleteRenderInputParams) => (
     <TextField
       {...params}
-      sx={{
-        ...sx.root,
-        "& .MuiInput-root": {
-          ...sx.root["& .MuiInput-root"],
-          backgroundColor: getBackgroundFocus(),
-        },
-      }}
+      sx={sx.root}
       InputLabelProps={{
         style: sx.labelProps,
         shrink: true,
@@ -115,9 +86,6 @@ const Select: React.FC<ISelectInput> = ({
       inputProps={typeToSelect ? { ...params.inputProps, "aria-autocomplete": "none" } : params.inputProps}
       label={title}
       variant="standard"
-      onChange={handleInputChange}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
       name={name}
     />
   );

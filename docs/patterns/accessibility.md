@@ -48,6 +48,10 @@ One exception: the menu search of the sidebar draws its focus as a thin border i
 (`.drawer-search` in `global.css`), because the offset ring drew a square box apart from the field on every click (a
 text field matches `:focus-visible` on click too). The focus is still visible.
 
+When the `input` is only a part of the field (icons at its sides), the ring goes around the whole box, as in the form
+view, and not around the text. The MUI fields of the ComponentLibrary (`Select`, `TextInputBase`) take it from
+`focusedFieldSx` (`ComponentLibrary/src/components/Input/focusedFieldSx.ts`).
+
 ## Tests
 
 - **Unit**: query by role and name (`getByRole("button", { name })`), not by test id: if the role or the name is

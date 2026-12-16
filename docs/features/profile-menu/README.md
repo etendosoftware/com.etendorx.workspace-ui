@@ -109,6 +109,8 @@ The rest of the menu works with the keyboard too:
   neither the other fields nor *Save* could be reached.
 - `Escape` closes the open list first, and the menu on the next press. The focus goes back to the avatar.
 - *Save as default* keeps the focus when it is ticked.
+- The focused field is marked like the fields of the form view: the whole box is filled, underlined and surrounded
+  by the focus ring, also in the *Password* tab.
 - For a screen reader the menu is a dialog named *Profile*, and the option selected by typing is announced.
 
 The menu always opens with the values of the session: a selection that was cancelled is discarded.
@@ -156,6 +158,7 @@ None.
 | `packages/MainUI/components/ProfileModal/ProfileModal.tsx` | Success toast and context tooltip |
 | `packages/MainUI/components/ProfileModal/profileOrdering.ts` | Classic order of organizations and warehouses (`compareClassicNames`, `sortByName`, `sortRoleTree`) and `toOption` |
 | `packages/ComponentLibrary/src/components/Input/Select/typeToSelect.ts`, `useTypeToSelect.ts` | Option a typed text selects, and the key handling (`typeToSelect` prop of `Select`) |
+| `packages/ComponentLibrary/src/components/Input/focusedFieldSx.ts` | Focus look of the fields, shared by `Select` and `TextInputBase` |
 | `packages/ComponentLibrary/src/components/Menu/index.tsx`, `packages/ComponentLibrary/src/hooks/useFocusScope.ts` | Popup with a form (`dialogLabel`) and first focused field (`initialFocusSelector`) |
 | `packages/MainUI/components/ProfileModal/constants.ts` | Id of the Role field, which takes the focus |
 | `packages/MainUI/components/ProfileModal/profileContext.ts` | Builds the tooltip text (`buildProfileContextTooltip`, `PROFILE_CONTEXT_LINES`) |

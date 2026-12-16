@@ -50,7 +50,7 @@ const Harness = ({ typeToSelect }: { typeToSelect?: boolean }) => {
       title="Role"
       options={OPTIONS}
       value={value}
-      onChange={(event, option) => {
+      onChange={(_event, option) => {
         onChange(option?.title);
         setValue(option);
       }}
