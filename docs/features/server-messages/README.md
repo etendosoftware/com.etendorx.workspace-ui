@@ -1,0 +1,75 @@
+# Links inside server messages (ETC-118)
+
+A server message can carry links, as in Classic. The core writes them as
+`<a onclick="OB.Utilities.openDirectTab('<tab id>', '<record id>')">`: for example, `InitBPCurrencyLnk`, the error of
+processing a document whose business partner has no currency. The New UI shows the message with its formatting and
+opens the record when the user clicks the link.
+
+## Behaviour
+
+| Content of the message | Result |
+| ---------------------- | ------ |
+| `openDirectTab` link with a record | Opens the window of the tab on that record |
+| `openDirectTab` link without a record | Opens the tab in its grid |
+| `http(s)` or `mailto` link | Opens in a new browser tab |
+| Any other script (`onclick`, `javascript:`) | Removed: the text stays without an action, and the console has a warning with the message |
+| `b i em strong br span p ul ol li code` | Kept, with their `class` |
+| Any other tag or attribute | Removed |
+
+A message can have several links, and each one opens its own record. The opened window follows the same rules as any
+other window, such as the one about opening a window more than once.
+
+When the record cannot be opened, nothing navigates and a warning says why:
+
+| Cause | Message |
+| ----- | ------- |
+| The role has no access to the window or the tab | `OBUIAPP_NoAccess` |
+| The tab or the record does not exist, the id is not valid, or the request fails | `ETMETA_RecordCannotBeOpened` |
+
+Opening a link from a process closes its window, once the record is known to open.
+
+The same rendering applies to process results, the process message bar (`view.messageBar`), save and delete errors,
+callout messages, Classic process popups and the filter message of a grid.
+
+## Decisions
+
+| Decision | Reason |
+| -------- | ------ |
+| A link in the text waits for the click | It is what Classic does. Before, the New UI closed the process and opened the first link by itself, so the user did not read the message |
+| The `openDirectTab` **response action** of a process still navigates by itself | It is an instruction of the handler, not a text for the user. Classic does the same |
+| The message is sanitized when it is rendered, in `ServerMessage` only | One place to review; the stores and the toasts keep the original text |
+| The message becomes React nodes, without `dangerouslySetInnerHTML` | A message can include data typed by users, such as the name of a business partner |
+| A toast with a record link stays until it is closed | The user needs time to read it and click |
+| `openRecordLink` uses only the metadata and the window store | Toasts are rendered outside the user and window providers |
+| The fixed "View Details" and "Check status" buttons were removed | They appeared in messages they did not belong to. The server text brings its own link |
+| The help drawer keeps `sanitizeMessageHtml`, without links | It shows help, not server messages |
+
+## Differences from Classic
+
+- Classic runs any script of the message. The New UI only understands `OB.Utilities.openDirectTab`. To run other code
+  from a message, a process script uses the `actions` of `view.messageBar.setMessage`
+  (see [In-dialog message bar](../../process/definition/new-javascript-code.md)).
+- The extra arguments of `openDirectTab` (the command and the position) are ignored.
+
+A multi-record process that answers with one combined result shows only the counters, without links. This is the answer
+of the server, so it is the same in Classic
+(see [Multi-record processes](../process-execution/multi-record-processes.md)).
+
+## Configuration
+
+None. The text of `ETMETA_RecordCannotBeOpened` comes from the dictionary (`com.etendoerp.metadata`), with a local
+fallback (`common.recordCannotBeOpened`) until the module is updated.
+
+## Main files
+
+In `packages/MainUI/`:
+
+| File | Purpose |
+| ---- | ------- |
+| `components/ServerMessage.tsx` | Renders a message: the component to use for any text of the server |
+| `utils/processes/definition/sanitizeHtml.ts` | `sanitizeServerMessage`: accepted HTML and conversion of the links |
+| `utils/window/openRecordLink.ts` | Checks the access and the record, and opens the window |
+| `hooks/navigation/useOpenRecordLink.ts` | Adds the warnings for the user |
+| `utils/testUtils/serverMessages.ts` | Sample messages shared by the unit tests |
+
+The end-to-end probe is PRCn (see the [catalogue](../../testing/playwright-e2e/README.md)).
