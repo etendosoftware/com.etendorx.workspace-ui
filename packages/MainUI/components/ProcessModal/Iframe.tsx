@@ -17,6 +17,7 @@
 
 import { type ProcessMessage, useProcessMessage } from "@/hooks/useProcessMessage";
 import { useTranslation } from "@/hooks/useTranslation";
+import ServerMessage from "@/components/ServerMessage";
 import { useUserContext } from "@/hooks/useUserContext";
 import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
 import { logger } from "@/utils/logger";
@@ -457,7 +458,16 @@ const ProcessIframeOpenModal = ({
               <h3 className="mb-1 font-semibold text-lg" style={{ color: messageStyles.textColor }}>
                 {processMessage.title || t("common.processes")}
               </h3>
-              {processMessage.text && <p className="text-gray-700">{processMessage.text}</p>}
+              {processMessage.text && (
+                <div data-testid="Iframe__processMessageText">
+                  <ServerMessage
+                    text={processMessage.text}
+                    className="text-gray-700 break-words"
+                    onOpenRecord={handleClose}
+                    data-testid="ServerMessage__f85edd"
+                  />
+                </div>
+              )}
             </div>
           </div>
           {processMessage.type === "success" && (

@@ -18,6 +18,7 @@
 const en = {
   plural_suffix: "s",
   common: {
+    recordCannotBeOpened: "The record could not be opened.",
     etendo: "Etendo",
     cancel: "Cancel",
     confirm: "Confirm",

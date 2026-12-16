@@ -79,7 +79,7 @@ describe("useInlineCallout – error detection", () => {
       await result.current("newVal");
     });
 
-    expect(toast.error).toHaveBeenCalledWith("Inline validation failed");
+    expect((toast.error as jest.Mock).mock.calls[0][0].props.message).toBe("Inline validation failed");
     expect(mockOnApply).not.toHaveBeenCalled();
   });
 

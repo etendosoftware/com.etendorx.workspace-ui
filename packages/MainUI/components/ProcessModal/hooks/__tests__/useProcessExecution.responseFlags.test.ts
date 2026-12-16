@@ -19,6 +19,7 @@ import { renderHook } from "@testing-library/react";
 import { toast } from "sonner";
 import { REPORT_EXECUTION_TIMEOUT_MS, useProcessExecution } from "../useProcessExecution";
 import { makeParams } from "../testUtils/makeProcessExecutionParams";
+import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 
 const mockFetchJson = (data: unknown) => {
   global.fetch = jest.fn().mockResolvedValue({
@@ -229,6 +230,20 @@ describe("openDirectTab auto-navigation", () => {
       { openDirectTab: { tabId: "TAB-G" } },
     ]);
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringContaining("window"));
+  });
+});
+
+describe("links inside the text of the message", () => {
+  it.each(["success", "warning"] as const)("wait for the click in a %s toast that stays open", async (msgType) => {
+    (toast[msgType] as jest.Mock).mockClear();
+    const msgText = currencyMessage(RECORD_A, "A");
+
+    const mockRouter = await runDirectTabProcess([{ showMsgInProcessView: { msgType, msgText } }]);
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    const [, options] = (toast[msgType] as jest.Mock).mock.calls[0];
+    expect(options.description.props.message).toBe(msgText);
+    expect(options.duration).toBe(Number.POSITIVE_INFINITY);
   });
 });
 

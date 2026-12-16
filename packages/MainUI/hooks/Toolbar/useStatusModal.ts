@@ -19,6 +19,7 @@ import type { StatusType } from "@workspaceui/componentlibrary/src/components/St
 import React, { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { ToastContent } from "@/components/ToastContent";
+import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 
 interface ConfirmOptions {
   confirmText: string;
@@ -49,7 +50,9 @@ export const useStatusModal = () => {
         reloadLabel?: string;
       }
     ) => {
-      const isPersistent = options?.isProcessResult || !!options?.onReload || false;
+      // A message with a link to a record waits for the user, who may have to read it and click the link
+      const hasLink = hasRecordLink(statusText) || hasRecordLink(options?.errorMessage);
+      const isPersistent = options?.isProcessResult || !!options?.onReload || hasLink;
       const description = options?.errorMessage
         ? React.createElement(ToastContent, { message: options.errorMessage })
         : undefined;

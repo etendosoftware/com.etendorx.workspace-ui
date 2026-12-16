@@ -24,7 +24,6 @@ import { useServerLabels } from "@/hooks/useServerLabels";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useWindowStore } from "@/stores/windowStore";
 import { persistPreference } from "@/utils/preferences/persistPreference";
-import { sanitizeMessageHtml } from "@/utils/processes/definition/sanitizeHtml";
 import {
   decideFilterMessage,
   FILTER_MESSAGE,
@@ -62,7 +61,7 @@ function messageText(kind: FilterMessageKind, tab: Tab, labels: Record<string, s
 /**
  * Body of the message, as classic `ob-grid.js`: its text and, on a second line, how to clear the filters.
  *
- * @returns The sanitized HTML, or `undefined` while its text is not available
+ * @returns The HTML, sanitized when the banner renders it, or `undefined` while its text is not available
  */
 export function buildFilterMessageHtml(
   kind: FilterMessageKind,
@@ -74,7 +73,7 @@ export function buildFilterMessageHtml(
     return undefined;
   }
   const clearFilters = labels[FILTER_MESSAGE_TEXTS.CLEAR_FILTERS];
-  return sanitizeMessageHtml(clearFilters ? `${text}${LINE_BREAK}${clearFilters}` : text);
+  return clearFilters ? `${text}${LINE_BREAK}${clearFilters}` : text;
 }
 
 /**

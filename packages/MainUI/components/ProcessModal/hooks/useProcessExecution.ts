@@ -38,7 +38,7 @@ import {
 } from "@/utils/processes/definition/constants";
 import { logger } from "@/utils/logger";
 import { useTranslation } from "@/hooks/useTranslation";
-import { parseSmartClientMessage } from "../moduleComponents/processModalUtils";
+import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { setWindowInUrl } from "@/utils/url/utils";
 import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";
@@ -311,20 +311,18 @@ export function useProcessExecution({
   const extractMessageFromProcessView = useCallback((res: ExecuteProcessResult): ExtractedMessage | null => {
     const actions: DispatchedAction[] = dispatchResponseActions(res.data);
     const message = findFirstMessage(actions);
-    // Prefer the structured `openDirectTab` action over the legacy SmartClient
-    // HTML link parser. The fallback still kicks in when the handler embeds
-    // `openDirectTab('TAB','REC')` inside the message HTML (older handlers).
+    // Only the structured `openDirectTab` action navigates by itself, as in Classic. A link inside the
+    // message HTML stays in its text and waits for the click (see `ServerMessage`).
     const structuredOpenDirectTab = findFirstOpenDirectTab(actions);
 
     if (message) {
       const rawMsg = message.payload.msgText || "";
-      const parsedHtml = parseSmartClientMessage(rawMsg);
       return {
-        message: rawMsg || parsedHtml.text,
+        message: rawMsg,
         messageType: message.payload.msgType,
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
-        linkTabId: structuredOpenDirectTab?.tabId ?? parsedHtml.tabId,
-        linkRecordId: structuredOpenDirectTab?.recordId ?? parsedHtml.recordId,
+        linkTabId: structuredOpenDirectTab?.tabId,
+        linkRecordId: structuredOpenDirectTab?.recordId,
       };
     }
 
@@ -491,30 +489,20 @@ export function useProcessExecution({
        * Callers that have none omit it and keep the generic heading below.
        */
       title?: string;
-      linkTabId?: string;
-      linkRecordId?: string;
     }) => {
-      const { isSuccess, message, linkTabId, linkRecordId } = params;
+      const { isSuccess, message } = params;
       const toastFn = isSuccess ? toast.success : toast.warning;
       const title = params.title || (isSuccess ? t("process.completedSuccessfully") : t("process.warning"));
 
-      const parsed =
-        typeof message === "string"
-          ? parseSmartClientMessage(message)
-          : { text: message, tabId: undefined, recordId: undefined };
-
       toastFn(title, {
         description: React.createElement(ToastContent, {
-          message: parsed.text || message,
-          linkTabId: linkTabId || parsed.tabId,
-          linkRecordId: linkRecordId || parsed.recordId,
-          onNavigate: handleNavigateToTab,
+          message,
           "data-testid": "ToastContent__761503",
         } as any),
-        duration: linkTabId || parsed.tabId ? Number.POSITIVE_INFINITY : 5000,
+        duration: hasRecordLink(message) ? Number.POSITIVE_INFINITY : 5000,
       });
     },
-    [t, handleNavigateToTab]
+    [t]
   );
 
   // -------------------------------------------------------------------------
@@ -580,7 +568,7 @@ export function useProcessExecution({
           // Classic `handleResponse` shows a message only when the handler returns one: a
           // response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
           if (message) {
-            showProcessToast({ isSuccess: messageType === "success", message, linkTabId, linkRecordId });
+            showProcessToast({ isSuccess: messageType === "success", message });
           }
           handleSuccessClose(true);
         }
@@ -1079,8 +1067,6 @@ export function useProcessExecution({
               // Classic titled the message bar with the server's own title; the
               // generic heading only applies when the response carries none.
               title: responseMessage.msgTitle,
-              linkTabId: (result as any)?.linkTabId,
-              linkRecordId: (result as any)?.linkRecordId,
             });
 
             setShouldTriggerSuccess(true);

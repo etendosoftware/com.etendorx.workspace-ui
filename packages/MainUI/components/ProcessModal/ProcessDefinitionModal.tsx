@@ -1771,7 +1771,12 @@ function ProcessDefinitionModalContent({
         <div className="p-3 rounded mb-4 border-l-4 bg-gray-50 border-(--color-success-main)">
           <h4 className="font-bold text-sm">{readBannerTitle(result.data) ?? t("process.completedSuccessfully")}</h4>
           <div className="border-(--color-active-40) rounded p-2">
-            <ToastContent message={parsed.msgText} isHtml={parsed.isHtml} data-testid="ToastContent__761503" />
+            <ToastContent
+              message={parsed.msgText}
+              isHtml={parsed.isHtml}
+              onOpenRecord={performClose}
+              data-testid="ToastContent__761503"
+            />
           </div>
         </div>
       );
@@ -1796,16 +1801,13 @@ function ProcessDefinitionModalContent({
       <div className={`p-3 rounded mb-4 border-l-4 bg-gray-50 ${borderColor}`}>
         <h4 className="font-bold text-sm">{msgTitle}</h4>
         <div className="border-(--color-active-40) rounded p-2">
-          <ToastContent message={msgText} isHtml={isHtml} data-testid="ToastContent__761503" />
+          <ToastContent
+            message={msgText}
+            isHtml={isHtml}
+            onOpenRecord={performClose}
+            data-testid="ToastContent__761503"
+          />
         </div>
-        {isWarning && result.linkTabId && result.linkRecordId && (
-          <button
-            type="button"
-            onClick={() => handleNavigateToTab(result.linkTabId as string, result.linkRecordId as string)}
-            className="text-(--ui-link) underline hover:brightness-75 font-medium text-sm mt-1">
-            {t("packing.checkStatus")}
-          </button>
-        )}
       </div>
     );
   };
@@ -2134,7 +2136,9 @@ function ProcessDefinitionModalContent({
               <div className="flex-1 overflow-auto p-4 min-h-[12rem]">
                 {/* In-modal message bar driven by migrated scripts (view.messageBar / messageBar). */}
                 {/* Only the topmost modal shows the bar: a nested process's messages are its own. */}
-                {isTopmostModal && <ProcessMessageBar data-testid="ProcessMessageBar__761503" />}
+                {isTopmostModal && (
+                  <ProcessMessageBar onOpenRecord={performClose} data-testid="ProcessMessageBar__761503" />
+                )}
                 <div
                   className={`relative h-full ${isPending ? "animate-pulse cursor-progress cursor-to-children" : ""}`}>
                   {(loading || initializationLoading) && !result && (

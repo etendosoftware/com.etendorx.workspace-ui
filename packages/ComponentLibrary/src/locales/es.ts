@@ -17,6 +17,7 @@
 
 const es = {
   common: {
+    recordCannotBeOpened: "No se ha podido abrir el registro.",
     etendo: "Etendo",
     cancel: "Cancelar",
     confirm: "Confirmar",

@@ -20,7 +20,6 @@ import { renderHook } from "@testing-library/react";
 import { useCallout } from "../useCallout";
 import { useTabContext } from "@/contexts/tab";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
-import { toast } from "sonner";
 import { useStatusModal } from "@/hooks/Toolbar/useStatusModal";
 
 // Mocks
@@ -31,9 +30,6 @@ jest.mock("@workspaceui/api-client/src/api/metadata", () => ({
   },
 }));
 jest.mock("@/utils/logger");
-jest.mock("sonner", () => ({
-  toast: { error: jest.fn() },
-}));
 jest.mock("@/hooks/Toolbar/useStatusModal");
 
 describe("useCallout hook", () => {
@@ -82,8 +78,8 @@ describe("useCallout hook", () => {
     const response = await triggerWithResponse({ response: { status: -1, error: { message: "Validation failed" } } });
 
     expect(response).toBeUndefined();
-    expect(toast.error).toHaveBeenCalledWith("Validation failed");
-    expect(showStatusModal).not.toHaveBeenCalled();
+    expect(showStatusModal).toHaveBeenCalledTimes(1);
+    expect(showStatusModal).toHaveBeenCalledWith("error", "Validation failed");
   });
 
   it("should not show toast on successful callout", async () => {
@@ -94,7 +90,7 @@ describe("useCallout hook", () => {
     const { result } = renderHook(() => useCallout({ field: mockField }));
     await result.current({});
 
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(showStatusModal).not.toHaveBeenCalledWith("error", expect.anything());
   });
 
   it("should show separate toast for each failing callout", async () => {
@@ -110,9 +106,9 @@ describe("useCallout hook", () => {
     await result.current({});
     await result.current({});
 
-    expect(toast.error).toHaveBeenCalledTimes(2);
-    expect(toast.error).toHaveBeenCalledWith("Error on field A");
-    expect(toast.error).toHaveBeenCalledWith("Error on field B");
+    expect(showStatusModal).toHaveBeenCalledTimes(2);
+    expect(showStatusModal).toHaveBeenCalledWith("error", "Error on field A");
+    expect(showStatusModal).toHaveBeenCalledWith("error", "Error on field B");
   });
 
   it("should handle network or other errors", async () => {
@@ -157,7 +153,7 @@ describe("useCallout hook", () => {
     await triggerWithResponse({ columnValues: {}, calloutMessages: [{ text: "Msg", severity }] });
 
     expect(showStatusModal).toHaveBeenCalledWith(expected, "Msg");
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(showStatusModal).not.toHaveBeenCalledWith("error", expect.anything());
   });
 
   it("shows all messages when the callout returns multiple", async () => {
