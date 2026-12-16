@@ -54,6 +54,7 @@ import {
 import { useDatasource } from "@/hooks/useDatasource";
 import { useGridColumnFilters } from "@/hooks/table/useGridColumnFilters";
 import { getFullScreenWrapperStyle, useExitFullScreenOnEscape } from "./hooks/useGridFullScreen";
+import { useGridLoadErrorToast } from "./hooks/useGridLoadErrorToast";
 import { useColumns } from "@/hooks/table/useColumns";
 import { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
 import { tabAllowsMultipleSelection } from "@/utils/processes/definition/pickAndExecute";
@@ -2671,6 +2672,7 @@ const WindowReferenceGrid = ({
     isImplicitFilterApplied: isImplicitFilterApplied ?? true,
     refetchKey: datasourceRefetchKey,
   });
+  useGridLoadErrorToast(datasourceError, refetch);
 
   // Ref to track if we have performed initial auto-selection from context
   const autoSelectInit = useRef(false);
@@ -4034,7 +4036,8 @@ const WindowReferenceGrid = ({
   const hasReceivedFirstPage = rawRecordsStringRef.current !== "";
   const isInitialLoading =
     tabLoading || processConfigLoading || !isDataReady || (datasourceLoading && !hasReceivedFirstPage);
-  const error = tabError || processConfigError || datasourceError;
+  // A failed load is not here: it shows in a toast and the grid stays (useGridLoadErrorToast)
+  const error = tabError || processConfigError;
 
   if (isInitialLoading) {
     return (
