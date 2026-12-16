@@ -136,6 +136,7 @@ The CI job still runs every project (the PR budget below is met). To leave the r
 | GRDa | smoke | Child tab follows the header selection, clone with lines, backend sort, inline edit with its callout, refresh after save | Clone of sample order 50014 |
 | GRDb | smoke | Delete one and two records from the grid, unsaved-changes guard when closing a window, no deleted record back after reopening | Own categories (`api`) |
 | GRDg | smoke | Tab display logic follows the row selected in the grid: "Related Products" shows only while the selected sales order line is a service (an auxiliary input the server computes for that line), never keeping a previous line's visibility, also in the line's form | Sample order 50015 (read-only) |
+| GRDp | smoke | A failed load keeps the implicit filter ([ETC-98](../../features/grid-implicit-filter/README.md)): in Purchase Order, a Refresh answered with a 500 shows the error of the grid with the funnel still on, and the next Refresh asks for the filtered list again and brings its message back | None: the failure is simulated and nothing depends on the orders of the database |
 | GRDk | smoke | Toolbar Print of a PrintController document ([ETP-6311](https://etendoproject.atlassian.net/browse/ETP-6311)): the request goes to the ERP proxy and the PDF is downloaded with its file name; a failed print shows the server-error toast and keeps the session | Booked sample order 50017, read-only; the PDF is simulated (generating it depends on the server compiling the Jasper report) |
 | GRDj | smoke | Toolbar enablement as Classic ([ETP-6009](https://etendoproject.atlassian.net/browse/ETP-6009), [ETP-6010](https://etendoproject.atlassian.net/browse/ETP-6010)): Delete, Clone and Attachments follow the selection of the grid, Export is for the grid and not for the form, a new record has nothing to delete or clone, and a table with `deletableRecords` false disables Delete only | Sample order 50015, read-only; `deletableRecords` forced in the metadata for one test |
 | NAVa | smoke | Deep link in a fresh session, URL recovery after a reload, switching open windows keeps their record | Sample records |
@@ -222,6 +223,7 @@ answer those requests from recordings, so the real UI runs in a real browser wit
 | PRCg | split | The check is client side; the limit and the message text come from the server's preferences and translated messages. |
 | FRMa, FRMb, NAVa | mockable | Display/read-only logic and URL state on recorded metadata and records (NAVa is the pilot). |
 | FRMc, SESa | real backend | Save → reload round trip; server-side session and defaults. |
+| GRDp | mockable | The failure is simulated and the filter is client state. |
 | SESb | split | The failures are simulated; the expired token is rejected by the real server and the login messages come from the real session flow. |
 | FRMe | real backend | Selector popup records, Add Payment defaults and execution, and the transaction callout run on the server. |
 | GRDa, GRDb | split | Child tab, sort and guard are client side; callout, clone, delete and cache are server side. |

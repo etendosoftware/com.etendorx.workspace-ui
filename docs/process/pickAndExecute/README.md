@@ -720,6 +720,9 @@ The disabled `IconButton` is wrapped in a `<span>` so MUI's `Tooltip` can receiv
 
 The grid passes `isImplicitFilterApplied ?? true` to `useDatasource` so the default-before-interaction is "filter on". When the value flips, the `refetchKey` recomputes (it includes `isImplicitFilterApplied`) → a real refetch fires.
 
+A failed load never changes the filter: the error shows in a toast with Retry and the grid stays on screen, as in
+Classic. See [Grid implicit filter and failed loads](../../features/grid-implicit-filter/README.md).
+
 ### 8.15 Selector dropdown — default filters with caching
 
 In-cell selector editors (TableDir / Search / Product / Selector references) can have a Selector Definition with `defaultFilters` configured server-side. The dropdown opens with those filters pre-applied so the user sees a sensible initial slice.

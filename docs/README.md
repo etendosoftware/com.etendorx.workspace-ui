@@ -77,6 +77,8 @@ docs/
 │   ├── grid-default-sort/            # Feature: Grid default sort as classic (order-by clause or default field)
 │   ├── grid-paging-and-record-count/   # Feature: Grid paging without repeated records and the N+ record count
 │   │   └── README.md                # _orderBy as classic, defaultSortField, sort indicator, manual sort precedence
+│   ├── grid-implicit-filter/         # Feature: Implicit filter of the grid and failed loads (Classic parity)
+│   │   └── README.md                # What changes the filter, error of window and process grids, retry
 │   ├── date-column-filter/           # Feature: Date column filter (one date, range, typed dates)
 │   │   └── README.md                # One date / Range switch, typed-date parsing, filter value, Classic differences
 │   ├── sr-tabs/                      # Feature: Single Record (SR) child tabs
