@@ -33,4 +33,6 @@ export interface ISelectInput<T extends string = string>
   value?: Option<T> | null;
   name?: string;
   onChange?: (event: React.SyntheticEvent<Element, Event>, value: Option<T> | null) => void;
+  /** Typing selects the option that starts with the letters typed, as a classic select, instead of filtering. */
+  typeToSelect?: boolean;
 }

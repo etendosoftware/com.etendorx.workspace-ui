@@ -35,6 +35,7 @@ import type React from "react";
 import { useState } from "react";
 import { useStyle } from "./style";
 import type { ISelectInput, Option as BaseOption } from "./types";
+import { useTypeToSelect } from "./useTypeToSelect";
 
 type OptionProps = React.HTMLAttributes<HTMLLIElement> & { key?: string };
 type Option<T extends string = string> = BaseOption<T> & {
@@ -48,12 +49,20 @@ const Select: React.FC<ISelectInput> = ({
   disabled = false,
   helperText,
   name,
+  typeToSelect = false,
   ...props
 }) => {
   const { sx } = useStyle();
   const theme = useTheme();
   const [inputValue, setInputValue] = useState<string>("");
   const [focused, setFocused] = useState<boolean>(false);
+  const { handleKeyDown, announcement } = useTypeToSelect({
+    enabled: typeToSelect,
+    options,
+    value: props.value,
+    onChange: props.onChange,
+    onKeyDown: props.onKeyDown,
+  });
 
   // Use inline Paper renderer to avoid recreating a local component
 
@@ -102,6 +111,8 @@ const Select: React.FC<ISelectInput> = ({
         startAdornment: iconLeft && <InputAdornment position="start">{iconLeft}</InputAdornment>,
         endAdornment: <div style={sx.buttonsContainer}>{params.InputProps.endAdornment}</div>,
       }}
+      // Typing does not filter the list, so the field must not be announced as one that does
+      inputProps={typeToSelect ? { ...params.inputProps, "aria-autocomplete": "none" } : params.inputProps}
       label={title}
       variant="standard"
       onChange={handleInputChange}
@@ -161,8 +172,14 @@ const Select: React.FC<ISelectInput> = ({
           sx: sx.listBox,
         }}
         onChange={handleSelectionChange}
+        onKeyDown={handleKeyDown}
         renderOption={renderOption}
       />
+      {typeToSelect && (
+        <span className="sr-only" aria-live="polite">
+          {announcement}
+        </span>
+      )}
       {helperText && (
         <FormHelperText component="div" style={sx.helperTextContainer}>
           {helperText.icon}
