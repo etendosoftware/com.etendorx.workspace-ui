@@ -84,6 +84,20 @@ describe("api/datasource/Datasource", () => {
       expect(mockClient.post).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ["an HTTP error", { ok: false, data: { error: "Failed to fetch data" } }],
+      ["a proxy error answered with a 200", { ok: true, data: { __error: true, status: 500 } }],
+      ["an answer without body", { ok: true, data: null }],
+      ["a Classic error answered with a 200", { ok: true, data: { response: { error: { message: "Wrong query" } } } }],
+    ])("does not reuse %s: the next identical request reaches the server", async (_case, failure) => {
+      const answer = { ok: true, data: { response: { data: [] } } };
+      mockClient.post.mockResolvedValueOnce(failure as any).mockResolvedValueOnce(answer as any);
+
+      expect(await datasource.get("Product", { id: "3" })).toBe(failure);
+      expect(await datasource.get("Product", { id: "3" })).toBe(answer);
+      expect(mockClient.post).toHaveBeenCalledTimes(2);
+    });
+
     it("builds correct parameters including prefixes", async () => {
       mockClient.post.mockResolvedValue({ ok: true, data: {} } as any);
 
