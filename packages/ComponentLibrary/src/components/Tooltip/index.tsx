@@ -235,6 +235,7 @@ const Tooltip: React.FC<TooltipProps> = ({
       {children}
       {visible &&
         ReactDOM.createPortal(
+          // Over the dropdown lists (z-[9999]), whose options have tooltips too
           <div
             ref={tooltipRef}
             role="tooltip"
@@ -244,7 +245,7 @@ const Tooltip: React.FC<TooltipProps> = ({
               maxWidth: TOOLTIP_MAX_WIDTH,
               visibility: coords?.top != null && coords?.left != null ? "visible" : "hidden",
             }}
-            className="fixed z-[1000] w-max opacity-100 transition-opacity duration-100 pointer-events-none">
+            className="fixed z-[10000] w-max opacity-100 transition-opacity duration-100 pointer-events-none">
             <div className="relative">
               <div className={getArrowStyles()} style={getArrowOffsetStyle()} />
               <div className={getTitleClassName(multiline)}>{shownTitle}</div>
