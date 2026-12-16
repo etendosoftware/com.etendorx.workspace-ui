@@ -126,6 +126,51 @@ describe("ProfileModal with the keyboard", () => {
     expect(changeProfile).toHaveBeenCalledWith(expect.objectContaining({ role: "0" }));
   });
 
+  it("applies the selection with Enter from the field", async () => {
+    const changeProfile = jest.fn().mockResolvedValue(undefined);
+    render(<Harness changeProfile={changeProfile} />);
+    await openMenu();
+
+    type(field("role"), "S");
+    await act(async () => {
+      type(field("role"), "Enter");
+    });
+
+    expect(changeProfile).toHaveBeenCalledTimes(1);
+    expect(changeProfile).toHaveBeenCalledWith(expect.objectContaining({ role: "0" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does nothing with Enter when nothing changed or the key is held down", async () => {
+    const changeProfile = jest.fn();
+    render(<Harness changeProfile={changeProfile} />);
+    await openMenu();
+
+    type(field("role"), "Enter");
+    type(field("role"), "S");
+    fireEvent.keyDown(field("role"), { key: "Enter", repeat: true });
+
+    expect(changeProfile).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("takes the option of an open list with the first Enter and applies it with the second", async () => {
+    const changeProfile = jest.fn().mockResolvedValue(undefined);
+    render(<Harness changeProfile={changeProfile} />);
+    await openMenu();
+
+    type(field("role"), "ArrowDown");
+    type(field("role"), "ArrowDown");
+    type(field("role"), "Enter");
+    expect(field("role")).toHaveValue(SYSTEM_ROLE);
+    expect(changeProfile).not.toHaveBeenCalled();
+    await act(async () => {
+      type(field("role"), "Enter");
+    });
+
+    expect(changeProfile).toHaveBeenCalledWith(expect.objectContaining({ role: "0" }));
+  });
+
   it("moves to the next role with the same letter and fills in its organization and warehouse", async () => {
     render(<Harness />);
     await openMenu();

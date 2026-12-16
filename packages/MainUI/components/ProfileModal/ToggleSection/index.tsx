@@ -35,6 +35,7 @@ import type { TranslationKeys } from "@workspaceui/componentlibrary/src/locales/
 import { resolveCatalogLabel } from "@/utils/catalogLabel";
 import { ROLE_SELECT_ID } from "../constants";
 import { sortByName } from "../profileOrdering";
+import { submitWithEnter } from "../submitWithEnter";
 
 type PasswordField = "current" | "new" | "confirm";
 
@@ -80,6 +81,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
   onNewPwdChange,
   onConfirmPwdChange,
   passwordError,
+  onSubmitProfile,
 }) => {
   const { t } = useTranslation();
   const { styles, defaultFill } = useStyle();
@@ -195,7 +197,11 @@ const SelectorList: React.FC<SelectorListProps> = ({
     <div style={styles.selectorListStyles}>
       {section === "profile" && (
         <>
-          <FormControl fullWidth style={styles.formStyle} data-testid="FormControl__da17cd">
+          <FormControl
+            fullWidth
+            style={styles.formStyle}
+            onKeyDown={submitWithEnter(onSubmitProfile)}
+            data-testid="FormControl__da17cd">
             <Select
               id={ROLE_SELECT_ID}
               title={Item.Role}

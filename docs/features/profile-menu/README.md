@@ -91,7 +91,7 @@ displayed values, and the session service reads no role defaults. The login defa
 
 ### Selection by typing and keyboard use (ETC-99)
 
-The menu opens with the focus on **Role**, so switching role is: open the menu, press the first letter, *Save*.
+The menu opens with the focus on **Role**, so switching role is: open the menu, press the first letter, `Enter`.
 Role, Organization, Warehouse and Language are selected by typing, with the list open or closed:
 
 - A letter selects the next option that **starts with** it, after the current one and starting again from the
@@ -107,6 +107,9 @@ The rest of the menu works with the keyboard too:
 
 - `Tab` and `Shift+Tab` go through the fields and buttons and stay inside the menu. They used to close it, so
   neither the other fields nor *Save* could be reached.
+- `Enter` in Role, Organization, Warehouse or Language applies the changes, like *Save*, with the same question
+  about unsaved changes. With the list open it only takes the highlighted option, and a second `Enter` applies it.
+  It does nothing when nothing changed. It does not apply in the *Password* tab.
 - `Escape` closes the open list first, and the menu on the next press. The focus goes back to the avatar.
 - *Save as default* keeps the focus when it is ticked.
 - The focused field is marked like the fields of the form view: the whole box is filled, underlined and surrounded
@@ -134,6 +137,8 @@ The menu always opens with the values of the session: a selection that was cance
 
 - Classic only compares the first letter: each key moves to the next option that starts with it. The new UI also
   takes several letters typed quickly as one text (asked for in ETC-99).
+- In Classic `Enter` in a field does not apply the changes: the *Apply* button has to be reached. This is an
+  addition of the new UI, not asked for in ETC-99.
 - In Classic the up and down arrows change the value without opening the list; here they open it.
 - Classic shows the user name as the button text; the new UI keeps the avatar and puts the name in the
   first line of the tooltip.
@@ -160,6 +165,7 @@ None.
 | `packages/ComponentLibrary/src/components/Input/Select/typeToSelect.ts`, `useTypeToSelect.ts` | Option a typed text selects, and the key handling (`typeToSelect` prop of `Select`) |
 | `packages/ComponentLibrary/src/components/Input/focusedFieldSx.ts` | Focus look of the fields, shared by `Select` and `TextInputBase` |
 | `packages/ComponentLibrary/src/components/Menu/index.tsx`, `packages/ComponentLibrary/src/hooks/useFocusScope.ts` | Popup with a form (`dialogLabel`) and first focused field (`initialFocusSelector`) |
+| `packages/MainUI/components/ProfileModal/submitWithEnter.ts` | `Enter` in a field applies the changes |
 | `packages/MainUI/components/ProfileModal/constants.ts` | Id of the Role field, which takes the focus |
 | `packages/MainUI/components/ProfileModal/profileContext.ts` | Builds the tooltip text (`buildProfileContextTooltip`, `PROFILE_CONTEXT_LINES`) |
 | `packages/MainUI/components/ProfileModal/SsoLinkSection.tsx`, `packages/MainUI/utils/session/ssoProvider.ts` | SSO account link and provider logout |
@@ -211,7 +217,7 @@ None.
    Admin*: `*` and *España Región Norte*. Both lists show the same order as the Classic widget, and
    changing only the organization fills in the same warehouse as Classic.
 6. Open the menu and press `S`: Role shows *System Administrator*. Press `F` several times: it goes through the
-   *F&B* roles. Reach *Save* with `Tab` and press `Enter`: the session changes. Open it again, press a letter and
+   *F&B* roles. Press `Enter`, or reach *Save* with `Tab`: the session changes. Open it again, press a letter and
    then `Escape`: the next time it opens it shows the role of the session.
 
 ## Layout

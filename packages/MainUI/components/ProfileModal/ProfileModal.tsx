@@ -535,6 +535,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
           onNewPwdChange={setNewPwd}
           onConfirmPwdChange={setConfirmPwd}
           passwordError={passwordError}
+          onSubmitProfile={isSaveDisabled ? undefined : handleSave}
           data-testid="SelectorList__75987a"
         />
         <div style={styles.buttonContainerStyles}>
