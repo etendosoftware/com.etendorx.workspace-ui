@@ -40,6 +40,14 @@ describe("Select style", () => {
     expect(inputRules["&.Mui-disabled"].backgroundColor).toBe("transparent");
   });
 
+  it("marks the option reached with the arrows, also when it is the selected one", () => {
+    const { result } = renderHook(() => useStyle());
+    const option = result.current.sx.listBox["& .MuiAutocomplete-option"];
+
+    expect(option["&.Mui-focused"].backgroundColor).toBe("var(--ui-option-active-bg)");
+    expect(option['&[aria-selected="true"]']["&.Mui-focused"].backgroundColor).toBe("var(--ui-option-active-bg)");
+  });
+
   it("shows the focus on the whole field, not around its text", () => {
     const { result } = renderHook(() => useStyle());
 

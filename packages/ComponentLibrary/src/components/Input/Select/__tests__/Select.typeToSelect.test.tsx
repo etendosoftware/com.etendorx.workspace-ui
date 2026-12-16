@@ -176,6 +176,48 @@ describe("Select with typeToSelect", () => {
   });
 });
 
+describe("Select with typeToSelect, as the selectors of the form", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("opens the list with Space, on the selected option", () => {
+    const { field } = renderSelect();
+
+    press(field, " ");
+
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: ADMIN })).toHaveClass("Mui-focused");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("opens the list with Space right after a letter", () => {
+    const { field } = renderSelect();
+
+    press(field, "s", " ");
+
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(field).toHaveValue(SYSTEM);
+  });
+
+  it("takes the option reached with the arrows with Tab, and lets the focus move on", () => {
+    const { field } = renderSelect();
+
+    press(field, "ArrowDown", "ArrowDown");
+    expect(screen.getByRole("option", { name: SPAIN })).toHaveClass("Mui-focused");
+
+    expect(fireEvent.keyDown(field, { key: "Tab" })).toBe(true);
+    expect(field).toHaveValue(SPAIN);
+  });
+
+  it("discards the option reached with the arrows with Escape", () => {
+    const { field } = renderSelect();
+
+    press(field, "ArrowDown", "ArrowDown", "Escape", "Tab");
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(field).toHaveValue(ADMIN);
+  });
+});
+
 describe("Select without typeToSelect", () => {
   it("keeps filtering the list with the text typed", () => {
     const { field, announcement } = renderSelect(false);

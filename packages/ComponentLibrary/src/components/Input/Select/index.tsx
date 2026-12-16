@@ -25,13 +25,12 @@ import {
   type AutocompleteRenderInputParams,
   FormHelperText,
   InputAdornment,
-  Paper,
-  type PaperProps,
   TextField,
   Typography,
   useTheme,
 } from "@mui/material";
 import type React from "react";
+import { useState } from "react";
 import { useStyle } from "./style";
 import type { ISelectInput, Option as BaseOption } from "./types";
 import { useTypeToSelect } from "./useTypeToSelect";
@@ -40,6 +39,10 @@ type OptionProps = React.HTMLAttributes<HTMLLIElement> & { key?: string };
 type Option<T extends string = string> = BaseOption<T> & {
   iconLeft?: React.ReactNode;
 };
+
+/** Space between the field and its list, so the list does not cover the focus ring of the field. */
+const LIST_OFFSET_PX = 5;
+const LIST_POPPER_PROPS = { modifiers: [{ name: "offset", options: { offset: [0, LIST_OFFSET_PX] } }] };
 
 const Select: React.FC<ISelectInput> = ({
   title,
@@ -53,15 +56,16 @@ const Select: React.FC<ISelectInput> = ({
 }) => {
   const { sx } = useStyle();
   const theme = useTheme();
-  const { handleKeyDown, announcement } = useTypeToSelect({
+  const [isOpen, setIsOpen] = useState(false);
+  const { handleKeyDown, handleHighlightChange, announcement } = useTypeToSelect({
     enabled: typeToSelect,
+    isOpen,
+    onOpen: () => setIsOpen(true),
     options,
     value: props.value,
     onChange: props.onChange,
     onKeyDown: props.onKeyDown,
   });
-
-  // Use inline Paper renderer to avoid recreating a local component
 
   const handleSelectionChange = (event: React.SyntheticEvent<Element, Event>, value: Option | null) => {
     props.onChange?.(event, value);
@@ -70,7 +74,7 @@ const Select: React.FC<ISelectInput> = ({
   const renderInput = (params: AutocompleteRenderInputParams) => (
     <TextField
       {...params}
-      sx={sx.root}
+      sx={typeToSelect ? { ...sx.root, ...sx.notEditable } : sx.root}
       InputLabelProps={{
         style: sx.labelProps,
         shrink: true,
@@ -93,26 +97,13 @@ const Select: React.FC<ISelectInput> = ({
   const renderOption = (params: OptionProps, option: Option<string>, { selected }: { selected: boolean }) => {
     const { key, ...otherParams } = params;
     return (
-      <li
-        key={option.value + params.key}
-        style={{
-          ...sx.optionContainer,
-          backgroundColor: selected ? theme.palette.baselineColor.neutral[0] : undefined,
-        }}
-        {...otherParams}>
+      <li key={option.value + params.key} {...otherParams}>
         {option?.iconLeft && <div style={{ marginRight: "0.5rem" }}>{option.iconLeft}</div>}
-        <Typography
-          className="textOption"
-          color={selected ? theme.palette.dynamicColor.dark : theme.palette.baselineColor.neutral[90]}
-          style={sx.optionText}>
-          {option.title}
-        </Typography>
+        <Typography style={sx.optionText}>{option.title}</Typography>
         {selected && <CheckCircleIcon style={sx.checkIcon} />}
       </li>
     );
   };
-
-  const paperComponent = (paperProps: PaperProps) => <Paper {...paperProps} sx={sx.optionsContainer} />;
 
   return (
     <>
@@ -135,7 +126,11 @@ const Select: React.FC<ISelectInput> = ({
         }
         renderInput={renderInput}
         sx={sx.autocomplete}
-        PaperComponent={paperComponent}
+        slotProps={{ paper: { sx: sx.optionsContainer }, popper: LIST_POPPER_PROPS }}
+        open={isOpen}
+        onOpen={() => setIsOpen(true)}
+        onClose={() => setIsOpen(false)}
+        onHighlightChange={handleHighlightChange}
         ListboxProps={{
           sx: sx.listBox,
         }}

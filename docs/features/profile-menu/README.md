@@ -107,6 +107,9 @@ The rest of the menu works with the keyboard too:
 
 - `Tab` and `Shift+Tab` go through the fields and buttons and stay inside the menu. They used to close it, so
   neither the other fields nor *Save* could be reached.
+- The lists work and look like the ones of the form selectors: the arrows open them and move through the options,
+  from the last one back to the first; the option they are on and the selected one (with a check) are marked;
+  `Space` opens the list, and `Tab` takes the highlighted option and goes to the next field.
 - `Enter` in Role, Organization, Warehouse or Language applies the changes, like *Save*, with the same question
   about unsaved changes. With the list open it only takes the highlighted option, and a second `Enter` applies it.
   It does nothing when nothing changed. It does not apply in the *Password* tab.
@@ -129,6 +132,8 @@ The menu always opens with the values of the session: a selection that was cance
 | Organizations and warehouses sorted in the client, not in `/meta/session` | Classic sorts them in the browser (`toLowerCase` + `localeCompare`); a server-side collation would not match it, and the session tree, its cache and its other consumers stay as they are. The order of the session is not reliable: the organizations of a role came in a different order on each build of the tree. |
 | The tree is sorted once in `ProfileModal` (`sortRoleTree`) and passed down | The selectors and the change handlers read the same ordered lists, so the value filled in is always the first one shown. |
 | Typing selects instead of filtering, only with the `typeToSelect` prop of `Select` | Both cannot work on the same key. The other screens that use `Select` (reports, attributes, location, instance purpose) keep filtering. |
+| The list has no search box, unlike the form selectors | A letter already selects the option (ETC-99), and the list starts on the selected option instead of the first one. |
+| `--ui-option-active-bg` and `--ui-option-selected-fg` in `global.css` | Colours of the options of `Select`, equal to the ones of `OptionItem` in the light and dark themes. |
 | The keys are handled, the field is not read-only | A read-only field would be announced as such. Pasted text and the keyboards that send no key (mobile) still filter the list, as before. |
 | `dialogLabel` and `initialFocusSelector` props on `Menu` | The profile menu holds a form, not a list of actions: the `menu` role does not allow fields, and Tab must move between them. The other menus do not set them and keep closing with Tab. |
 | Opt-in `multiline` prop on `Tooltip` | The shared tooltip did not honor line breaks; the prop is additive and no other tooltip changes. |
