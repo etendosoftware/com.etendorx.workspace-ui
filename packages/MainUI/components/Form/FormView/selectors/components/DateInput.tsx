@@ -340,6 +340,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             onClose={handlePickerClose}
             t={t as (key: string) => string}
             label={field.name}
+            data-testid={"DateTimePicker__" + field.id}
           />
         )}
         {renderHelperText()}

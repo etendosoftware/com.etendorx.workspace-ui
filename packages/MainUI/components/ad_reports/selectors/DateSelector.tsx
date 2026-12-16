@@ -152,6 +152,7 @@ const DateSelector = memo(
             onClose={() => setIsOpen(false)}
             t={translate}
             label={typeof label === "string" ? label : undefined}
+            data-testid="DateTimePicker__134851"
           />
         )}
       </>

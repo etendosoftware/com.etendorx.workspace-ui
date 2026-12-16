@@ -180,6 +180,7 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
           onClose={() => setIsPickerOpen(false)}
           t={t as (key: string) => string}
           label={field?.name}
+          data-testid={"DateTimePicker__" + field.id}
         />
       )}
     </div>

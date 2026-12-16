@@ -265,7 +265,6 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
   );
 
   return createPortal(
-    // biome-ignore lint/a11y/noStaticElementInteractions: the keyboard handler keeps the focus inside the dialog
     <div
       ref={popupRef}
       role="dialog"

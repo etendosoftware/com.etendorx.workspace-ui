@@ -283,6 +283,7 @@ export const DatetimeSelector = ({ field, isReadOnly, error, helperText }: Datet
             onClose={handlePickerClose}
             t={t as (key: string) => string}
             label={field.name}
+            data-testid={"DateTimePicker__" + field.id}
           />
         )}
       </div>

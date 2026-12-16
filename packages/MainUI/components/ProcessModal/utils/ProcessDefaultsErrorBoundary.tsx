@@ -125,7 +125,7 @@ export class ProcessDefaultsErrorBoundary extends Component<
                 </svg>
               </div>
               <div className="flex-1">
-                <DefaultsErrorTitle />
+                <DefaultsErrorTitle data-testid="DefaultsErrorTitle__967814" />
                 <p className="mt-1 text-sm text-red-700">
                   Failed to load default values for this process. You can continue without defaults or try again.
                 </p>

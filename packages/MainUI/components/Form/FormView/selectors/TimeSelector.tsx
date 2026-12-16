@@ -172,6 +172,7 @@ export const TimeSelector = ({ field, isReadOnly, error, helperText, label, abso
             onClose={() => setIsPickerOpen(false)}
             t={translate}
             label={field.name}
+            data-testid={"DateTimePicker__" + field.id}
           />
         )}
       </div>
