@@ -78,16 +78,23 @@ describe("sanitizeServerMessage", () => {
     ]);
   });
 
+  it("converts the links the Etendo modules write, with double quotes inside the script", () => {
+    const text = `<a href='#' style='color:blue' onclick='OB.Utilities.openDirectTab("220", "${RECORD_A}"); return false;'>x</a>`;
+
+    expect(linkTargets(text)).toEqual([["220", RECORD_A]]);
+  });
+
+  it("converts a link without a record", () => {
+    expect(linkTargets(`<a onclick="OB.Utilities.openDirectTab('220')">x</a>`)).toEqual([["220", null]]);
+  });
+
   it.each([
-    ["double quotes", "OB.Utilities.openDirectTab(&quot;220&quot;,&quot;R1&quot;)", ["220", "R1"]],
-    [
-      "more arguments and a fragment",
-      "OB.Utilities.openDirectTab('220#x', 'R1#y', 'DEFAULT'); return false;",
-      ["220", "R1"],
-    ],
-    ["no record", "OB.Utilities.openDirectTab('220')", ["220", null]],
-  ])("reads a call with %s", (_case, handler, expected) => {
-    expect(linkTargets(`<a onclick="${handler}">x</a>`)).toEqual([expected]);
+    ["false", true],
+    ["true", false],
+  ])("marks whether a link with direct = %s opens the full list", (direct, expected) => {
+    const text = `<a onclick="OB.Utilities.openDirectTab('220', 'R1', null, null, null, ${direct})">x</a>`;
+
+    expect(sanitize(text).querySelector("a")?.hasAttribute(RECORD_LINK_ATTRIBUTES.FULL_LIST)).toBe(expected);
   });
 
   it.each(["https://docs.etendo.software/", "http://wiki.example.com/page", "mailto:help@example.com"])(

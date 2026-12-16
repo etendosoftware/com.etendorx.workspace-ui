@@ -11,6 +11,7 @@ opens the record when the user clicks the link.
 | ---------------------- | ------ |
 | `openDirectTab` link with a record | Opens the window of the tab on that record |
 | `openDirectTab` link without a record | Opens the tab in its grid |
+| `openDirectTab` link with a record and `direct = false` | The same, and going back to the grid shows its normal list instead of only that record |
 | `http(s)` or `mailto` link | Opens in a new browser tab |
 | Any other script (`onclick`, `javascript:`) | Removed: the text stays without an action, and the console has a warning with the message |
 | `b i em strong br span p ul ol li code` | Kept, with their `class` |
@@ -49,7 +50,14 @@ callout messages, Classic process popups and the filter message of a grid.
 - Classic runs any script of the message. The New UI only understands `OB.Utilities.openDirectTab`. To run other code
   from a message, a process script uses the `actions` of `view.messageBar.setMessage`
   (see [In-dialog message bar](../../process/definition/new-javascript-code.md)).
-- The extra arguments of `openDirectTab` (the command and the position) are ignored.
+- Some arguments of `openDirectTab(tabId, recordId, command, position, criteria, direct, urlParams)` work in another way:
+
+  | Argument | New UI |
+  | -------- | ------ |
+  | `command`, `criteria` | Ignored, not supported yet |
+  | `position` | Ignored: an open window is replaced in its place and a new one goes last, according to the `AllowMultiTab` preference |
+  | `direct` | Only `false` changes something, as in Classic. The parent tabs of a child tab still show only the parent record |
+  | `urlParams` | Ignored: they restore a window from a Classic address |
 
 A multi-record process that answers with one combined result shows only the counters, without links. This is the answer
 of the server, so it is the same in Classic
@@ -68,6 +76,7 @@ In `packages/MainUI/`:
 | ---- | ------- |
 | `components/ServerMessage.tsx` | Renders a message: the component to use for any text of the server |
 | `utils/processes/definition/sanitizeHtml.ts` | `sanitizeServerMessage`: accepted HTML and conversion of the links |
+| `utils/window/openDirectTabCall.ts` | Reads the arguments of the call, without running it |
 | `utils/window/openRecordLink.ts` | Checks the access and the record, and opens the window |
 | `hooks/navigation/useOpenRecordLink.ts` | Adds the warnings for the user |
 | `utils/testUtils/serverMessages.ts` | Sample messages shared by the unit tests |

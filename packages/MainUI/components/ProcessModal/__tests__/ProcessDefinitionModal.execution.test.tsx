@@ -500,7 +500,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
       fireEvent.click(link);
 
       expect(mockOpenRecordLink).toHaveBeenCalledWith(
-        { tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A },
+        expect.objectContaining({ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A }),
         expect.any(Function)
       );
       expect(mockClose).toHaveBeenCalledTimes(1);

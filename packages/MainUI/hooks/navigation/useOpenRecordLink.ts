@@ -21,7 +21,7 @@ import { useLanguage } from "@/contexts/language";
 import { useEntryUnavailableNotice } from "@/hooks/useEntryUnavailableNotice";
 import { useTranslation } from "@/hooks/useTranslation";
 import { resolveCatalogLabel } from "@/utils/catalogLabel";
-import type { RecordLinkTarget } from "@/utils/processes/definition/sanitizeHtml";
+import type { RecordLinkTarget } from "@/utils/window/openDirectTabCall";
 import { openRecordLink, RECORD_LINK_RESULT } from "@/utils/window/openRecordLink";
 
 /** `AD_MESSAGE` shown when the record of a link of a server message cannot be opened. */

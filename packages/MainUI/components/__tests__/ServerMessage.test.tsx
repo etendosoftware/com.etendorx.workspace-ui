@@ -60,8 +60,8 @@ describe("ServerMessage", () => {
     clickLink(NAME_A);
 
     expect(mockOpenRecordLink.mock.calls).toEqual([
-      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_B }, onOpenRecord],
-      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A }, onOpenRecord],
+      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_B, opensFullList: false }, onOpenRecord],
+      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A, opensFullList: false }, onOpenRecord],
     ]);
   });
 
@@ -70,7 +70,22 @@ describe("ServerMessage", () => {
 
     clickLink("Tab");
 
-    expect(mockOpenRecordLink).toHaveBeenCalledWith({ tabId: "220", recordId: undefined }, undefined);
+    expect(mockOpenRecordLink).toHaveBeenCalledWith(
+      { tabId: "220", recordId: undefined, opensFullList: false },
+      undefined
+    );
+  });
+
+  it("opens the record with the full list behind it when the link asks for it", () => {
+    render(
+      <ServerMessage
+        text={`<a onclick="OB.Utilities.openDirectTab('220', 'R1', null, null, null, false)">Record</a>`}
+      />
+    );
+
+    clickLink("Record");
+
+    expect(mockOpenRecordLink).toHaveBeenCalledWith({ tabId: "220", recordId: "R1", opensFullList: true }, undefined);
   });
 
   it("opens an external link in a new tab of the browser", () => {

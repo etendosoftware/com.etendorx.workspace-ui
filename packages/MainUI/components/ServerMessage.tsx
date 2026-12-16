@@ -20,25 +20,25 @@
 import { createElement, useMemo, type ReactNode } from "react";
 import { useOpenRecordLink } from "@/hooks/navigation/useOpenRecordLink";
 import { RECORD_LINK_ATTRIBUTES, sanitizeServerMessage } from "@/utils/processes/definition/sanitizeHtml";
+import type { RecordLinkTarget } from "@/utils/window/openDirectTabCall";
 
 const LINK_CLASS = "underline font-medium hover:opacity-80 transition-opacity";
 
 interface RecordLinkProps {
-  tabId: string;
-  recordId?: string;
+  target: RecordLinkTarget;
   onOpenRecord?: () => void;
   children: ReactNode;
 }
 
 /** Link of a message that opens a record in its window. */
-function RecordLink({ tabId, recordId, onOpenRecord, children }: Readonly<RecordLinkProps>) {
+function RecordLink({ target, onOpenRecord, children }: Readonly<RecordLinkProps>) {
   const openRecordLink = useOpenRecordLink();
   return (
     <button
       type="button"
       className={`${LINK_CLASS} inline text-left cursor-pointer`}
-      onClick={() => openRecordLink({ tabId, recordId }, onOpenRecord)}
-      data-testid={`ServerMessage__recordLink__${recordId ?? tabId}`}>
+      onClick={() => openRecordLink(target, onOpenRecord)}
+      data-testid={`ServerMessage__recordLink__${target.recordId ?? target.tabId}`}>
       {children}
     </button>
   );
@@ -48,14 +48,13 @@ function RecordLink({ tabId, recordId, onOpenRecord, children }: Readonly<Record
 function renderAnchor(anchor: Element, key: number, children: ReactNode, onOpenRecord?: () => void): ReactNode {
   const tabId = anchor.getAttribute(RECORD_LINK_ATTRIBUTES.TAB_ID);
   if (tabId !== null) {
-    const recordId = anchor.getAttribute(RECORD_LINK_ATTRIBUTES.RECORD_ID) ?? undefined;
+    const target: RecordLinkTarget = {
+      tabId,
+      recordId: anchor.getAttribute(RECORD_LINK_ATTRIBUTES.RECORD_ID) ?? undefined,
+      opensFullList: anchor.hasAttribute(RECORD_LINK_ATTRIBUTES.FULL_LIST),
+    };
     return (
-      <RecordLink
-        key={key}
-        tabId={tabId}
-        recordId={recordId}
-        onOpenRecord={onOpenRecord}
-        data-testid="RecordLink__77ea38">
+      <RecordLink key={key} target={target} onOpenRecord={onOpenRecord} data-testid="RecordLink__77ea38">
         {children}
       </RecordLink>
     );

@@ -17,6 +17,7 @@
 
 import DOMPurify, { type Config } from "dompurify";
 import { logger } from "@/utils/logger";
+import { hasOpenDirectTabCall, parseOpenDirectTabCall } from "@/utils/window/openDirectTabCall";
 
 const FORMATTING_TAGS = ["b", "i", "em", "strong", "br", "span", "p", "ul", "ol", "li", "code"];
 
@@ -42,7 +43,11 @@ const FORMATTING_SANITIZE_CONFIG: Config = {
 };
 
 /** Attributes that carry the target of a record link once its classic `onclick` was converted. */
-export const RECORD_LINK_ATTRIBUTES = { TAB_ID: "data-tab-id", RECORD_ID: "data-record-id" } as const;
+export const RECORD_LINK_ATTRIBUTES = {
+  TAB_ID: "data-tab-id",
+  RECORD_ID: "data-record-id",
+  FULL_LIST: "data-full-list",
+} as const;
 
 /** Server messages: the formatting tags plus links, whose known `onclick` was converted beforehand. */
 const SERVER_MESSAGE_SANITIZE_CONFIG: Config & { RETURN_DOM_FRAGMENT: true } = {
@@ -54,30 +59,11 @@ const SERVER_MESSAGE_SANITIZE_CONFIG: Config & { RETURN_DOM_FRAGMENT: true } = {
   RETURN_DOM_FRAGMENT: true,
 };
 
-/** The call of a classic record link: `OB.Utilities.openDirectTab('<tab>', '<record>')`. */
-const OPEN_DIRECT_TAB_CALL = /OB\.Utilities\.openDirectTab\(([^)]*)\)/;
 const SCRIPT_HREF = /^\s*javascript:/i;
-
-/** Record a link of a server message opens. Without `recordId` the tab opens in its grid, as in classic. */
-export interface RecordLinkTarget {
-  tabId: string;
-  recordId?: string;
-}
-
-/** An argument of the call without its quotes and, as classic `removeFragment`, without its `#` fragment. */
-const cleanArgument = (argument = ""): string => argument.replaceAll(/["'\s]/g, "").split("#")[0];
-
-/** Target of an `openDirectTab` call, or `undefined` when the handler is any other script. */
-function parseRecordLink(handler: string): RecordLinkTarget | undefined {
-  const call = OPEN_DIRECT_TAB_CALL.exec(handler);
-  if (!call) return undefined;
-  const [tabId, recordId] = call[1].split(",");
-  return { tabId: cleanArgument(tabId), recordId: cleanArgument(recordId) || undefined };
-}
 
 /** Whether a server message has a link that opens a record. */
 export function hasRecordLink(text: unknown): boolean {
-  return typeof text === "string" && OPEN_DIRECT_TAB_CALL.test(text);
+  return typeof text === "string" && hasOpenDirectTabCall(text);
 }
 
 /** Moves the target of a record link to its attributes. Returns whether the element loses a script. */
@@ -85,11 +71,12 @@ function convertRecordLink(element: Element): boolean {
   const handler = element.getAttribute("onclick");
   if (!handler) return SCRIPT_HREF.test(element.getAttribute("href") ?? "");
 
-  const target = element.tagName === "A" ? parseRecordLink(handler) : undefined;
+  const target = element.tagName === "A" ? parseOpenDirectTabCall(handler) : undefined;
   if (!target) return true;
 
   element.setAttribute(RECORD_LINK_ATTRIBUTES.TAB_ID, target.tabId);
   if (target.recordId) element.setAttribute(RECORD_LINK_ATTRIBUTES.RECORD_ID, target.recordId);
+  if (target.opensFullList) element.setAttribute(RECORD_LINK_ATTRIBUTES.FULL_LIST, "");
   return false;
 }
 

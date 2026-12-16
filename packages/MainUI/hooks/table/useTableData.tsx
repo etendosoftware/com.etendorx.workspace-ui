@@ -1078,7 +1078,8 @@ export const useTableData = ({
           setIsImplicitFilterApplied(false);
         }
 
-        if (!hasBeenInGridMode.current && tabFormState?.recordId && windowIdentifier) {
+        const opensFullList = useWindowStore.getState().windows[windowIdentifier ?? ""]?.tabs[tab.id]?.opensFullList;
+        if (!hasBeenInGridMode.current && !opensFullList && tabFormState?.recordId && windowIdentifier) {
           const currentIdFilter = tableColumnFilters.find((f) => f.id === "id");
           if (currentIdFilter?.value !== tabFormState.recordId) {
             setTableColumnFilters([{ id: "id", value: tabFormState.recordId }]);

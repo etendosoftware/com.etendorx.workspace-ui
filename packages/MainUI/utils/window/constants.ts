@@ -90,6 +90,8 @@ export interface TabState {
   level: number;
   selectedRecord?: string;
   initializedWithDirectLink?: boolean;
+  /** The record was opened from a link that asks for the normal list on going back to the grid. */
+  opensFullList?: boolean;
   /**
    * Ids of the form sections the user currently has expanded. Kept per tab so the
    * preference survives FormView unmounting (grid → form → grid → form).

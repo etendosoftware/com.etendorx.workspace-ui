@@ -17,7 +17,7 @@
 
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
-import type { RecordLinkTarget } from "@/utils/processes/definition/sanitizeHtml";
+import type { RecordLinkTarget } from "@/utils/window/openDirectTabCall";
 import type { WindowState } from "@/utils/window/constants";
 import { buildRecordWindowData } from "@/utils/window/recordWindowData";
 import { recordExists } from "@/utils/window/recordExists";
@@ -40,17 +40,25 @@ const VALID_ID = /^[\w-]+$/;
 const isValidTarget = ({ tabId, recordId }: RecordLinkTarget): boolean =>
   VALID_ID.test(tabId) && (recordId === undefined || VALID_ID.test(recordId));
 
+/** The grid behind the opened record shows its normal list instead of only that record. Its ancestors keep it. */
+function withFullList(windowData: Partial<WindowState>, tabId: string): Partial<WindowState> {
+  const tabState = windowData.tabs?.[tabId];
+  if (!tabState) return windowData;
+  const fullListState = { ...tabState, initializedWithDirectLink: false, opensFullList: true };
+  return { ...windowData, tabs: { ...windowData.tabs, [tabId]: fullListState } };
+}
+
 /** State of the window on the record or, without one, on the grid of the tab, as classic `openDirectTab`. */
 async function buildLinkWindowData(
   tab: Tab,
-  recordId: string | undefined,
+  { recordId, opensFullList }: RecordLinkTarget,
   windowIdentifier: string
 ): Promise<Partial<WindowState>> {
   const title = tab.window$_identifier ?? tab.title;
   if (!recordId) {
     return { title, tabs: { [tab.id]: createDefaultTabState(tab.tabLevel) } };
   }
-  return buildRecordWindowData({
+  const windowData = await buildRecordWindowData({
     windowIdentifier,
     windowId: tab.window,
     tabId: tab.id,
@@ -58,6 +66,7 @@ async function buildLinkWindowData(
     recordId,
     tabLevel: tab.tabLevel,
   });
+  return opensFullList ? withFullList(windowData, tab.id) : windowData;
 }
 
 /**
@@ -84,7 +93,7 @@ export async function openRecordLink(target: RecordLinkTarget, onBeforeOpen?: ()
     if (recordId && !(await recordExists({ windowId, tabId, recordId }))) return RECORD_LINK_RESULT.NOT_FOUND;
 
     const windowIdentifier = getNewWindowIdentifier(windowId);
-    const windowData = await buildLinkWindowData(tab, recordId, windowIdentifier);
+    const windowData = await buildLinkWindowData(tab, target, windowIdentifier);
     onBeforeOpen?.();
     showWindow({ windowId, windowIdentifier, windowData });
     return RECORD_LINK_RESULT.OPENED;

@@ -512,3 +512,22 @@ describe("useTableData request context", () => {
     expect(lastDatasourceArgs().skip).toBe(false);
   });
 });
+
+describe("useTableData opened on a record from a link", () => {
+  const RECORD_ID = "record-1";
+
+  beforeEach(() => mockPersistenceSetters.setTableColumnFilters.mockClear());
+  afterEach(() => useWindowStore.setState({ windows: {} } as never));
+
+  it.each([
+    ["keeps only that record in the grid", undefined, [[[{ id: "id", value: RECORD_ID }]]]],
+    ["leaves the normal list when the link asks for it", true, []],
+  ])("%s", (_case, opensFullList, expectedFilters) => {
+    const tabState = { form: { mode: "form", recordId: RECORD_ID }, opensFullList };
+    useWindowStore.setState({ windows: { "143_1": { tabs: { [mockTab.id as string]: tabState } } } } as never);
+
+    renderHook(() => useTableData({ isTreeMode: false }));
+
+    expect(mockPersistenceSetters.setTableColumnFilters.mock.calls).toEqual(expectedFilters);
+  });
+});

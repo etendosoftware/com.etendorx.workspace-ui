@@ -65,6 +65,23 @@ describe("openRecordLink", () => {
     );
   });
 
+  it("marks only the tab of the record when the link asks for the full list", async () => {
+    const parentTabState = { initializedWithDirectLink: true };
+    (buildRecordWindowData as jest.Mock).mockResolvedValue({
+      ...WINDOW_DATA,
+      tabs: { parent: parentTabState, [TAB_ID]: { initializedWithDirectLink: true, selectedRecord: RECORD_A } },
+    });
+
+    await openRecordLink({ tabId: TAB_ID, recordId: RECORD_A, opensFullList: true });
+
+    const { windowData } = (showWindow as jest.Mock).mock.calls[0][0];
+    expect(windowData.title).toBe(TITLE);
+    expect(windowData.tabs).toEqual({
+      parent: parentTabState,
+      [TAB_ID]: { initializedWithDirectLink: false, opensFullList: true, selectedRecord: RECORD_A },
+    });
+  });
+
   it("opens the grid of the tab when the link has no record", async () => {
     (Metadata.getWindow as jest.Mock).mockResolvedValue({ tabs: [{ ...tab, window$_identifier: undefined }] });
 
