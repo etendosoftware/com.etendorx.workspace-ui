@@ -687,7 +687,6 @@ export const useTableData = ({
     treeOptions,
     activeColumnFilters: tableColumnFilters,
     isImplicitFilterApplied: isImplicitFilterApplied ?? initialIsFilterApplied,
-    setIsImplicitFilterApplied,
     // Position-navigate only while a form is open (grid behind the form). In grid
     // mode an `id` filter (e.g. reconstructed ancestor tabs from a linked-item nav)
     // must hard-filter to the single record, matching Classic.

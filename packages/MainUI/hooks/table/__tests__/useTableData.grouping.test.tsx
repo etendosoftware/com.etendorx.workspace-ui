@@ -254,6 +254,16 @@ describe("useTableData grouping query", () => {
   });
 });
 
+describe("useTableData implicit filter", () => {
+  it("does not let the datasource change the filter, so a failed load cannot turn it off", () => {
+    renderQuery();
+
+    const args = mockUseDatasource.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(args.isImplicitFilterApplied).toBe(false);
+    expect(args).not.toHaveProperty("setIsImplicitFilterApplied");
+  });
+});
+
 describe("useTableData default order-by clause", () => {
   beforeEach(() => {
     mockUseDatasource.mockClear();

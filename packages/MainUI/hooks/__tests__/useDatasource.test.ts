@@ -314,6 +314,102 @@ describe("useDatasource hook", () => {
     expect(result.current.error).toBeDefined();
   });
 
+  describe("failed loads (ETC-98)", () => {
+    const FAILURE = new Error("Server error");
+
+    interface FailureProps {
+      isImplicitFilterApplied: boolean;
+      skip?: boolean;
+    }
+
+    const renderWithFilter = (isImplicitFilterApplied: boolean) =>
+      renderHook((props: FailureProps) => useDatasource({ entity: mockEntity, ...props }), {
+        initialProps: { isImplicitFilterApplied } as FailureProps,
+      });
+
+    const lastRequest = () => (datasource.get as jest.Mock).mock.calls.at(-1)?.[1];
+
+    it.each([
+      ["with", true],
+      ["without", false],
+    ])("shows the error %s the implicit filter and keeps the filter on the next refresh", async (_case, isApplied) => {
+      (datasource.get as jest.Mock).mockRejectedValueOnce(FAILURE);
+      const { result } = renderWithFilter(isApplied);
+
+      await waitFor(() => expect(result.current.error).toBe(FAILURE));
+      expect(result.current.loading).toBe(false);
+      // The failure is not retried by itself with another filter
+      expect(datasource.get).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await result.current.refetch();
+      });
+
+      expect(datasource.get).toHaveBeenCalledTimes(2);
+      expect(lastRequest().isImplicitFilterApplied).toBe(isApplied);
+      expect(result.current.error).toBeUndefined();
+      expect(result.current.records).toEqual(mockRecords);
+    });
+
+    it("shows the error of a background refresh, and the next one clears it", async () => {
+      const { result } = renderWithFilter(true);
+      await waitFor(() => expect(result.current.records).toEqual(mockRecords));
+
+      (datasource.get as jest.Mock).mockRejectedValueOnce(FAILURE);
+      await act(async () => {
+        await result.current.refetch({ silent: true });
+      });
+      expect(result.current.error).toBe(FAILURE);
+
+      await act(async () => {
+        await result.current.refetch({ silent: true });
+      });
+      expect(result.current.error).toBeUndefined();
+      expect(lastRequest().isImplicitFilterApplied).toBe(true);
+    });
+
+    it("keeps the body the server answered as the error", async () => {
+      const body = { response: { status: -1, error: { message: "Wrong query" } } };
+      (datasource.get as jest.Mock).mockResolvedValue({ ok: true, data: body });
+      const { result } = renderWithFilter(true);
+
+      await waitFor(() => expect(result.current.error).toBe(body));
+    });
+
+    it("reports an empty answer as an error", async () => {
+      (datasource.get as jest.Mock).mockResolvedValue({ ok: true, data: null });
+      const { result } = renderWithFilter(true);
+
+      await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+      expect(result.current.error?.message).toBe("");
+    });
+
+    it("forgets the error when the grid has nothing to load", async () => {
+      (datasource.get as jest.Mock).mockRejectedValueOnce(FAILURE);
+      const { result, rerender } = renderWithFilter(true);
+      await waitFor(() => expect(result.current.error).toBe(FAILURE));
+
+      rerender({ isImplicitFilterApplied: true, skip: true });
+
+      expect(result.current.error).toBeUndefined();
+    });
+
+    it("does not show the failure of a request that a newer query superseded", async () => {
+      let rejectFirst: (reason: Error) => void = () => {};
+      const firstRequest = new Promise((_resolve, reject) => {
+        rejectFirst = reject;
+      });
+      (datasource.get as jest.Mock).mockReturnValueOnce(firstRequest);
+      const { result, rerender } = renderWithFilter(true);
+
+      rerender({ isImplicitFilterApplied: false });
+      await act(async () => rejectFirst(FAILURE));
+
+      await waitFor(() => expect(result.current.records).toEqual(mockRecords));
+      expect(result.current.error).toBeUndefined();
+    });
+  });
+
   it("should add a record locally", async () => {
     const { result } = renderHook(() => useDatasource({ entity: mockEntity }));
     await waitFor(() => expect(result.current.loading).toBe(false));

@@ -111,7 +111,6 @@ export type UseDatasourceOptions = {
   };
   activeColumnFilters?: MRT_ColumnFiltersState;
   isImplicitFilterApplied?: boolean;
-  setIsImplicitFilterApplied?: (value: boolean) => void;
   /**
    * Optional override for the refetch-trigger key. When provided, after the
    * first successful fetch the hook only refetches automatically when this
@@ -222,7 +221,6 @@ export function useDatasource({
   treeOptions,
   activeColumnFilters = EMPTY_FILTERS,
   isImplicitFilterApplied = false,
-  setIsImplicitFilterApplied,
   refetchKey,
   enableDirectNavigation = true,
   withRequestContext,
@@ -450,11 +448,12 @@ export function useDatasource({
           isFiltering
         )) as {
           ok: boolean;
-          data: { response: { data: EntityData[]; startRow?: number } };
+          data: { response?: { data: EntityData[]; startRow?: number } } | null;
         };
 
-        if (!(ok && data.response.data)) {
-          throw data;
+        if (!ok || !data?.response?.data) {
+          // An empty answer has no text to show: the error without message makes the grid show the generic one
+          throw data || new Error();
         }
         // A page-1 fetch is already waiting for this one to settle (the query changed, e.g. another parent
         // record was selected): these rows belong to the previous query. Applying them would flash them on screen
@@ -483,11 +482,8 @@ export function useDatasource({
         if (pendingFetchRef.current === 1) {
           return;
         }
-        if (!isImplicitFilterApplied) {
-          setError(e as Error);
-        } else {
-          setIsImplicitFilterApplied?.(false);
-        }
+        // As in Classic, a failed load never changes the implicit filter: the next refresh asks for the same records
+        setError(e as Error);
       } finally {
         // Keep the loading state while a queued fetch is about to run, so the grid does not flash empty
         if (pendingFetchRef.current === null) {
@@ -503,17 +499,7 @@ export function useDatasource({
         }
       }
     },
-    [
-      entity,
-      page,
-      requestPageSize,
-      queryParams,
-      memoizedTreeOptions,
-      isImplicitFilterApplied,
-      searchQuery,
-      setIsImplicitFilterApplied,
-      readRequestParams,
-    ]
+    [entity, page, requestPageSize, queryParams, memoizedTreeOptions, searchQuery, readRequestParams]
   );
 
   // Keep a stable pointer to the latest fetchData so the retry in fetchData's
@@ -527,6 +513,8 @@ export function useDatasource({
       setPage(1);
       setHasMoreRecords(true);
       setLoaded(true);
+      // The failure belongs to a query that is no longer asked for (e.g. another parent record)
+      setError(undefined);
       return;
     }
 
