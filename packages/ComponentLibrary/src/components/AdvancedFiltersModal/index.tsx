@@ -6,6 +6,7 @@ import TrashIconSVG from "../../assets/icons/trash.svg";
 import PlusIconSVG from "../../assets/icons/plus.svg";
 import RefreshIconSVG from "../../assets/icons/refresh-cw.svg";
 import CheckIconSVG from "../../assets/icons/check.svg";
+import DatePickerInput from "../DatePickerInput";
 
 // ============================================
 // HOOKS
@@ -466,6 +467,18 @@ const FilterConditionRow = memo(
         );
       }
       const inputBaseClasses = `w-full rounded-t border-0 border-b-2 transition-all ${inputSizeClasses}`;
+      if (selectedColumn?.type === "date") {
+        return (
+          <DatePickerInput
+            value={condition.value}
+            onChange={(v) => onUpdate(condition.id, { value: v })}
+            disabled={!condition.operator}
+            label={t("advancedFilters.value")}
+            t={t}
+            className={getInputClassesHelper(!condition.operator, inputBaseClasses)}
+          />
+        );
+      }
       return (
         <input
           type={getInputTypeHelper(selectedColumn)}
@@ -603,6 +616,18 @@ const FilterRow = memo(({ condition, columns, isFirst, onUpdate, onDelete, onLoa
       );
     }
     const inputBaseClasses = "w-full h-10 px-3 text-sm rounded-t border-0 border-b-2 transition-all";
+    if (selectedColumn?.type === "date") {
+      return (
+        <DatePickerInput
+          value={condition.value}
+          onChange={(v) => onUpdate(condition.id, { value: v })}
+          disabled={!condition.operator}
+          label={t("advancedFilters.value")}
+          t={t}
+          className={getInputClassesHelper(!condition.operator, inputBaseClasses)}
+        />
+      );
+    }
     return (
       <input
         type={getInputTypeHelper(selectedColumn)}

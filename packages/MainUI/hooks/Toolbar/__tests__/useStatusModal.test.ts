@@ -19,6 +19,11 @@ import { renderHook } from "@testing-library/react";
 import { toast } from "sonner";
 import { useStatusModal } from "../useStatusModal";
 
+const mockGetLabel = jest.fn((key: string) => key);
+jest.mock("@/contexts/language", () => ({
+  useLanguage: () => ({ getLabel: mockGetLabel }),
+}));
+
 jest.mock("sonner", () => ({
   toast: {
     success: jest.fn(),
@@ -33,6 +38,25 @@ const mockToastError = toast.error as jest.Mock;
 describe("useStatusModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("shows the text of a bare message code in the language of the user", () => {
+    mockGetLabel.mockImplementation((key) => (key === "OBUIAPP_ActionNotAllowed" ? "Action not allowed" : key));
+    const { result } = renderHook(() => useStatusModal());
+
+    result.current.showErrorModal("OBUIAPP_ActionNotAllowed");
+
+    expect(mockToastError.mock.calls[0][0].props.message).toBe("Action not allowed");
+  });
+
+  it("leaves a sentence, and a code the catalog does not know, as it is", () => {
+    const { result } = renderHook(() => useStatusModal());
+
+    result.current.showErrorModal("Something went wrong");
+    result.current.showErrorModal("UNKNOWN_Code");
+
+    expect(mockToastError.mock.calls[0][0].props.message).toBe("Something went wrong");
+    expect(mockToastError.mock.calls[1][0].props.message).toBe("UNKNOWN_Code");
   });
 
   it("makes the toast persistent and forwards onReload/reloadLabel when onReload is provided", () => {

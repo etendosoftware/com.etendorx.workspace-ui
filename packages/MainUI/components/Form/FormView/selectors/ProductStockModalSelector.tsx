@@ -1,21 +1,8 @@
+import { useTranslation } from "@/hooks/useTranslation";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { SelectSelector } from "./SelectSelector";
 import { useMemo } from "react";
 import { DATASOURCE_REFERENCE_CODES, PRODUCT_STOCK_VIEW_REFERENCE_IDS } from "@/utils/form/constants";
-
-const PRODUCT_SIMPLE_COLUMNS = [
-  { accessorKey: "searchKey", header: "Search Key" },
-  { accessorKey: "_identifier", header: "Product" },
-  { accessorKey: "standardPrice", header: "Unit Price" },
-  { accessorKey: "netListPrice", header: "List Price" },
-  { accessorKey: "uOM", header: "UOM" },
-];
-
-const PRODUCT_STOCK_COLUMNS = [
-  { accessorKey: "_identifier", header: "Product" },
-  { accessorKey: "storageBin", header: "Storage Bin" },
-  { accessorKey: "attributeSetValue", header: "Attribute Set Value" },
-];
 
 export const ProductStockModalSelector = ({
   field,
@@ -24,6 +11,7 @@ export const ProductStockModalSelector = ({
   field: Field;
   isReadOnly: boolean;
 }) => {
+  const { t } = useTranslation();
   const isStockView =
     field.selector?.datasourceName === "ProductStockView" ||
     (PRODUCT_STOCK_VIEW_REFERENCE_IDS as readonly string[]).includes(field.column?.referenceSearchKey ?? "");
@@ -50,7 +38,23 @@ export const ProductStockModalSelector = ({
     };
   }, [field, isStockView]);
 
-  const columns = isStockView ? PRODUCT_STOCK_COLUMNS : PRODUCT_SIMPLE_COLUMNS;
+  const columns = useMemo(
+    () =>
+      isStockView
+        ? [
+            { accessorKey: "_identifier", header: t("form.productStock.product") },
+            { accessorKey: "storageBin", header: t("form.productStock.storageBin") },
+            { accessorKey: "attributeSetValue", header: t("form.productStock.attributeSetValue") },
+          ]
+        : [
+            { accessorKey: "searchKey", header: t("form.productStock.searchKey") },
+            { accessorKey: "_identifier", header: t("form.productStock.product") },
+            { accessorKey: "standardPrice", header: t("form.productStock.unitPrice") },
+            { accessorKey: "netListPrice", header: t("form.productStock.listPrice") },
+            { accessorKey: "uOM", header: t("form.productStock.uom") },
+          ],
+    [isStockView, t]
+  );
 
   return (
     <SelectSelector

@@ -78,7 +78,7 @@ test.describe("Advanced Filters - Complete Test @smoke", () => {
     await clickOptionButton("=");
 
     await clickTabIndexZeroWithText("Value");
-    await page.locator('input[placeholder="Buscar..."]').first().fill("Spain");
+    await page.getByPlaceholder(/^(Search|Buscar)\.\.\.$/).first().fill("Spain");
     await clickOptionButton("Spain");
 
     await clickOptionButton("Apply filters");

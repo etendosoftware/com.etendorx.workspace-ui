@@ -18,28 +18,40 @@
 import { createFormat, DEFAULT_GROUPING_SIZE, DEFAULT_NUMERIC_MASK, toLocale } from "../format";
 
 describe("createFormat", () => {
-  it("derives en_US separators (decimal '.', grouping ',')", () => {
-    const format = createFormat("en_US");
+  it("derives the separators of an English (US) browser (decimal '.', grouping ',')", () => {
+    const format = createFormat();
     expect(format.defaultDecimalSymbol).toBe(".");
     expect(format.defaultGroupingSymbol).toBe(",");
   });
 
-  it("derives es_ES separators (decimal ',', grouping '.')", () => {
-    const format = createFormat("es_ES");
-    expect(format.defaultDecimalSymbol).toBe(",");
-    expect(format.defaultGroupingSymbol).toBe(".");
+  it("derives the separators of a Spanish (Spain) browser (decimal ',', grouping '.')", () => {
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+    try {
+      const format = createFormat();
+      expect(format.defaultDecimalSymbol).toBe(",");
+      expect(format.defaultGroupingSymbol).toBe(".");
+    } finally {
+      languages.mockRestore();
+    }
   });
 
   it("exposes the standard grouping size and numeric mask", () => {
-    const format = createFormat("en_US");
+    const format = createFormat();
     expect(format.defaultGroupingSize).toBe(DEFAULT_GROUPING_SIZE);
     expect(format.defaultNumericMask).toBe(DEFAULT_NUMERIC_MASK);
   });
 
-  it("falls back to en-US defaults when no language is given", () => {
-    const format = createFormat(null);
-    expect(format.defaultDecimalSymbol).toBe(".");
-    expect(format.defaultGroupingSymbol).toBe(",");
+  it("falls back to the installation format when the browser gives no regional settings", () => {
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue([]);
+    const language = jest.spyOn(window.navigator, "language", "get").mockReturnValue("");
+    try {
+      const format = createFormat();
+      expect(format.defaultDecimalSymbol).toBe(".");
+      expect(format.defaultGroupingSymbol).toBe(",");
+    } finally {
+      languages.mockRestore();
+      language.mockRestore();
+    }
   });
 });
 

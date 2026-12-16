@@ -17,24 +17,20 @@
 
 import type { TranslateFunction } from "./types";
 import { useCallback } from "react";
-import translations, { DEFAULT_LANGUAGE } from "@workspaceui/componentlibrary/src/locales";
+import translations from "@workspaceui/componentlibrary/src/locales";
 import { useLanguage } from "../contexts/language";
-import { toLocalizedMessageKey, toMessageKey } from "../utils/messageKey";
+import { toMessageKey } from "../utils/messageKey";
 
-export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
-  const { language, getLabel } = useLanguage();
+export const useTranslation = () => {
+  const { getLabel } = useLanguage();
 
   const t = useCallback<TranslateFunction>(
     (key) => {
-      // The text of the backend (AD_MESSAGE) comes first: the message of the language of the user, then the base
-      // one; the catalogs of the code are the fallback while the backend texts are not loaded
-      // Without a language provider (isolated renders) there is no backend dictionary
+      // Like in Classic, the text is the backend message (AD_MESSAGE) in the language of the user, which is the base
+      // one when the language has no translation (AD_MESSAGE_TRL). The catalog of the code only has the base text and
+      // stands in while the backend texts are not loaded. Without a language provider (isolated renders) there is no
+      // backend dictionary
       if (getLabel) {
-        const localizedKey = toLocalizedMessageKey(key, language ?? undefined);
-        const localizedText = localizedKey ? getLabel(localizedKey) : undefined;
-        if (localizedKey && localizedText !== localizedKey) {
-          return localizedText as string;
-        }
         const messageKey = toMessageKey(key);
         const backendText = getLabel(messageKey);
         if (backendText !== messageKey) {
@@ -43,7 +39,7 @@ export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
       }
 
       const keys = key.split(".");
-      let value: unknown = translations[language ?? defaultLanguage ?? DEFAULT_LANGUAGE];
+      let value: unknown = translations.en_US;
 
       for (const k of keys) {
         if (typeof value !== "object" || value === null || !(k in value)) {
@@ -58,7 +54,7 @@ export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
 
       return value;
     },
-    [language, defaultLanguage, getLabel]
+    [getLabel]
   );
 
   return { t };

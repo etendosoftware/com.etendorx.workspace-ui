@@ -111,11 +111,12 @@ export class DateFilter {
     await expect(this.dialog).toBeHidden();
   }
 
-  /** An ISO date as the browser shows and reads it (the user's format: "07/01/2011" in en-US). */
+  /**
+   * An ISO date as the UI shows and reads it: the pattern of the installation (`dateFormat.java`, `dd-MM-yyyy`), the
+   * same as Classic, whatever the regional settings of the browser. "2011-07-01" is "01-07-2011".
+   */
   async browserDate(iso: string): Promise<string> {
-    return this.page.evaluate(([year, month, day]) => {
-      const options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
-      return new Intl.DateTimeFormat(undefined, options).format(new Date(year, month - 1, day));
-    }, isoParts(iso));
+    const [year, month, day] = isoParts(iso);
+    return `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${year}`;
   }
 }

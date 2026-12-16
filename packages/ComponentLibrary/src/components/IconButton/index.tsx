@@ -73,6 +73,7 @@ const IconButton = ({
   disabled:bg-transparent
   disabled:text-(--color-transparent-neutral-30)
   disabled:cursor-not-allowed
+  disabled:[&_img]:opacity-30
   rounded-full
   text-(--color-baseline-70)
   bg-(--color-baseline-0)

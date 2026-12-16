@@ -23,7 +23,6 @@ import type { EntityData } from "@workspaceui/api-client/src/api/types";
 import type { Column } from "@workspaceui/api-client/src/api/types";
 import { isEntityReference } from "@workspaceui/api-client/src/utils/metadata";
 import { formatNumber, getFieldReference } from "@/utils";
-import { useLanguage } from "@/contexts/language";
 import Tag from "@workspaceui/componentlibrary/src/components/Tag";
 import { isColorString, getContrastTextColor } from "@/utils/color/utils";
 import { FIELD_REFERENCE_CODES, isNumericReference } from "@/utils/form/constants";
@@ -224,8 +223,7 @@ export const resolveColumnFilterState = (
 const getNumericCellText = (
   cell: MRT_Cell<EntityData, unknown> | undefined,
   row: { original: EntityData } | undefined,
-  column: Column,
-  language: string | undefined
+  column: Column
 ): string => {
   let value = cell?.getValue();
   if (value === undefined || value === null) {
@@ -234,7 +232,7 @@ const getNumericCellText = (
   const isNumber = typeof value === "number" || (typeof value === "string" && value.trim() !== "");
   const numeric = isNumber ? Number(value) : Number.NaN;
   if (!Number.isNaN(numeric)) {
-    return formatNumber(numeric, language, column.column?.reference, column.column?.valueFormat);
+    return formatNumber(numeric, column.column?.reference, column.column?.valueFormat);
   }
   return value == null ? "" : String(value);
 };
@@ -251,8 +249,7 @@ export { NUMERIC_HEADER_CELL_PROPS } from "@/utils/table/numericAlignment";
 const withNumericCell = (
   columnConfig: Column,
   column: Column,
-  isReference: boolean,
-  language: string | undefined
+  isReference: boolean
 ): Column => {
   if (!isNumericReference(column.column?.reference) || isReference) {
     return columnConfig;
@@ -262,7 +259,7 @@ const withNumericCell = (
     // The header follows its values; MRT merges this shallowly with the grid-level header props.
     muiTableHeadCellProps: NUMERIC_HEADER_CELL_PROPS,
     Cell: ({ cell, row }: { cell: MRT_Cell<EntityData, unknown>; row: { original: EntityData } }) => (
-      <span className={NUMERIC_CELL_CLASSES}>{getNumericCellText(cell, row, column, language)}</span>
+      <span className={NUMERIC_CELL_CLASSES}>{getNumericCellText(cell, row, column)}</span>
     ),
   };
 };
@@ -280,7 +277,6 @@ export const useColumns = (tab: Tab, options?: UseColumnsOptions) => {
     characteristicsContext,
   } = options || {};
   const { t } = useTranslation();
-  const { language } = useLanguage();
 
   const columns = useMemo(() => {
     // Grid columns follow AD_Field.Grid_Seqno (falling back to seqNo), like Etendo Classic.
@@ -357,7 +353,7 @@ export const useColumns = (tab: Tab, options?: UseColumnsOptions) => {
         };
       }
 
-      columnConfig = withNumericCell(columnConfig, column, isReference, language ?? undefined);
+      columnConfig = withNumericCell(columnConfig, column, isReference);
 
       // Reference columns with navigation
       if (isReference) {
@@ -652,7 +648,6 @@ export const useColumns = (tab: Tab, options?: UseColumnsOptions) => {
     onLoadMoreFilterOptions,
     tableColumnFilters,
     tab.window,
-    language,
     characteristicsContext,
   ]);
 

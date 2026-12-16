@@ -83,6 +83,7 @@ import { buildBaseCriteria, resolveParentFieldName } from "@/utils/criteriaUtils
 import { isSrOneToOneExtension } from "@/utils/window/utils";
 import { parseColumns } from "@/utils/tableColumns";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
+import { keepKnownSorts } from "@/utils/table/knownSorts";
 
 interface UseTableDataParams {
   isTreeMode: boolean;
@@ -440,17 +441,21 @@ export const useTableData = ({
   // Helper to resolve the column ids of the sorts to the properties the datasource sorts by
   const resolveSorts = useCallback(
     (sorts: readonly GroupingSort[]): GroupingSort[] =>
-      sorts.map((sort) => ({ id: resolveSortField(sort.id), desc: sort.desc })),
-    [resolveSortField]
+      keepKnownSorts(sorts, Object.values(tab.fields)).map((sort) => ({
+        id: resolveSortField(sort.id),
+        desc: sort.desc,
+      })),
+    [resolveSortField, tab.fields]
   );
 
   // Helper to apply sort options to query: every sorted column, in order, so the
   // server returns the rows as the grid (and the CSV export) shows them.
   const applySortToOptions = useCallback(
     (options: DatasourceOptions, sorts: readonly GroupingSort[]) => {
-      if (sorts.length === 0) return;
+      const known = resolveSorts(sorts);
+      if (known.length === 0) return;
 
-      options.sortBy = buildMultiSortBy(resolveSorts(sorts));
+      options.sortBy = buildMultiSortBy(known);
       options.isSorting = true;
     },
     [resolveSorts]

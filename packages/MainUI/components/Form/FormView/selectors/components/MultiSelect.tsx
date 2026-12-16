@@ -117,13 +117,14 @@ const MultiSelect = memo(function MultiSelectCmp({
   onLoadMore,
   loading = false,
   hasMore = true,
-  placeholder = "Select options...",
+  placeholder: placeholderProp,
   maxHeight = 240,
   enableTextFilterLogic = false,
   isReadOnly = false,
   minSearchChars = 0,
 }: MultiSelectProps) {
   const { t } = useTranslation();
+  const placeholder = placeholderProp ?? t("common.selectOptions");
   const [searchTerm, setSearchTerm] = useState("");
   const [isDebouncing, setIsDebouncing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);

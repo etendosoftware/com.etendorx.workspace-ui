@@ -17,11 +17,14 @@
 
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { useFormContext, useWatch } from "react-hook-form";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import ClockIcon from "@workspaceui/componentlibrary/src/assets/icons/clock.svg";
 import { getTimeFormatters } from "@/utils/date/utils";
 import { getInputClassNames, getButtonClassNames, getLabelClassNames } from "@/utils/date/constants";
 import { NOT_TABBABLE } from "@/utils/form/focus";
+import { useTranslation } from "@/hooks/useTranslation";
+import DateTimePicker from "@workspaceui/componentlibrary/src/components/DateTimePicker";
+import { formatTimeText, parseTypedTime } from "@/utils/date/typedDateTime";
 
 interface TimeSelectorProps {
   field: Field;
@@ -34,6 +37,7 @@ interface TimeSelectorProps {
 }
 
 export const TimeSelector = ({ field, isReadOnly, error, helperText, label, absolute = false }: TimeSelectorProps) => {
+  const { t } = useTranslation();
   const { setValue, formState } = useFormContext();
   const [isFocused, setIsFocused] = useState(false);
   const fieldName = field.hqlName;
@@ -56,19 +60,56 @@ export const TimeSelector = ({ field, isReadOnly, error, helperText, label, abso
     setDisplayValue(toDisplay(String(formValue)));
   }, [formValue, toDisplay]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const timeValue = e.target.value; // "HH:MM:SS" or "HH:MM"
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [invalidText, setInvalidText] = useState(false);
+  const translate = t as (key: string) => string;
 
-    // Update display immediately
-    setDisplayValue(timeValue);
-
+  // Writes a time ("HH:mm:ss", or "" to clear it) into the form
+  const commitTime = (timeValue: string) => {
+    setInvalidText(false);
     if (!timeValue) {
+      setDisplayValue("");
       setValue(fieldName, null, { shouldDirty: true, shouldValidate: true });
       return;
     }
-
+    setDisplayValue(timeValue);
     setValue(fieldName, toPayload(timeValue), { shouldDirty: true, shouldValidate: true });
   };
+
+  const commitText = (text: string) => {
+    if (!text.trim()) return commitTime("");
+    const time = parseTypedTime(text);
+    if (!time) {
+      setInvalidText(true);
+      return;
+    }
+    commitTime(formatTimeText(time.hours, time.minutes, time.seconds));
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setInvalidText(false);
+    setDisplayValue(e.target.value);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      commitText(e.currentTarget.value);
+    } else if (e.altKey && e.key === "ArrowDown" && !isReadOnly) {
+      e.preventDefault();
+      setIsPickerOpen(true);
+    }
+  };
+
+  const handlePickerChange = (date: Date | null) => {
+    commitTime(date ? formatTimeText(date.getHours(), date.getMinutes(), date.getSeconds()) : "");
+  };
+
+  const pickerValue = useMemo(() => {
+    const time = parseTypedTime(displayValue);
+    return time ? new Date(2000, 0, 1, time.hours, time.minutes, time.seconds) : null;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: read once each time the picker opens
+  }, [isPickerOpen]);
 
   const inputClassNames = useMemo(
     () => getInputClassNames({ isFocused, isReadOnly, hasError }),
@@ -80,11 +121,7 @@ export const TimeSelector = ({ field, isReadOnly, error, helperText, label, abso
   const labelClassNames = useMemo(() => getLabelClassNames({ isFocused, isReadOnly }), [isFocused, isReadOnly]);
 
   const handleIconClick = () => {
-    if (!isReadOnly) {
-      const input = document.getElementById(fieldName) as HTMLInputElement;
-      input?.showPicker();
-      input?.focus();
-    }
+    if (!isReadOnly) setIsPickerOpen((open) => !open);
   };
 
   return (
@@ -97,30 +134,55 @@ export const TimeSelector = ({ field, isReadOnly, error, helperText, label, abso
       )}
       <div className={`relative flex items-center w-full ${isReadOnly ? "pointer-events-none" : ""}`}>
         <input
-          type="time"
-          step="1" // Enable seconds
+          ref={inputRef}
+          type="text"
           id={fieldName}
           value={displayValue}
+          placeholder="hh:mm:ss"
           onChange={handleChange}
+          onKeyDown={handleKeyDown}
           onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
+          onBlur={(e) => {
+            setIsFocused(false);
+            if (!isReadOnly) commitText(e.currentTarget.value);
+          }}
+          aria-haspopup="dialog"
           readOnly={isReadOnly}
           disabled={isReadOnly}
           className={inputClassNames}
           aria-label={field.name}
-          aria-invalid={hasError}
+          aria-invalid={hasError || invalidText}
         />
 
         <button
           type="button"
           onClick={handleIconClick}
+          aria-label={`${t("common.openTimePicker")} (${field.name})`}
           className={buttonClassNames}
           disabled={isReadOnly}
           tabIndex={NOT_TABBABLE}>
           <ClockIcon fill="currentColor" className="h-5 w-5" data-testid={"ClockIcon__" + field.id} />
         </button>
+        {isPickerOpen && (
+          <DateTimePicker
+            mode="time"
+            value={pickerValue}
+            anchorEl={inputRef.current}
+            onChange={handlePickerChange}
+            onClose={() => setIsPickerOpen(false)}
+            t={translate}
+            label={field.name}
+          />
+        )}
       </div>
-      {(helperText || fieldError?.message) && (
+      {invalidText && (
+        <div className="h-0">
+          <p role="alert" className="text-xs mt-1 text-red-500">
+            {translate("datePicker.invalidTime")}
+          </p>
+        </div>
+      )}
+      {!invalidText && (helperText || fieldError?.message) && (
         <div className="h-0">
           <p className={`text-xs mt-1 ${hasError ? "text-red-500" : "text-baseline-60"}`}>
             {helperText || (fieldError?.message as string)}

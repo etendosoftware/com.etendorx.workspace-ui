@@ -17,42 +17,24 @@
 
 import translations, { DEFAULT_LANGUAGE } from "../index";
 
-const sortedKeys = (section: object) => Object.keys(section).sort((a, b) => a.localeCompare(b));
-
 describe("locales/index", () => {
   it("should export DEFAULT_LANGUAGE as en_US", () => {
     expect(DEFAULT_LANGUAGE).toBe("en_US");
   });
 
-  it("should export translations object with es_ES and en_US", () => {
-    expect(translations).toHaveProperty("es_ES");
-    expect(translations).toHaveProperty("en_US");
-  });
-
-  it("should have es_ES translations", () => {
-    expect(translations.es_ES).toBeDefined();
-    expect(typeof translations.es_ES).toBe("object");
-  });
-
-  it("should have en_US translations", () => {
-    expect(translations.en_US).toBeDefined();
+  // Like in Classic, the text in any other language is the backend message of that language, not a catalog of the code
+  it("should only have the base catalog, in English", () => {
+    expect(Object.keys(translations)).toEqual(["en_US"]);
     expect(typeof translations.en_US).toBe("object");
   });
 
-  it.each(["en_US", "es_ES"] as const)("should translate the linked items empty message in %s", (language) => {
-    expect(translations[language].forms.sections.noLinkedItems).toEqual(expect.any(String));
-    expect(translations[language].forms.sections.noLinkedItems).not.toHaveLength(0);
+  it("should have the linked items empty message", () => {
+    expect(translations.en_US.forms.sections.noLinkedItems).toEqual(expect.any(String));
+    expect(translations.en_US.forms.sections.noLinkedItems).not.toHaveLength(0);
   });
 
-  it("should define the same auditTrail keys in every language", () => {
-    const enKeys = sortedKeys(translations.en_US.auditTrail);
-    expect(enKeys).toEqual(["openPopup", "popupBlocked", "selectOneRecord"]);
-    expect(sortedKeys(translations.es_ES.auditTrail)).toEqual(enKeys);
-  });
-
-  it("should define the same print keys in every language", () => {
-    const enKeys = sortedKeys(translations.en_US.print);
-    expect(enKeys).toEqual(["openPopup", "popupBlocked"]);
-    expect(sortedKeys(translations.es_ES.print)).toEqual(enKeys);
+  it("should define the auditTrail and print keys", () => {
+    expect(Object.keys(translations.en_US.auditTrail).sort()).toEqual(["openPopup", "popupBlocked", "selectOneRecord"]);
+    expect(Object.keys(translations.en_US.print).sort()).toEqual(["openPopup", "popupBlocked"]);
   });
 });

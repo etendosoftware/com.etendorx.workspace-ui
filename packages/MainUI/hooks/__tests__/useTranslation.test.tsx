@@ -10,33 +10,28 @@ const labelsOf =
     labels[key] ?? key;
 
 describe("useTranslation", () => {
-  it("uses the message of the language of the user first", () => {
+  // Like in Classic: the backend answers the message in the language of the user (AD_MESSAGE_TRL), or the base one
+  it("uses the text the backend answers for the message", () => {
+    mockUseLanguage.mockReturnValue({
+      language: "es_ES",
+      getLabel: labelsOf({ ETMETA_login_title: "Iniciar sesión" }),
+    });
+
+    expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Iniciar sesión");
+  });
+
+  it("does not look for a message of its own for the language: the base message is the text without a translation", () => {
     mockUseLanguage.mockReturnValue({
       language: "es_ES",
       getLabel: labelsOf({ ETMETA_login_title: "Log In", ETMETA_ES_login_title: "Iniciar sesión" }),
     });
 
-    expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Iniciar sesión");
-  });
-
-  it("uses the base message in English", () => {
-    mockUseLanguage.mockReturnValue({
-      language: "en_US",
-      getLabel: labelsOf({ ETMETA_login_title: "Log In", ETMETA_ES_login_title: "Iniciar sesión" }),
-    });
-
     expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Log In");
   });
 
-  it("uses the base message when the language has none of its own", () => {
-    mockUseLanguage.mockReturnValue({ language: "es_ES", getLabel: labelsOf({ ETMETA_login_title: "Log In" }) });
-
-    expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Log In");
-  });
-
-  it("falls back to the catalog of the code when the backend has no message", () => {
+  it("falls back to the base text of the catalog of the code, never to another language", () => {
     mockUseLanguage.mockReturnValue({ language: "es_ES", getLabel: labelsOf({}) });
 
-    expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Iniciar sesión");
+    expect(renderHook(() => useTranslation()).result.current.t("login.title")).toBe("Login");
   });
 });

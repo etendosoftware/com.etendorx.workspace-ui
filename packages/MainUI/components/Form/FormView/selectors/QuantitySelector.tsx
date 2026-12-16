@@ -2,7 +2,7 @@ import type { Field } from "@workspaceui/api-client/src/api/types";
 import { TextInput } from "./components/TextInput";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useCallback, useState, useEffect } from "react";
-import { useLanguage } from "@/contexts/language";
+import { getRegionalDecimalSeparator } from "@/utils/regionalFormat";
 import { validateNumber } from "@workspaceui/componentlibrary/src/utils/quantitySelectorUtil";
 import { useTranslation } from "@/hooks/useTranslation";
 import { evaluateMathExpression, isMathExpression, sanitizeMathExpression } from "@/utils/form/mathExpression";
@@ -18,7 +18,6 @@ interface QuantitySelectorProps {
 
 export const QuantitySelector = ({ field, min, max, allowNegative = false, isReadOnly }: QuantitySelectorProps) => {
   const { setValue } = useFormContext();
-  const { language } = useLanguage();
   const { t } = useTranslation();
   const fieldName = field.hqlName;
   const formValue = useWatch({ name: fieldName });
@@ -27,9 +26,7 @@ export const QuantitySelector = ({ field, min, max, allowNegative = false, isRea
   // Message of the last expression that could not be evaluated or is not allowed in this field.
   const [entryError, setEntryError] = useState<string | undefined>(undefined);
 
-  const getDecimalSeparator = useCallback(() => {
-    return language === "es_ES" ? "," : ".";
-  }, [language]);
+  const getDecimalSeparator = useCallback(() => getRegionalDecimalSeparator(), []);
 
   const normalizeDecimalInput = useCallback((value: string): string => {
     return value.replace(",", ".");

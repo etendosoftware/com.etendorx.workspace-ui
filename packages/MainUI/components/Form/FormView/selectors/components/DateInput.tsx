@@ -21,6 +21,7 @@ import CalendarIcon from "../../../../../../ComponentLibrary/src/assets/icons/ca
 import { formatClassicDate, getLocaleDatePlaceholder } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import { autocompleteDate, toLocalIsoDate } from "@/utils/dateAutocomplete";
 import { useTranslation } from "@/hooks/useTranslation";
+import DateTimePicker from "@workspaceui/componentlibrary/src/components/DateTimePicker";
 import { NOT_TABBABLE } from "@/utils/form/focus";
 import {
   getInputClassNames,
@@ -43,30 +44,32 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
     const { t } = useTranslation();
     const inputRef = useRef<HTMLInputElement>(null);
     const hiddenDateInputRef = useRef<HTMLInputElement | null>(null);
+    // The text field the user sees: the picker hangs from it and gives the focus back to it
+    const visibleInputRef = useRef<HTMLInputElement | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const [isFocused, setIsFocused] = useState(false);
     const [displayValue, setDisplayValue] = useState<string>("");
     const isTypingRef = useRef(false);
+    const [invalidText, setInvalidText] = useState(false);
 
     const datePlaceholder = useMemo(() => getLocaleDatePlaceholder(), []);
 
     const labelClassNames = useMemo(() => getLabelClassNames({ isFocused, isReadOnly }), [isFocused, isReadOnly]);
 
     const inputClassNames = useMemo(
-      () => getInputClassNames({ isFocused, isReadOnly, hasError: error }),
-      [error, isFocused, isReadOnly]
+      () => getInputClassNames({ isFocused, isReadOnly, hasError: error || invalidText }),
+      [error, invalidText, isFocused, isReadOnly]
     );
 
     const buttonClassNames = useMemo(() => getButtonClassNames({ isFocused }), [isFocused]);
 
-    const helperTextClassNames = useMemo(() => getHelperTextClassNames({ hasError: error }), [error]);
+    const [isPickerOpen, setIsPickerOpen] = useState(false);
 
     const handleCalendarClick = useCallback(() => {
-      if (!isReadOnly && hiddenDateInputRef.current) {
-        hiddenDateInputRef.current.showPicker();
-        hiddenDateInputRef.current.focus();
-      }
+      if (!isReadOnly) setIsPickerOpen((open) => !open);
     }, [isReadOnly]);
+
+    const handlePickerClose = useCallback(() => setIsPickerOpen(false), []);
 
     const handleRef = useCallback(
       (node: HTMLInputElement | null) => {
@@ -101,12 +104,14 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
           setNativeInputValue(isoDate);
         }
 
+        setInvalidText(false);
         setDisplayValue(formatClassicDate(isoDate, false));
       },
       [setNativeInputValue]
     );
 
     const handleInvalidDateInput = useCallback(() => {
+      setInvalidText(true);
       if (hiddenDateInputRef.current?.value) {
         setNativeInputValue("");
       }
@@ -117,6 +122,29 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
         setNativeInputValue("");
       }
     }, [setNativeInputValue]);
+
+    const handlePickerChange = useCallback(
+      (date: Date | null) => {
+        if (date) {
+          handleValidDateInput(toLocalIsoDate(date));
+        } else {
+          setDisplayValue("");
+          handleEmptyInput();
+        }
+      },
+      [handleValidDateInput, handleEmptyInput]
+    );
+
+    // Alt+Down opens the calendar from the text field, as the browser's own control does
+    const handleDisplayInputKeyDown = useCallback(
+      (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.altKey && e.key === "ArrowDown" && !isReadOnly) {
+          e.preventDefault();
+          setIsPickerOpen(true);
+        }
+      },
+      [isReadOnly]
+    );
 
     const handleBlur = useCallback(
       (e: React.FocusEvent<HTMLInputElement>) => {
@@ -179,14 +207,18 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
     }, [labelClassNames, label, name, field.isMandatory]);
 
     const renderHelperText = useCallback(() => {
-      if (!helperText) return null;
+      // A typed text that is not a date is reported by the application, in the language of the session
+      const message = helperText || (invalidText ? (t as (key: string) => string)("dateModal.invalidDate") : "");
+      if (!message) return null;
 
       return (
         <div className="h-0">
-          <p className={helperTextClassNames}>{helperText}</p>
+          <p role={invalidText ? "alert" : undefined} className={getHelperTextClassNames({ hasError: error || invalidText })}>
+            {message}
+          </p>
         </div>
       );
-    }, [helperText, helperTextClassNames]);
+    }, [helperText, invalidText, error, t]);
 
     const handleDisplayInputFocus = useCallback(() => {
       setIsFocused(true);
@@ -196,6 +228,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
       (e: React.ChangeEvent<HTMLInputElement>) => {
         const newValue = e.target.value;
         setDisplayValue(newValue);
+        setInvalidText(false);
 
         // Attempt to autocomplete the date as the user types
         const date = autocompleteDate(newValue, datePlaceholder);
@@ -221,6 +254,13 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
       [datePlaceholder, setNativeInputValue]
     );
 
+    const pickerValue = useMemo(() => {
+      const iso = currentValue || hiddenDateInputRef.current?.value || "";
+      const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+      return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+      // biome-ignore lint/correctness/useExhaustiveDependencies: recomputed each time the picker opens
+    }, [currentValue, isPickerOpen]);
+
     const handleHiddenDateChange = useCallback(
       (e: React.ChangeEvent<HTMLInputElement>) => {
         props.onChange?.(e);
@@ -241,6 +281,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
         <div className={`relative flex items-center w-full ${isReadOnly ? "pointer-events-none" : ""}`}>
           {/* Visible text input showing formatted date */}
           <input
+            ref={visibleInputRef}
             type="text"
             id={name}
             value={displayValue}
@@ -252,6 +293,8 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             onFocus={handleDisplayInputFocus}
             onBlur={handleBlur}
             onChange={handleDisplayInputChange}
+            onKeyDown={handleDisplayInputKeyDown}
+            aria-haspopup="dialog"
             aria-label={field.name}
             aria-readonly={isReadOnly || true}
             aria-required={field.isMandatory}
@@ -286,6 +329,17 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             <CalendarIcon fill={"currentColor"} className="h-5 w-5" data-testid="CalendarIcon__417e7f" />
           </button>
         </div>
+        {isPickerOpen && (
+          <DateTimePicker
+            mode="date"
+            value={pickerValue}
+            anchorEl={visibleInputRef.current}
+            onChange={handlePickerChange}
+            onClose={handlePickerClose}
+            t={t as (key: string) => string}
+            label={field.name}
+          />
+        )}
         {renderHelperText()}
       </div>
     );

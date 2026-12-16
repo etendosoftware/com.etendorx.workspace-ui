@@ -19,7 +19,8 @@ const MOVEMENT_DATE = "Movement Date";
  */
 const TRANSACTIONS_DEFAULT_SORT = "movementDate";
 /** Ending date of the open average costing of the sample Laptop, the one its transactions belong to. */
-const OPEN_COSTING_ENDING_DATE = "12/31/9999";
+// As the installation writes it (dateFormat.java: dd-MM-yyyy)
+const OPEN_COSTING_ENDING_DATE = "31-12-9999";
 
 /** Order-by clauses of the tabs (AD_Tab.HQLOrderByClause), sent untouched as in classic. */
 const CLAUSE = {

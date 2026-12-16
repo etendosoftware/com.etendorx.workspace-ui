@@ -110,7 +110,7 @@ export const AddAttachmentModal = ({
         {recordIdentifier && (
           <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
             <Typography variant="caption" className="text-gray-600 block mb-1" data-testid="Typography__746543">
-              Uploading to record:
+              {t("forms.attachments.uploadingToRecord")}
             </Typography>
             <Typography variant="body2" className="font-medium text-gray-900" data-testid="Typography__746543">
               {recordIdentifier}

@@ -56,6 +56,7 @@ import { useFocusContext } from "@/contexts/focus";
 import { useGridShortcuts } from "./hooks/useGridShortcuts";
 import { useRowKeyboardNavigation } from "./hooks/useRowKeyboardNavigation";
 import { TableErrorDisplay } from "./TableErrorDisplay";
+import { useTableLocalization } from "@/hooks/table/useTableLocalization";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useTabContext } from "@/contexts/tab";
 import { useTopBarSlots } from "@/contexts/TitleActionsSlot";
@@ -3054,7 +3055,7 @@ const DynamicTable = ({
     // Add actions column as the first column
     const actionsColumn = {
       id: COLUMN_NAMES.ACTIONS,
-      header: "Actions",
+      header: t("table.mrt.actions"),
       accessorFn: () => "", // Actions column doesn't need data
       columnName: COLUMN_NAMES.ACTIONS,
       name: COLUMN_NAMES.ACTIONS,
@@ -3699,6 +3700,7 @@ const DynamicTable = ({
   // Memoize displayColumnDefOptions
   const displayColumnDefOptions = useMemo(() => getDisplayColumnDefOptions({ shouldUseTreeMode }), [shouldUseTreeMode]);
 
+  const tableLocalization = useTableLocalization();
   const table = useMaterialReactTable<EntityData>({
     muiTablePaperProps,
     muiTableHeadCellProps: muiTableHeadCellPropsWithContextMenu,
@@ -3716,6 +3718,7 @@ const DynamicTable = ({
     enableMultiRowSelection: true,
     muiSelectAllCheckboxProps,
     positionToolbarAlertBanner: "none",
+    localization: tableLocalization,
     muiTableBodyRowProps: rowProps,
     muiTableContainerProps,
     enablePagination: false,

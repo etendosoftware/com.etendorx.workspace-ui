@@ -10,7 +10,7 @@ test.describe("Login Tests - Etendo @smoke", () => {
     // Verify login elements
     await expect(page.locator("#username")).toBeVisible();
     await expect(page.locator("#password")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Log In" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
 
     // Check that fields are empty
     await expect(page.locator("#username")).toHaveValue("");
@@ -22,7 +22,7 @@ test.describe("Login Tests - Etendo @smoke", () => {
 
     // Verify that the main interface loaded
     await expect(page.locator("body")).toBeVisible();
-    await expect(page.locator("body")).not.toContainText("Log In");
+    await expect(page.getByRole("button", { name: "Login" })).toHaveCount(0);
   });
 
   test("should handle invalid credentials", async ({ page }) => {
@@ -31,7 +31,7 @@ test.describe("Login Tests - Etendo @smoke", () => {
     await page.locator("#username").waitFor({ state: "visible", timeout: 10_000 });
     await page.locator("#username").fill("invalid");
     await page.locator("#password").fill("invalid");
-    await page.getByRole("button", { name: "Log In" }).click();
+    await page.getByRole("button", { name: "Login" }).click();
 
     // Verify that the error message is displayed
     await expect(page.getByText("Login failed")).toBeVisible({ timeout: 10_000 });

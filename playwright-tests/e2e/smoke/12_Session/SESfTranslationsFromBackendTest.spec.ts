@@ -56,7 +56,7 @@ test.describe("Translations - the texts come from the backend @smoke @session", 
       await page.goto("/");
 
       // The texts of the application are the fallback: the user can still log in
-      await expect(page.getByRole("button", { name: "Log In" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
     });
   });
 
