@@ -22,7 +22,7 @@ import { ToastContent } from "@/components/ToastContent";
 import { useLanguage } from "@/contexts/language";
 
 /** An `AD_MESSAGE` search key on its own, such as `OBUIAPP_ActionNotAllowed`: the server sends it when it has no text. */
-const MESSAGE_CODE = /^[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+$/;
+const MESSAGE_CODE = /^[A-Za-z][A-Za-z0-9]*_\w+$/;
 
 interface ConfirmOptions {
   confirmText: string;

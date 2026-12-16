@@ -234,6 +234,9 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
       const isSelected = selectedDay ? sameDay(date, selectedDay) : false;
       const isToday = sameDay(date, today);
       const isFocused = sameDay(date, focusedDay);
+      let dayColors = "text-gray-700 hover:bg-gray-100";
+      if (isSelected) dayColors = "bg-blue-700 font-medium text-white hover:bg-blue-800";
+      else if (outside) dayColors = "text-gray-400 hover:bg-gray-50";
       cells.push(
         <button
           key={toISODate(date)}
@@ -246,13 +249,7 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
           aria-current={isToday ? "date" : undefined}
           aria-label={formatter.format(date)}
           onClick={() => pickDay(date)}
-          className={`h-8 w-8 rounded-full text-sm transition-colors ${
-            isSelected
-              ? "bg-blue-700 font-medium text-white hover:bg-blue-800"
-              : outside
-                ? "text-gray-400 hover:bg-gray-50"
-                : "text-gray-700 hover:bg-gray-100"
-          } ${isToday && !isSelected ? "ring-1 ring-blue-700 font-bold text-blue-700" : ""}`}>
+          className={`h-8 w-8 rounded-full text-sm transition-colors ${dayColors} ${isToday && !isSelected ? "ring-1 ring-blue-700 font-bold text-blue-700" : ""}`}>
           {date.getDate()}
         </button>
       );
@@ -260,9 +257,12 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
     return cells;
   };
 
-  const title = t(
-    mode === "date" ? "datePicker.dateDialog" : mode === "time" ? "datePicker.timeDialog" : "datePicker.dateTimeDialog"
-  );
+  const TITLE_KEYS = {
+    date: "datePicker.dateDialog",
+    time: "datePicker.timeDialog",
+    datetime: "datePicker.dateTimeDialog",
+  } as const;
+  const title = t(TITLE_KEYS[mode as keyof typeof TITLE_KEYS] ?? TITLE_KEYS.datetime);
 
   return createPortal(
     <div

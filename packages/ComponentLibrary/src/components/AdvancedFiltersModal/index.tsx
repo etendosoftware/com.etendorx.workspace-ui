@@ -969,11 +969,14 @@ const TableFilter = ({ columns, onApplyFilters, onClear, onLoadOptions, initialF
     onApplyFilters(result);
   };
 
-  const selectTexts = {
-    search: t("advancedFilters.search"),
-    noOptions: t("advancedFilters.noOptions"),
-    select: t("advancedFilters.select"),
-  };
+  const selectTexts = useMemo(
+    () => ({
+      search: t("advancedFilters.search"),
+      noOptions: t("advancedFilters.noOptions"),
+      select: t("advancedFilters.select"),
+    }),
+    [t]
+  );
 
   return (
     <SelectTextsContext.Provider value={selectTexts}>

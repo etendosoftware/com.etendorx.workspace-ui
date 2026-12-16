@@ -26,7 +26,8 @@ describe("useTableLocalization", () => {
   it("asks for every text of the table library through the translation function", () => {
     const { result } = renderHook(() => useTableLocalization());
 
-    expect(Object.keys(result.current).sort()).toEqual(Object.keys(MRT_Localization_EN).sort());
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    expect(Object.keys(result.current).sort(byName)).toEqual(Object.keys(MRT_Localization_EN).sort(byName));
     expect(result.current.toggleFullScreen).toBe("T:table.mrt.toggleFullScreen");
     expect(result.current.sortByColumnDesc).toBe("T:table.mrt.sortByColumnDesc");
   });

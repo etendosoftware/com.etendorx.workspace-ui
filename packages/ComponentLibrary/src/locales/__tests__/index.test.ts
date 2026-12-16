@@ -34,7 +34,12 @@ describe("locales/index", () => {
   });
 
   it("should define the auditTrail and print keys", () => {
-    expect(Object.keys(translations.en_US.auditTrail).sort()).toEqual(["openPopup", "popupBlocked", "selectOneRecord"]);
-    expect(Object.keys(translations.en_US.print).sort()).toEqual(["openPopup", "popupBlocked"]);
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    expect(Object.keys(translations.en_US.auditTrail).sort(byName)).toEqual([
+      "openPopup",
+      "popupBlocked",
+      "selectOneRecord",
+    ]);
+    expect(Object.keys(translations.en_US.print).sort(byName)).toEqual(["openPopup", "popupBlocked"]);
   });
 });

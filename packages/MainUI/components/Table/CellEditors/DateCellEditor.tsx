@@ -193,12 +193,18 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
     return new Date(year, month - 1, day, hours, minutes, seconds);
   };
 
+  const dateToFieldText = (date: Date | null): string => {
+    if (!date) return "";
+    return isDateTime ? toDatetimeLocalValue(date) : toLocalIsoDate(date);
+  };
+
   const handlePickerChange = (date: Date | null) => {
     isTypingRef.current = false;
+    const text = dateToFieldText(date);
     if (hiddenInputRef.current) {
-      hiddenInputRef.current.value = date ? (isDateTime ? toDatetimeLocalValue(date) : toLocalIsoDate(date)) : "";
+      hiddenInputRef.current.value = text;
     }
-    applyValue(date ? (isDateTime ? toDatetimeLocalValue(date) : toLocalIsoDate(date)) : "");
+    applyValue(text);
   };
 
   // Typed text becomes the value, or an error message of the application when it is not a date
@@ -239,6 +245,18 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
     if (!disabled) setIsPickerOpen((open) => !open);
   }, [disabled]);
 
+  // Escape: the value of the cell comes back and the typed text is dropped
+  const restoreValue = () => {
+    const isoValue = formatDateForInput(value);
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.value = isoValue;
+    }
+    setDisplayValue(isoValue ? formatClassicDate(value, isDateTime) : "");
+    setValidationError("");
+    isTypingRef.current = false;
+    visibleInputRef.current?.blur();
+  };
+
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.altKey && e.key === "ArrowDown") {
       e.preventDefault();
@@ -268,19 +286,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
         case "Escape":
           // This should be handled by navigation, but fallback to restore value
           e.preventDefault();
-          const isoValue = formatDateForInput(value);
-          if (hiddenInputRef.current) {
-            hiddenInputRef.current.value = isoValue;
-          }
-          if (isoValue) {
-            const formatted = formatClassicDate(value, isDateTime);
-            setDisplayValue(formatted);
-          } else {
-            setDisplayValue("");
-          }
-          setValidationError("");
-          isTypingRef.current = false;
-          visibleInputRef.current?.blur();
+          restoreValue();
           break;
         default:
           // Allow normal date input behavior
