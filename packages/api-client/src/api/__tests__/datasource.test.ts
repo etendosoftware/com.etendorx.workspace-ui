@@ -20,6 +20,9 @@ import type { Client } from "../client";
 
 jest.mock("../client");
 
+/** The answer of the mocked client, with only the part the datasource reads. */
+const asResponse = (answer: unknown) => answer as Response;
+
 describe("api/datasource/Datasource", () => {
   let datasource: Datasource;
   let mockClient: jest.Mocked<Client>;
@@ -91,7 +94,7 @@ describe("api/datasource/Datasource", () => {
       ["a Classic error answered with a 200", { ok: true, data: { response: { error: { message: "Wrong query" } } } }],
     ])("does not reuse %s: the next identical request reaches the server", async (_case, failure) => {
       const answer = { ok: true, data: { response: { data: [] } } };
-      mockClient.post.mockResolvedValueOnce(failure as any).mockResolvedValueOnce(answer as any);
+      mockClient.post.mockResolvedValueOnce(asResponse(failure)).mockResolvedValueOnce(asResponse(answer));
 
       expect(await datasource.get("Product", { id: "3" })).toBe(failure);
       expect(await datasource.get("Product", { id: "3" })).toBe(answer);
