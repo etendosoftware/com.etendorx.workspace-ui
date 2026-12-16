@@ -14,11 +14,14 @@ interface InvoiceSpec {
   paymentMethod?: SampleRecord;
 }
 
-/** A date `days` from today in the MM/DD/YYYY format of the date inputs. */
+/**
+ * A date `days` from today as the date inputs read it: the pattern of the installation (`dd-MM-yyyy`, the same as
+ * Classic), whatever the regional settings of the browser. Another order is not a date for the field.
+ */
 const inputDateInDays = (days: number): string => {
   const date = new Date();
   date.setDate(date.getDate() + days);
-  return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}/${date.getFullYear()}`;
+  return `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
 };
 
 /** Fills the header and one line of the new purchase invoice, completes it and returns its number. */
