@@ -41,7 +41,7 @@ import { useDatasource } from "../useDatasource";
 import { useColumns } from "./useColumns";
 import { useColumnFilters } from "@workspaceui/api-client/src/hooks/useColumnFilters";
 import { useColumnFilterData } from "@workspaceui/api-client/src/hooks/useColumnFilterData";
-import { loadSelectFilterOptions, loadTableDirFilterOptions } from "@/utils/columnFilterHelpers";
+import { buildGridFilterParams, loadSelectFilterOptions, loadTableDirFilterOptions } from "@/utils/columnFilterHelpers";
 import type { ExpandedState, Updater } from "@tanstack/react-table";
 import { isEmptyObject } from "@/utils/commons";
 import {
@@ -252,6 +252,17 @@ export const useTableData = ({
 
   const { fetchFilterOptions } = useColumnFilterData();
 
+  // Read when the options of a filter are requested: the datasource hook that provides it runs after the columns
+  const getRequestParamsRef = useRef<() => DatasourceOptions>(() => ({}));
+  const getFilterExtraParams = useCallback(
+    (column: Column) => {
+      const ownFilters = tableColumnFilters.filter(({ id }) => id === column.id || id === column.columnName);
+      const ownCriteria = LegacyColumnFilterUtils.createColumnFilterCriteria(ownFilters, rawColumns);
+      return buildGridFilterParams(getRequestParamsRef.current(), ownCriteria);
+    },
+    [rawColumns, tableColumnFilters]
+  );
+
   // Column filter handlers
   const handleColumnFilterChange = useCallback(
     async (columnId: string, selectedOptions: FilterOption[]) => {
@@ -330,6 +341,7 @@ export const useTableData = ({
           fetchFilterOptions,
           setFilterOptions,
           isImplicitFilterApplied: isImplicitFilterApplied ?? initialIsFilterApplied,
+          extraParams: getFilterExtraParams(column),
         });
       }
 
@@ -349,6 +361,7 @@ export const useTableData = ({
       treeEntity,
       isImplicitFilterApplied,
       initialIsFilterApplied,
+      getFilterExtraParams,
     ]
   );
 
@@ -383,6 +396,7 @@ export const useTableData = ({
         offset,
         pageSize,
         isImplicitFilterApplied: isImplicitFilterApplied ?? initialIsFilterApplied,
+        extraParams: getFilterExtraParams(column),
       });
     },
     [
@@ -395,6 +409,7 @@ export const useTableData = ({
       advancedColumnFilters,
       isImplicitFilterApplied,
       initialIsFilterApplied,
+      getFilterExtraParams,
     ]
   );
 
@@ -693,6 +708,7 @@ export const useTableData = ({
     enableDirectNavigation: tabFormState?.mode === "form",
     withRequestContext: withOwnRecordContext,
   });
+  getRequestParamsRef.current = getRequestParams;
 
   // Classic shows OBUIAPP_TooManyNodes when a tree request returns more nodes than TreeDatasourceFetchLimit;
   // the tree stays empty and the filters on screen, so the user can narrow them down.

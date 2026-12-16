@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import { loadSelectFilterOptions, loadTableDirFilterOptions } from "../columnFilterHelpers";
+import { buildGridFilterParams, loadSelectFilterOptions, loadTableDirFilterOptions } from "../columnFilterHelpers";
 import type { Column } from "@workspaceui/api-client/src/api/types";
 import type { FilterOption } from "@workspaceui/api-client/src/utils/column-filter-utils";
 import { FieldType } from "@workspaceui/api-client/src/api/types";
@@ -91,6 +91,60 @@ const runLoadTableDirTest = async (params: {
 };
 
 describe("columnFilterHelpers", () => {
+  describe("buildGridFilterParams", () => {
+    const PARENT = { fieldName: "salesOrder", operator: "equals", value: "order-1" };
+    const OWN_FILTER = { fieldName: "product$_identifier", operator: "iEquals", value: "Final good A" };
+    const OTHER_VALUES = [
+      { fieldName: "uOM$_identifier", operator: "iEquals", value: "Unit" },
+      { fieldName: "uOM$_identifier", operator: "iEquals", value: "Bag" },
+    ];
+    const OTHER_FILTER = { operator: "or", criteria: OTHER_VALUES };
+
+    it("keeps the parent and the other filters, without the filter of the column", () => {
+      const { criteria } = buildGridFilterParams({ criteria: [PARENT, OWN_FILTER] }, [OWN_FILTER]);
+
+      expect(criteria).toEqual([PARENT]);
+    });
+
+    it("keeps the parent criterion of a column that is also the link to the parent", () => {
+      const ownFilter = { ...OWN_FILTER, fieldName: "salesOrder$_identifier" };
+
+      expect(buildGridFilterParams({ criteria: [PARENT, ownFilter] }, [ownFilter]).criteria).toEqual([PARENT]);
+    });
+
+    it("names the groups of criteria, which the server ignores without a field name", () => {
+      const { criteria } = buildGridFilterParams({ criteria: [PARENT, OTHER_FILTER] as never }, []);
+
+      expect(criteria).toEqual([PARENT, { ...OTHER_FILTER, fieldName: "id" }]);
+    });
+
+    it("accepts a single criterion and a grid without criteria", () => {
+      expect(buildGridFilterParams({ criteria: PARENT }, []).criteria).toEqual([PARENT]);
+      expect(buildGridFilterParams({}, []).criteria).toEqual([]);
+    });
+
+    it("sends the context of the grid but not its page, order or extra columns", () => {
+      const context = { windowId: "143", "@Order.id@": "order-1", noActiveFilter: true };
+
+      const params = buildGridFilterParams(
+        {
+          ...context,
+          pageSize: 100,
+          startRow: 0,
+          targetRecordId: "line-1",
+          directNavigation: true,
+          sortBy: "lineNo",
+          isSorting: true,
+          _orderBy: "lineNo",
+          _extraProperties: "product.name",
+        },
+        []
+      );
+
+      expect(params).toEqual({ ...context, criteria: [] });
+    });
+  });
+
   describe("loadSelectFilterOptions", () => {
     it("should load and filter SELECT column options without search query", () => {
       const mockColumn = createSelectColumn();
