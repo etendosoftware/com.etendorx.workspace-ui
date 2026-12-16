@@ -19,7 +19,10 @@ import type { CalendarWidgetData, CalendarPeriod } from "@workspaceui/api-client
 import { useTranslation } from "@/hooks/useTranslation";
 import { WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 
-const STATUS_STYLES: Record<CalendarPeriod["openClose"], { badge: string; labelKey: "dashboard.widget.calendarOpen" | "dashboard.widget.calendarClosed" }> = {
+const STATUS_STYLES: Record<
+  CalendarPeriod["openClose"],
+  { badge: string; labelKey: "dashboard.widget.calendarOpen" | "dashboard.widget.calendarClosed" }
+> = {
   O: { badge: "bg-success-light text-success-main", labelKey: "dashboard.widget.calendarOpen" },
   C: { badge: "bg-transparent-neutral-10 text-baseline-50", labelKey: "dashboard.widget.calendarClosed" },
 };
@@ -61,7 +64,9 @@ export default function CalendarRenderer({ data }: CalendarRendererProps) {
           className="flex items-center justify-between gap-2 rounded-lg bg-transparent-neutral-5 px-3 py-2"
           data-testid="CalendarRenderer__current">
           <div className="flex flex-col min-w-0">
-            <span className="text-xs text-baseline-50 uppercase tracking-wide leading-none mb-0.5">{t("dashboard.widget.currentPeriod")}</span>
+            <span className="text-xs text-baseline-50 uppercase tracking-wide leading-none mb-0.5">
+              {t("dashboard.widget.currentPeriod")}
+            </span>
             <span className="text-sm font-semibold text-baseline-100 truncate">{data.currentPeriod.name}</span>
             <span className="text-xs text-baseline-50">
               {formatDate(data.currentPeriod.start)} – {formatDate(data.currentPeriod.end)}

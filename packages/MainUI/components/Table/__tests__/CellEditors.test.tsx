@@ -477,7 +477,9 @@ describe("Cell Editor Components", () => {
         />
       );
 
-      const input = screen.getAllByDisplayValue(/2009/).find((i) => i.getAttribute("type") === "text") as HTMLInputElement;
+      const input = screen
+        .getAllByDisplayValue(/2009/)
+        .find((i) => i.getAttribute("type") === "text") as HTMLInputElement;
       await user.clear(input);
       await user.type(input, "99-99-2009{Enter}");
 

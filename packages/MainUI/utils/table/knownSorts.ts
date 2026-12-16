@@ -39,6 +39,5 @@ const looksLikeProperty = (id: string): boolean => /^[a-z_]/.test(id) && !/\s/.t
  */
 export const keepKnownSorts = <T extends SortLike>(sorts: readonly T[], fields: readonly SortableField[]): T[] =>
   sorts.filter(
-    (sort) =>
-      looksLikeProperty(sort.id) || fields.some((field) => field.name === sort.id || field.hqlName === sort.id)
+    (sort) => looksLikeProperty(sort.id) || fields.some((field) => field.name === sort.id || field.hqlName === sort.id)
   );

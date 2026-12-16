@@ -246,11 +246,7 @@ export { NUMERIC_HEADER_CELL_PROPS } from "@/utils/table/numericAlignment";
  * Numeric columns (not references) align to the right and use the configured mask, as in Classic. Any other
  * column is returned unchanged.
  */
-const withNumericCell = (
-  columnConfig: Column,
-  column: Column,
-  isReference: boolean
-): Column => {
+const withNumericCell = (columnConfig: Column, column: Column, isReference: boolean): Column => {
   if (!isNumericReference(column.column?.reference) || isReference) {
     return columnConfig;
   }

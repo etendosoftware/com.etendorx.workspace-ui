@@ -63,7 +63,9 @@ test.describe("Date picker - the language of the session, not of the browser @sm
     await page.getByTestId(`DateTimePicker__day-${iso}`).click();
 
     // Classic's pattern (dd-MM-yyyy): the day first, with dashes, whatever the browser's regional settings
-    await expect(page.getByRole("textbox", { name: DATE_FIELD, exact: true })).toHaveValue(`15-${month}-${now.getFullYear()}`);
+    await expect(page.getByRole("textbox", { name: DATE_FIELD, exact: true })).toHaveValue(
+      `15-${month}-${now.getFullYear()}`
+    );
     await expect(page.getByTestId("DateTimePicker")).toHaveCount(0);
   });
 
@@ -117,7 +119,10 @@ test.describe("Date picker - the language of the session, not of the browser @sm
     await setSessionLanguage(page, "es_ES");
     await openConversionRates(app);
 
-    await page.getByRole("button", { name: /avanzad|advanced/i }).first().click();
+    await page
+      .getByRole("button", { name: /avanzad|advanced/i })
+      .first()
+      .click();
     await page.getByText("Column", { exact: true }).last().click();
     await page.getByText(DATE_FIELD, { exact: true }).last().click();
     await page.getByText("Condition", { exact: true }).last().click();
@@ -153,7 +158,10 @@ test.describe("Date picker - the language of the session, not of the browser @sm
     // "Start Time" only shows when the process is scheduled
     await app.field.select("Timing", "Schedule");
 
-    await page.getByRole("button", { name: /Open the time picker/ }).first().click();
+    await page
+      .getByRole("button", { name: /Open the time picker/ })
+      .first()
+      .click();
     const picker = page.getByTestId("DateTimePicker");
     await expect(picker.getByRole("button", { name: "Now" })).toBeVisible();
     await picker.getByLabel("Hours").fill("14");

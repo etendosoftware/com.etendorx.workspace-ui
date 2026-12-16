@@ -205,12 +205,16 @@ export const DatetimeSelector = ({ field, isReadOnly, error, helperText }: Datet
 
   const renderHelperText = useCallback(() => {
     const displayHelperText =
-      helperText || (invalidText ? (t as (key: string) => string)("dateModal.invalidDate") : undefined) || (fieldError?.message as string);
+      helperText ||
+      (invalidText ? (t as (key: string) => string)("dateModal.invalidDate") : undefined) ||
+      (fieldError?.message as string);
     if (!displayHelperText) return null;
 
     return (
       <div className="h-0">
-        <p role={invalidText ? "alert" : undefined} className={`text-xs mt-1 ${hasError ? "text-red-500" : "text-baseline-60"}`}>
+        <p
+          role={invalidText ? "alert" : undefined}
+          className={`text-xs mt-1 ${hasError ? "text-red-500" : "text-baseline-60"}`}>
           {displayHelperText}
         </p>
       </div>

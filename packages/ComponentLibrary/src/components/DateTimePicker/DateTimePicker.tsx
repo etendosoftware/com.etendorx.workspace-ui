@@ -92,7 +92,9 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
   const initial = value ?? new Date();
   const [visibleMonth, setVisibleMonth] = useState(new Date(initial.getFullYear(), initial.getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<Date | null>(value);
-  const [focusedDay, setFocusedDay] = useState<Date>(new Date(initial.getFullYear(), initial.getMonth(), initial.getDate()));
+  const [focusedDay, setFocusedDay] = useState<Date>(
+    new Date(initial.getFullYear(), initial.getMonth(), initial.getDate())
+  );
   const [hours, setHours] = useState(value ? value.getHours() : 0);
   const [minutes, setMinutes] = useState(value ? value.getMinutes() : 0);
   const [seconds, setSeconds] = useState(value ? value.getSeconds() : 0);
@@ -176,7 +178,9 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
     const next = new Date(focusedDay.getFullYear(), focusedDay.getMonth(), focusedDay.getDate() + days);
     setFocusedDay(next);
     setVisibleMonth(new Date(next.getFullYear(), next.getMonth(), 1));
-    requestAnimationFrame(() => popupRef.current?.querySelector<HTMLElement>("button[data-focused-day='true']")?.focus());
+    requestAnimationFrame(() =>
+      popupRef.current?.querySelector<HTMLElement>("button[data-focused-day='true']")?.focus()
+    );
   };
 
   const handleGridKeyDown = (event: React.KeyboardEvent) => {
@@ -198,7 +202,8 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
     } else if (event.key === "Tab") {
       // The focus stays inside the popup
       const items = Array.from(
-        popupRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]):not([tabindex='-1']), input, select") ?? []
+        popupRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]):not([tabindex='-1']), input, select") ??
+          []
       );
       if (items.length === 0) return;
       const first = items[0];
@@ -255,7 +260,9 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
     return cells;
   };
 
-  const title = t(mode === "date" ? "datePicker.dateDialog" : mode === "time" ? "datePicker.timeDialog" : "datePicker.dateTimeDialog");
+  const title = t(
+    mode === "date" ? "datePicker.dateDialog" : mode === "time" ? "datePicker.timeDialog" : "datePicker.dateTimeDialog"
+  );
 
   return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: the keyboard handler keeps the focus inside the dialog
@@ -316,10 +323,17 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
               <ChevronRightIcon height={16} width={16} />
             </button>
           </div>
-          <div role="grid" aria-label={`${monthNames[visibleMonth.getMonth()]} ${visibleMonth.getFullYear()}`} onKeyDown={handleGridKeyDown}>
+          <div
+            role="grid"
+            aria-label={`${monthNames[visibleMonth.getMonth()]} ${visibleMonth.getFullYear()}`}
+            onKeyDown={handleGridKeyDown}>
             <div role="row" className="mb-1 grid grid-cols-7 text-center text-xs font-semibold text-gray-500">
               {weekdayNames.map((name, index) => (
-                <span key={name} role="columnheader" title={weekdayLongNames[index]} aria-label={weekdayLongNames[index]}>
+                <span
+                  key={name}
+                  role="columnheader"
+                  title={weekdayLongNames[index]}
+                  aria-label={weekdayLongNames[index]}>
                   {name.slice(0, 2)}
                 </span>
               ))}
@@ -330,7 +344,8 @@ const DateTimePicker: React.FC<DateTimePickerProps> = ({
       )}
 
       {showClock && (
-        <div className={`flex items-center justify-center gap-1 ${showCalendar ? "mt-3 border-t border-gray-100 pt-3" : ""}`}>
+        <div
+          className={`flex items-center justify-center gap-1 ${showCalendar ? "mt-3 border-t border-gray-100 pt-3" : ""}`}>
           <TimeField label={t("datePicker.hours")} value={hours} max={23} onChange={setHours} />
           <span aria-hidden="true">:</span>
           <TimeField label={t("datePicker.minutes")} value={minutes} max={59} onChange={setMinutes} />

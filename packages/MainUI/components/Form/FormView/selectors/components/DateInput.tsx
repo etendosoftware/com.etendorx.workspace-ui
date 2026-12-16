@@ -213,7 +213,9 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
 
       return (
         <div className="h-0">
-          <p role={invalidText ? "alert" : undefined} className={getHelperTextClassNames({ hasError: error || invalidText })}>
+          <p
+            role={invalidText ? "alert" : undefined}
+            className={getHelperTextClassNames({ hasError: error || invalidText })}>
             {message}
           </p>
         </div>

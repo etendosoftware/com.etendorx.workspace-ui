@@ -169,7 +169,6 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
   };
 
   const applyValue = (newValue: string) => {
-
     // Update the formatted display value immediately
     if (newValue) {
       const formatted = formatClassicDate(newValue, isDateTime);
