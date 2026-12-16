@@ -1,13 +1,12 @@
 import { expect, test } from "../../support/fixtures";
 import { selectSampleOrder } from "../../support/flows/sampleOrders";
-import { answerWithStatus } from "../../support/network";
+import { answerWithStatus, GRID_DATA } from "../../support/network";
 import { SAMPLE_DOCUMENT } from "../../support/registry/data";
 import { WINDOWS } from "../../support/registry/windows";
 import { runAndWaitForResponse } from "../../support/wait";
 
-/** Requests answered with a simulated status: the grid configuration of a window and the grid data. */
+/** Request answered with a simulated status: the grid configuration of a window. */
 const GRID_CONFIGURATION = /\/api\/erp\/meta\/grid-configuration/;
-const GRID_DATA = /\/api\/datasource(\?|$)/;
 /** The session of the user, read through the API client when the application loads. */
 const SESSION = /\/api\/erp\/meta\/session/;
 /** The logout, which asks the server to revoke the token of the session. */

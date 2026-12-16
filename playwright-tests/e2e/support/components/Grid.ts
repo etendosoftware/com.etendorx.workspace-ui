@@ -37,6 +37,11 @@ export interface ShownCount {
 export class Grid {
   constructor(private readonly page: Page) {}
 
+  /** The message over the grid that says which filter is limiting its records. */
+  get filterMessage(): Locator {
+    return this.page.getByTestId("GridFilterMessage__container").filter({ visible: true });
+  }
+
   /** Asserts the grid shows its own load error, with the button that retries the fetch. */
   async expectLoadError(): Promise<void> {
     await expect(this.page.getByRole("button", { name: "Retry" }).first()).toBeVisible();
