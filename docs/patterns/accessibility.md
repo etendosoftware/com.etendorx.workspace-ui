@@ -25,6 +25,7 @@ work: use them instead of rebuilding the behaviour.
 | Need | Use | Where |
 |---|---|---|
 | Dropdown menu | `Menu` | `ComponentLibrary/src/components/Menu`: takes the focus, Arrow/Home/End move, Tab closes, Escape closes and returns the focus |
+| Popup with a form, anchored to a button | `Menu` with `dialogLabel` (and `initialFocusSelector`) | same component: `role="dialog"` with that name, Tab stays inside instead of closing it. See [Profile Menu](../features/profile-menu/README.md#selection-by-typing-and-keyboard-use-etc-99) |
 | Modal dialog | `Modal` (`ariaLabelledBy` or `ariaLabel`) | `MainUI/components/Modal.tsx`: `role="dialog"`, `aria-modal`, Tab trapped, focus returned |
 | Any other popup or panel | `useFocusScope(ref, active, { trap })` | `ComponentLibrary/src/hooks/useFocusScope.ts` |
 | Escape in a modal that does not use `Modal` | `useEscapeLayer(open, onClose)` | `MainUI/hooks/useEscapeLayer.ts`: with several modals open, only the last one opened closes |
