@@ -41,6 +41,8 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { setWindowInUrl } from "@/utils/url/utils";
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
+import { useOpenRecordLink } from "@/hooks/navigation/useOpenRecordLink";
 import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";
 import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
@@ -52,6 +54,7 @@ import {
   dispatchResponseActions,
   findFirstMessage,
   findFirstOpenDirectTab,
+  readOpenDirectTabView,
   type ProcessActionMessage,
   readDispatchableResponseActions,
   RESPONSE_ACTION_KEYS,
@@ -87,6 +90,7 @@ interface ExtractedMessage {
   isHtml: boolean;
   linkTabId?: string;
   linkRecordId?: string;
+  linkView?: RecordLinkView;
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +247,7 @@ export interface UseProcessExecutionReturn {
   handleExecute: (actionValue?: string) => Promise<void>;
   handleReportProcessExecute: () => Promise<void>;
   handleSuccessClose: (triggerSuccess?: boolean) => void;
-  handleNavigateToTab: (tabId: string, recordId: string) => Promise<void>;
+  handleNavigateToTab: (tabId: string, recordId: string, view?: RecordLinkView) => Promise<void>;
   parseProcessResponse: (res: ExecuteProcessResult) => ExecuteProcessResult;
 }
 
@@ -303,6 +307,7 @@ export function useProcessExecution({
   fileParams,
 }: UseProcessExecutionParams): UseProcessExecutionReturn {
   const { t } = useTranslation();
+  const openRecordLink = useOpenRecordLink();
 
   // -------------------------------------------------------------------------
   // Response parsing
@@ -323,6 +328,7 @@ export function useProcessExecution({
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
         linkTabId: structuredOpenDirectTab?.tabId,
         linkRecordId: structuredOpenDirectTab?.recordId,
+        linkView: readOpenDirectTabView(structuredOpenDirectTab),
       };
     }
 
@@ -383,6 +389,7 @@ export function useProcessExecution({
         isHtml,
         linkTabId: msgLinkTabId,
         linkRecordId: msgLinkRecordId,
+        linkView: msgLinkView,
       } = viewMessage || extractMessageFromData(res);
 
       // When no message action is present (extractMessageFromProcessView returned null),
@@ -397,6 +404,7 @@ export function useProcessExecution({
         messageType,
         linkTabId: msgLinkTabId ?? standaloneOpenTab?.tabId,
         linkRecordId: msgLinkRecordId ?? standaloneOpenTab?.recordId,
+        linkView: msgLinkView ?? readOpenDirectTabView(standaloneOpenTab),
       };
     },
     [extractMessageFromProcessView, extractMessageFromData]
@@ -407,8 +415,15 @@ export function useProcessExecution({
   // -------------------------------------------------------------------------
 
   const handleNavigateToTab = useCallback(
-    async (targetTabId: string, recordId: string) => {
+    async (targetTabId: string, recordId: string, view?: RecordLinkView) => {
       if (isRecoveryLoading) return;
+      if (view) {
+        // The URL has no place for a new record or a filter: they open as the links of the messages
+        setResult(null);
+        onClose();
+        await openRecordLink({ tabId: targetTabId, recordId: recordId || undefined, ...view });
+        return;
+      }
       try {
         const res = await sessionAwareFetch(`/api/erp/meta/tab/${targetTabId}?language=en_US`, {
           method: "POST",
@@ -437,7 +452,7 @@ export function useProcessExecution({
         window.location.href = `/window?wi_0=${targetTabId}_${Date.now()}&ri_0=${recordId}`;
       }
     },
-    [token, isRecoveryLoading, triggerRecovery, searchParams, router, onClose, setResult]
+    [token, isRecoveryLoading, triggerRecovery, searchParams, router, onClose, setResult, openRecordLink]
   );
 
   // -------------------------------------------------------------------------
@@ -550,7 +565,7 @@ export function useProcessExecution({
 
   const handleJavaProcessResult = useCallback(
     async (parsedResult: ReturnType<typeof parseProcessResponse>) => {
-      const { messageType, linkTabId, linkRecordId } = parsedResult;
+      const { messageType, linkTabId, linkRecordId, linkView } = parsedResult;
       if (messageType === "success" || messageType === "warning") {
         await revalidateDopoProcess();
         const message =
@@ -563,7 +578,7 @@ export function useProcessExecution({
           // recordId may be absent when the handler opens the tab in grid mode.
           showProcessToast({ isSuccess: messageType === "success", message });
           onSuccess?.();
-          await handleNavigateToTab(linkTabId, linkRecordId ?? "");
+          await handleNavigateToTab(linkTabId, linkRecordId ?? "", linkView);
         } else {
           // Classic `handleResponse` shows a message only when the handler returns one: a
           // response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.

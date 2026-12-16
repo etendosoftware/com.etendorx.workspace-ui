@@ -22,6 +22,7 @@ import type {
   MRT_ColumnSizingState,
   MRT_ColumnPinningState,
 } from "material-react-table";
+import type { Criteria } from "@workspaceui/api-client/src/api/types";
 import type { TabFormState } from "@/utils/url/constants";
 import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 
@@ -35,6 +36,9 @@ export const WINDOW_PROPERTY_NAMES = {
 
 export type WindowPropertyName = (typeof WINDOW_PROPERTY_NAMES)[keyof typeof WINDOW_PROPERTY_NAMES];
 
+/** Classic `OBStandardWindow.COMMAND_NEW`: opens the window on a new record of its top tab. */
+export const COMMAND_NEW = "NEW";
+
 export interface TableState {
   filters: MRT_ColumnFiltersState;
   visibility: MRT_VisibilityState;
@@ -42,6 +46,8 @@ export interface TableState {
   order: string[];
   isImplicitFilterApplied: boolean | undefined;
   advancedCriteria?: any;
+  /** Filter of the link or process that opened the tab (classic `additionalCriteria`), until the user clears it. */
+  linkCriteria?: Criteria;
   /** Column ids the grid is grouped by (classic `groupByFields`); absent or empty when ungrouped. */
   grouping?: string[];
   /** Column widths the user set, keyed by column id (classic field `width`); absent when none was resized. */

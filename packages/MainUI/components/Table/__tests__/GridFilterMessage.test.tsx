@@ -35,6 +35,7 @@ const IMPLICIT_TEXT = "This grid is filtered using an implicit filter<i>(Open)</
 const LABELS = {
   [FILTER_MESSAGE_TEXTS.CLEAR_FILTERS]: "Click the funnel icon to clear all filters.",
   [FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN]: "Never show this message again",
+  [FILTER_MESSAGE_TEXTS.LINK]: "Filters applied.",
   [FILTER_MESSAGE_TEXTS.SINGLE_RECORD]: "The grid is filtered for the last document viewed.",
 };
 const CONTAINER = "GridFilterMessage__container";
@@ -79,6 +80,17 @@ describe("GridFilterMessage", () => {
     renderMessage({ hasIdFilter: true });
 
     expect(screen.getByTestId(CONTAINER)).toHaveTextContent(LABELS[FILTER_MESSAGE_TEXTS.SINGLE_RECORD]);
+  });
+
+  it("shows the filter of the link, which cannot be turned off for ever", () => {
+    useWindowStore.setState({
+      windows: { [WINDOW_IDENTIFIER]: { tabs: { [TAB_ID]: { table: { linkCriteria: { criteria: [] } } } } } },
+    } as never);
+
+    renderMessage();
+
+    expect(screen.getByTestId(CONTAINER)).toHaveTextContent(LABELS[FILTER_MESSAGE_TEXTS.LINK]);
+    expect(screen.queryByText(LABELS[FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN])).not.toBeInTheDocument();
   });
 
   it("hides the message when it is closed", () => {

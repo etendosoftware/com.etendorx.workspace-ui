@@ -25,6 +25,7 @@ const SINGLE_RECORD_PREFERENCE = "OBUIAPP_ShowSingleRecordFilterMsg";
 const state = (overrides: Partial<FilterMessageState> = {}): FilterMessageState => ({
   isGridVisible: true,
   isDirectLink: false,
+  hasLinkCriteria: false,
   isImplicitFilterApplied: true,
   implicitFilterMessage: "This grid is filtered using an implicit filter.",
   hasParentSelection: true,
@@ -44,6 +45,11 @@ describe("filterMessage", () => {
 
     it("shows the single-record message for a grid opened from a link", () => {
       expect(decideFilterMessage(state({ isDirectLink: true }))).toBe(FILTER_MESSAGE.SINGLE_RECORD);
+    });
+
+    it("shows that the grid has the filter of the link, before its default filter", () => {
+      expect(decideFilterMessage(state({ hasLinkCriteria: true }))).toBe(FILTER_MESSAGE.LINK);
+      expect(isFilterMessageEnabled(FILTER_MESSAGE.LINK)).toBe(true);
     });
 
     it.each<[string, Partial<FilterMessageState>]>([

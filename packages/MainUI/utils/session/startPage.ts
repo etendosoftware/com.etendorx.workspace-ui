@@ -19,18 +19,15 @@ import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
 import { getStoredPreference } from "@/utils/propertyStore";
 import { CLASSIC_PREFERENCES } from "@/utils/preferences/classicPreferences";
-import { NEW_RECORD_ID } from "@/utils/url/constants";
-import type { WindowState } from "@/utils/window/constants";
+import { COMMAND_NEW, type WindowState } from "@/utils/window/constants";
+import { buildNewRecordWindowData } from "@/utils/window/newRecordWindowData";
 import { buildRecordWindowData } from "@/utils/window/recordWindowData";
-import { createDefaultTabState, getNewTabFormState, getNewWindowIdentifier } from "@/utils/window/utils";
+import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { showWindow } from "@/utils/window/showWindow";
 import { logger } from "@/utils/logger";
 
 /** Query parameters of a classic start page (`/?tabId=<AD_Tab_ID>&recordId=<id>&command=NEW`). */
 const START_PAGE_PARAMS = { TAB_ID: "tabId", RECORD_ID: "recordId", COMMAND: "command" } as const;
-
-/** Classic `OBStandardWindow.COMMAND_NEW`: opens the window on a new record of its top tab. */
-const COMMAND_NEW = "NEW";
 
 /** What a classic `StartPage` value asks to open, as `OB.Utilities.openDirectTab(tabId, recordId, command)`. */
 export interface StartPageTarget {
@@ -61,22 +58,6 @@ export function parseStartPage(value: string | undefined): StartPageTarget | nul
     tabId,
     recordId: params.get(START_PAGE_PARAMS.RECORD_ID) || undefined,
     isNewRecord: params.get(START_PAGE_PARAMS.COMMAND) === COMMAND_NEW,
-  };
-}
-
-/**
- * Window state of a new record. As in classic ("new is only supported for the top tab"), the record is
- * created in the top tab of the window, whatever tab the start page names.
- */
-async function buildNewRecordWindowData(windowId: string, title: string): Promise<Partial<WindowState>> {
-  const windowMetadata = await Metadata.getWindow(windowId);
-  const topTab = windowMetadata.tabs.find((tab) => tab.tabLevel === 0);
-  if (!topTab) {
-    return { title, initialized: true };
-  }
-  return {
-    title,
-    tabs: { [topTab.id]: { ...createDefaultTabState(0), form: getNewTabFormState(NEW_RECORD_ID) } },
   };
 }
 

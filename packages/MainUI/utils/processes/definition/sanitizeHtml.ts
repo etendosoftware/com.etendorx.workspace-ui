@@ -47,6 +47,8 @@ export const RECORD_LINK_ATTRIBUTES = {
   TAB_ID: "data-tab-id",
   RECORD_ID: "data-record-id",
   FULL_LIST: "data-full-list",
+  NEW_RECORD: "data-new-record",
+  CRITERIA: "data-criteria",
 } as const;
 
 /** Server messages: the formatting tags plus links, whose known `onclick` was converted beforehand. */
@@ -77,6 +79,8 @@ function convertRecordLink(element: Element): boolean {
   element.setAttribute(RECORD_LINK_ATTRIBUTES.TAB_ID, target.tabId);
   if (target.recordId) element.setAttribute(RECORD_LINK_ATTRIBUTES.RECORD_ID, target.recordId);
   if (target.opensFullList) element.setAttribute(RECORD_LINK_ATTRIBUTES.FULL_LIST, "");
+  if (target.opensNewRecord) element.setAttribute(RECORD_LINK_ATTRIBUTES.NEW_RECORD, "");
+  if (target.criteria) element.setAttribute(RECORD_LINK_ATTRIBUTES.CRITERIA, String(target.criteria));
   return false;
 }
 

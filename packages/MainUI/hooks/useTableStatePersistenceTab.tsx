@@ -34,7 +34,7 @@ import {
 import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 import { getNewActiveLevels, getNewActiveTabsByLevel } from "@/utils/table/utils";
 import { DEFAULT_COLUMN_PINNING, DEFAULT_COLUMN_SIZING, resolveUpdater } from "@/utils/table/columnState";
-import type { Tab } from "@workspaceui/api-client/src/api/types";
+import type { Criteria, Tab } from "@workspaceui/api-client/src/api/types";
 
 interface UseTableStatePersistenceTabReturn {
   // State getters
@@ -51,6 +51,8 @@ interface UseTableStatePersistenceTabReturn {
   isImplicitFilterApplied: boolean | undefined;
 
   advancedCriteria?: any;
+  /** Filter of the link or process that opened the tab. */
+  linkCriteria?: Criteria;
   activeLevels: number[];
   activeTabsByLevel: Map<number, string>;
 
@@ -65,6 +67,8 @@ interface UseTableStatePersistenceTabReturn {
   setTableColumnSummaries: (updaterOrValue: MRT_Updater<Record<string, SummaryType>>) => void;
   setIsImplicitFilterApplied: (value: boolean) => void;
   setAdvancedCriteria: (criteria: any) => void;
+  /** Removes every filter the window was opened with: the one of the link and the default one of the tab. */
+  clearLinkCriteria: () => void;
   setActiveLevel: (level: number, expand?: boolean) => void;
   setActiveTabsByLevel: (tab?: Tab) => void;
 }
@@ -95,6 +99,7 @@ export const useTableStatePersistenceTab = ({
   const setTableSummaries = useWindowStore((s) => s.setTableSummaries);
   const setTableImplicitFilterApplied = useWindowStore((s) => s.setTableImplicitFilterApplied);
   const setTableAdvancedCriteria = useWindowStore((s) => s.setTableAdvancedCriteria);
+  const applyTableViewState = useWindowStore((s) => s.applyTableViewState);
   const setNavigationActiveLevels = useWindowStore((s) => s.setNavigationActiveLevels);
   const setNavigationActiveTabsByLevel = useWindowStore((s) => s.setNavigationActiveTabsByLevel);
 
@@ -201,6 +206,15 @@ export const useTableStatePersistenceTab = ({
     [windowIdentifier, tabId, tabLevel, setTableAdvancedCriteria]
   );
 
+  const clearLinkCriteria = useCallback(() => {
+    applyTableViewState(
+      windowIdentifier,
+      tabId,
+      { linkCriteria: undefined, filters: [], isImplicitFilterApplied: false },
+      tabLevel
+    );
+  }, [windowIdentifier, tabId, tabLevel, applyTableViewState]);
+
   const setActiveLevel = useCallback(
     (level: number, expand?: boolean) => {
       const currentActiveLevels = getNavigationState(windowIdentifier).activeLevels;
@@ -236,6 +250,7 @@ export const useTableStatePersistenceTab = ({
     tableTreeView: currentTableState.treeView ?? false,
     isImplicitFilterApplied: currentTableState.isImplicitFilterApplied,
     advancedCriteria: currentTableState.advancedCriteria,
+    linkCriteria: currentTableState.linkCriteria,
     activeLevels: currentNavigationState.activeLevels,
     activeTabsByLevel: currentNavigationState.activeTabsByLevel,
 
@@ -250,6 +265,7 @@ export const useTableStatePersistenceTab = ({
     setTableColumnSummaries,
     setIsImplicitFilterApplied,
     setAdvancedCriteria,
+    clearLinkCriteria,
     setActiveLevel,
     setActiveTabsByLevel,
   };

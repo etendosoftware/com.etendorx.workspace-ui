@@ -23,6 +23,8 @@
  * to test exhaustively and keeps the hook free of nested type guards.
  */
 
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
+import { COMMAND_NEW } from "@/utils/window/constants";
 import { type OpenUrlPayload, parseOpenUrlPayload } from "@/utils/processes/definition/openUrl";
 
 export const RESPONSE_ACTION_KEYS = {
@@ -240,6 +242,13 @@ export const findFirstOpenDirectTab = (actions: DispatchedAction[]): OpenDirectT
     if (action.kind === "openDirectTab") return action.payload;
   }
   return null;
+};
+
+/** How an `openDirectTab` action opens its tab, or `undefined` when it only names the tab and the record. */
+export const readOpenDirectTabView = (payload?: OpenDirectTabPayload | null): RecordLinkView | undefined => {
+  const opensNewRecord = payload?.command === COMMAND_NEW;
+  const criteria = payload?.criteria || undefined;
+  return opensNewRecord || criteria ? { opensNewRecord, criteria } : undefined;
 };
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,9 @@
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
 import type { RecordLinkTarget } from "@/utils/window/openDirectTabCall";
-import type { WindowState } from "@/utils/window/constants";
+import type { TabState, WindowState } from "@/utils/window/constants";
+import { parseLinkCriteria } from "@/utils/window/linkCriteria";
+import { buildNewRecordWindowData } from "@/utils/window/newRecordWindowData";
 import { buildRecordWindowData } from "@/utils/window/recordWindowData";
 import { recordExists } from "@/utils/window/recordExists";
 import { showWindow } from "@/utils/window/showWindow";
@@ -40,25 +42,26 @@ const VALID_ID = /^[\w-]+$/;
 const isValidTarget = ({ tabId, recordId }: RecordLinkTarget): boolean =>
   VALID_ID.test(tabId) && (recordId === undefined || VALID_ID.test(recordId));
 
-/** The grid behind the opened record shows its normal list instead of only that record. Its ancestors keep it. */
-function withFullList(windowData: Partial<WindowState>, tabId: string): Partial<WindowState> {
-  const tabState = windowData.tabs?.[tabId];
-  if (!tabState) return windowData;
-  const fullListState = { ...tabState, initializedWithDirectLink: false, opensFullList: true };
-  return { ...windowData, tabs: { ...windowData.tabs, [tabId]: fullListState } };
+/** Grid of a tab without record: with its default filter, which the grid resolves, as from the menu. */
+function buildGridTabState(tabLevel: number): TabState {
+  const tabState = createDefaultTabState(tabLevel);
+  return { ...tabState, table: { ...tabState.table, isImplicitFilterApplied: undefined } };
 }
 
-/** State of the window on the record or, without one, on the grid of the tab, as classic `openDirectTab`. */
-async function buildLinkWindowData(
+/** State of the window on a new record, on the record or, without one, on the grid of the tab. */
+async function buildTargetWindowData(
   tab: Tab,
-  { recordId, opensFullList }: RecordLinkTarget,
+  { recordId, opensNewRecord }: RecordLinkTarget,
   windowIdentifier: string
 ): Promise<Partial<WindowState>> {
   const title = tab.window$_identifier ?? tab.title;
-  if (!recordId) {
-    return { title, tabs: { [tab.id]: createDefaultTabState(tab.tabLevel) } };
+  if (opensNewRecord) {
+    return buildNewRecordWindowData(tab.window, title);
   }
-  const windowData = await buildRecordWindowData({
+  if (!recordId) {
+    return { title, tabs: { [tab.id]: buildGridTabState(tab.tabLevel) } };
+  }
+  return buildRecordWindowData({
     windowIdentifier,
     windowId: tab.window,
     tabId: tab.id,
@@ -66,7 +69,27 @@ async function buildLinkWindowData(
     recordId,
     tabLevel: tab.tabLevel,
   });
-  return opensFullList ? withFullList(windowData, tab.id) : windowData;
+}
+
+/** Applies to the grid of the tab what the link asks for: its filter and the list behind the opened record. */
+function applyGridOptions(tabState: TabState, { recordId, opensFullList, criteria }: RecordLinkTarget): TabState {
+  const table = { ...tabState.table, linkCriteria: parseLinkCriteria(criteria) };
+  const showsFullList = Boolean(recordId && opensFullList);
+  return showsFullList
+    ? { ...tabState, table, initializedWithDirectLink: false, opensFullList: true }
+    : { ...tabState, table };
+}
+
+/** State of the window the link opens, as classic `openDirectTab`. Only the grid of its own tab is changed. */
+async function buildLinkWindowData(
+  tab: Tab,
+  target: RecordLinkTarget,
+  windowIdentifier: string
+): Promise<Partial<WindowState>> {
+  const windowData = await buildTargetWindowData(tab, target, windowIdentifier);
+  const tabState = windowData.tabs?.[tab.id];
+  if (!tabState) return windowData;
+  return { ...windowData, tabs: { ...windowData.tabs, [tab.id]: applyGridOptions(tabState, target) } };
 }
 
 /**
@@ -80,7 +103,9 @@ async function buildLinkWindowData(
 export async function openRecordLink(target: RecordLinkTarget, onBeforeOpen?: () => void): Promise<RecordLinkResult> {
   if (!isValidTarget(target)) return RECORD_LINK_RESULT.NOT_FOUND;
 
-  const { tabId, recordId } = target;
+  const { tabId } = target;
+  // A new record wins over the record of the link
+  const recordId = target.opensNewRecord ? undefined : target.recordId;
   try {
     const windowId = (await Metadata.getTab(tabId))?.window;
     if (!windowId) return RECORD_LINK_RESULT.NOT_FOUND;
@@ -93,7 +118,7 @@ export async function openRecordLink(target: RecordLinkTarget, onBeforeOpen?: ()
     if (recordId && !(await recordExists({ windowId, tabId, recordId }))) return RECORD_LINK_RESULT.NOT_FOUND;
 
     const windowIdentifier = getNewWindowIdentifier(windowId);
-    const windowData = await buildLinkWindowData(tab, target, windowIdentifier);
+    const windowData = await buildLinkWindowData(tab, { ...target, recordId }, windowIdentifier);
     onBeforeOpen?.();
     showWindow({ windowId, windowIdentifier, windowData });
     return RECORD_LINK_RESULT.OPENED;

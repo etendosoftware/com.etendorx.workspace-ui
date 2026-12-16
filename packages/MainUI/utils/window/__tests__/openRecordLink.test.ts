@@ -18,6 +18,7 @@
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { WindowAccessDeniedError } from "@workspaceui/api-client/src/api/errors";
 import { BUSINESS_PARTNER_TAB_ID as TAB_ID, RECORD_A } from "@/utils/testUtils/serverMessages";
+import { FORM_MODES, NEW_RECORD_ID } from "@/utils/url/constants";
 import { openRecordLink, RECORD_LINK_RESULT } from "../openRecordLink";
 import { recordExists } from "../recordExists";
 import { buildRecordWindowData } from "../recordWindowData";
@@ -67,9 +68,10 @@ describe("openRecordLink", () => {
 
   it("marks only the tab of the record when the link asks for the full list", async () => {
     const parentTabState = { initializedWithDirectLink: true };
+    const tabState = { initializedWithDirectLink: true, selectedRecord: RECORD_A };
     (buildRecordWindowData as jest.Mock).mockResolvedValue({
       ...WINDOW_DATA,
-      tabs: { parent: parentTabState, [TAB_ID]: { initializedWithDirectLink: true, selectedRecord: RECORD_A } },
+      tabs: { parent: parentTabState, [TAB_ID]: tabState },
     });
 
     await openRecordLink({ tabId: TAB_ID, recordId: RECORD_A, opensFullList: true });
@@ -78,7 +80,7 @@ describe("openRecordLink", () => {
     expect(windowData.title).toBe(TITLE);
     expect(windowData.tabs).toEqual({
       parent: parentTabState,
-      [TAB_ID]: { initializedWithDirectLink: false, opensFullList: true, selectedRecord: RECORD_A },
+      [TAB_ID]: { ...tabState, table: {}, initializedWithDirectLink: false, opensFullList: true },
     });
   });
 
@@ -91,6 +93,44 @@ describe("openRecordLink", () => {
     const { windowData } = (showWindow as jest.Mock).mock.calls[0][0];
     expect(windowData.title).toBe(tab.title);
     expect(Object.keys(windowData.tabs)).toEqual([TAB_ID]);
+    // The grid applies the default filter of the tab, as from the menu
+    expect(windowData.tabs[TAB_ID].table.isImplicitFilterApplied).toBeUndefined();
+  });
+
+  it("filters only the grid of the tab with the criteria of the link", async () => {
+    const criteria = { fieldName: "name", operator: "iEquals", value: "A" };
+    const recordTabs = { parent: { table: {} }, [TAB_ID]: { table: { filters: [] } } };
+    (buildRecordWindowData as jest.Mock).mockResolvedValue({ ...WINDOW_DATA, tabs: recordTabs });
+
+    await openRecordLink({ tabId: TAB_ID, criteria: JSON.stringify(criteria) });
+    await openRecordLink({ tabId: TAB_ID, recordId: RECORD_A, criteria });
+
+    const [gridTabs, formTabs] = (showWindow as jest.Mock).mock.calls.map(([{ windowData }]) => windowData.tabs);
+    expect(gridTabs[TAB_ID].table.linkCriteria).toEqual(criteria);
+    expect(formTabs[TAB_ID].table).toEqual({ filters: [], linkCriteria: criteria });
+    expect(formTabs.parent).toEqual({ table: {} });
+  });
+
+  it("opens a new record of the top tab, whatever tab and record the link has", async () => {
+    const lineTab = { ...tab, id: "222", tabLevel: 1 };
+    (Metadata.getTab as jest.Mock).mockResolvedValue(lineTab);
+    (Metadata.getWindow as jest.Mock).mockResolvedValue({ tabs: [lineTab, tab] });
+
+    const target = { tabId: lineTab.id, recordId: RECORD_A, opensNewRecord: true };
+    expect(await openRecordLink(target)).toBe(RECORD_LINK_RESULT.OPENED);
+
+    expect(recordExists).not.toHaveBeenCalled();
+    const { windowData } = (showWindow as jest.Mock).mock.calls[0][0];
+    expect(Object.keys(windowData.tabs)).toEqual([TAB_ID]);
+    expect(windowData.tabs[TAB_ID].form).toMatchObject({ recordId: NEW_RECORD_ID, formMode: FORM_MODES.NEW });
+  });
+
+  it("opens nothing new in a window without access", async () => {
+    (Metadata.getWindow as jest.Mock).mockRejectedValue(new WindowAccessDeniedError(WINDOW_ID, 403));
+
+    const target = { tabId: TAB_ID, opensNewRecord: true };
+    expect(await openRecordLink(target, onBeforeOpen)).toBe(RECORD_LINK_RESULT.NO_ACCESS);
+    expectNotOpened();
   });
 
   it("does not open a window the role cannot access", async () => {

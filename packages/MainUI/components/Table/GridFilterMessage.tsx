@@ -55,7 +55,7 @@ function messageText(kind: FilterMessageKind, tab: Tab, labels: Record<string, s
   if (kind === FILTER_MESSAGE.IMPLICIT) {
     return tab.implicitFilterMessage;
   }
-  return labels[FILTER_MESSAGE_TEXTS.SINGLE_RECORD];
+  return labels[kind === FILTER_MESSAGE.LINK ? FILTER_MESSAGE_TEXTS.LINK : FILTER_MESSAGE_TEXTS.SINGLE_RECORD];
 }
 
 /**
@@ -77,8 +77,8 @@ export function buildFilterMessageHtml(
 }
 
 /**
- * Information message over a grid that shows a filter the user did not set: the default filter of the tab
- * or the single record opened from a link, as the classic message bar does. Closing it hides it while the
+ * Information message over a grid that shows a filter the user did not set: the default filter of the tab,
+ * the filter of the link or process that opened it or the single record opened from a link, as the classic message bar does. Closing it hides it while the
  * window is open; "Never show this message again" stores the classic preference for the user.
  */
 export default function GridFilterMessage({
@@ -95,9 +95,14 @@ export default function GridFilterMessage({
     (s) => s.windows[windowIdentifier]?.tabs[tab.id]?.initializedWithDirectLink ?? false
   );
 
+  const hasLinkCriteria = useWindowStore((s) =>
+    Boolean(s.windows[windowIdentifier]?.tabs[tab.id]?.table?.linkCriteria)
+  );
+
   const kind = decideFilterMessage({
     isGridVisible,
     isDirectLink: hasIdFilter && initializedWithDirectLink,
+    hasLinkCriteria,
     isImplicitFilterApplied,
     implicitFilterMessage: tab.implicitFilterMessage,
     hasParentSelection,
@@ -115,17 +120,19 @@ export default function GridFilterMessage({
     return null;
   }
   const neverShowLabel = labels[FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN];
-  const actions = neverShowLabel
-    ? [
-        {
-          label: neverShowLabel,
-          onClick: () => {
-            persistPreference(FILTER_MESSAGE_PREFERENCES[visibleKind], "N");
-            dismiss(visibleKind);
+  const preference = FILTER_MESSAGE_PREFERENCES[visibleKind];
+  const actions =
+    neverShowLabel && preference
+      ? [
+          {
+            label: neverShowLabel,
+            onClick: () => {
+              persistPreference(preference, "N");
+              dismiss(visibleKind);
+            },
           },
-        },
-      ]
-    : [];
+        ]
+      : [];
 
   return (
     <MessageBanner

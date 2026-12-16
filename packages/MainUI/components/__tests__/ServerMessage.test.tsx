@@ -60,8 +60,14 @@ describe("ServerMessage", () => {
     clickLink(NAME_A);
 
     expect(mockOpenRecordLink.mock.calls).toEqual([
-      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_B, opensFullList: false }, onOpenRecord],
-      [{ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A, opensFullList: false }, onOpenRecord],
+      [
+        { tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_B, opensFullList: false, opensNewRecord: false },
+        onOpenRecord,
+      ],
+      [
+        { tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A, opensFullList: false, opensNewRecord: false },
+        onOpenRecord,
+      ],
     ]);
   });
 
@@ -71,7 +77,7 @@ describe("ServerMessage", () => {
     clickLink("Tab");
 
     expect(mockOpenRecordLink).toHaveBeenCalledWith(
-      { tabId: "220", recordId: undefined, opensFullList: false },
+      { tabId: "220", recordId: undefined, opensFullList: false, opensNewRecord: false },
       undefined
     );
   });
@@ -85,7 +91,27 @@ describe("ServerMessage", () => {
 
     clickLink("Record");
 
-    expect(mockOpenRecordLink).toHaveBeenCalledWith({ tabId: "220", recordId: "R1", opensFullList: true }, undefined);
+    expect(mockOpenRecordLink).toHaveBeenCalledWith(
+      { tabId: "220", recordId: "R1", opensFullList: true, opensNewRecord: false },
+      undefined
+    );
+  });
+
+  it("opens a new record and the grid with the filter of the link", () => {
+    const criteria = `{criteria: [{fieldName: 'name', operator: 'iEquals', value: 'A &amp; B'}]}`;
+    render(
+      <ServerMessage
+        text={`<a onclick="OB.Utilities.openDirectTab('220', null, 'NEW')">New</a>
+          <a onclick="OB.Utilities.openDirectTab('220', null, null, null, ${criteria})">Filtered</a>`}
+      />
+    );
+
+    clickLink("New");
+    clickLink("Filtered");
+
+    const [[newTarget], [filteredTarget]] = mockOpenRecordLink.mock.calls;
+    expect(newTarget).toMatchObject({ tabId: "220", opensNewRecord: true, criteria: undefined });
+    expect(filteredTarget).toMatchObject({ opensNewRecord: false, criteria: criteria.replace("&amp;", "&") });
   });
 
   it("opens an external link in a new tab of the browser", () => {

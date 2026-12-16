@@ -82,6 +82,30 @@ describe("useApplyViewState", () => {
     expect(getWindow().navigation.activeLevels).toEqual([1]);
   });
 
+  describe("with the filter of the link that opened the tab", () => {
+    const linkCriteria = { fieldName: "documentNo", operator: "iEquals", value: "1" };
+    const getTable = () => getWindow().tabs[TAB_ID].table;
+
+    it("the default view keeps it and leaves out its own filters", () => {
+      const { result } = renderApplyViewState();
+      useWindowStore.getState().applyTableViewState(WINDOW_IDENTIFIER, TAB_ID, { linkCriteria });
+
+      act(() => result.current.handleAutoApplyView(VIEW_STATE));
+
+      expect(getTable()).toMatchObject({ linkCriteria, filters: [], sorting: VIEW_STATE.sorting });
+    });
+
+    it("a view the user picks replaces it", () => {
+      const { result } = renderApplyViewState();
+      useWindowStore.getState().applyTableViewState(WINDOW_IDENTIFIER, TAB_ID, { linkCriteria });
+
+      act(() => result.current.handleApplyView(VIEW_STATE));
+
+      expect(getTable().linkCriteria).toBeUndefined();
+      expect(getTable().filters).toEqual(VIEW_STATE.filters);
+    });
+  });
+
   it("restores the default layout for a view without one", () => {
     const { result } = renderApplyViewState();
     useWindowStore.getState().setNavigationActiveLevels(WINDOW_IDENTIFIER, [1]);

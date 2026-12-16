@@ -177,6 +177,20 @@ describe("useTableStatePersistenceTab", () => {
     expect(result.current.tableTreeView).toBe(true);
   });
 
+  it("should clear every filter the window was opened with", () => {
+    const linkCriteria = { fieldName: "name", operator: "iEquals", value: "A" };
+    const filters = [{ id: "id", value: "R1" }];
+    const { result } = renderTableHook();
+    act(() => useWindowStore.getState().applyTableViewState(windowId, tabId, { linkCriteria, filters }));
+    expect(result.current.linkCriteria).toEqual(linkCriteria);
+
+    act(() => result.current.clearLinkCriteria());
+
+    expect(result.current.linkCriteria).toBeUndefined();
+    expect(result.current.tableColumnFilters).toEqual([]);
+    expect(result.current.isImplicitFilterApplied).toBe(false);
+  });
+
   it("should provide setter functions", () => {
     const { result } = renderTableHook();
 

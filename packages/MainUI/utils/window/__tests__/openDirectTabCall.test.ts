@@ -22,13 +22,13 @@ const call = (args: string) => `OB.Utilities.openDirectTab(${args})`;
 const CRITERIA = `{"criteria":[{"fieldName":"name","operator":"iEquals","value":"A, (B)"}]}`;
 
 describe("parseOpenDirectTabCall", () => {
-  const target = { tabId: TAB_ID, recordId: RECORD_A, opensFullList: false };
+  const target = { tabId: TAB_ID, recordId: RECORD_A, opensFullList: false, opensNewRecord: false };
 
   it.each([
     ["single quotes", call(`'${TAB_ID}', '${RECORD_A}'`)],
     ["double quotes and code after it", call(`"${TAB_ID}", "${RECORD_A}"`).concat("; return false;")],
     ["fragments", call(`'${TAB_ID}#x', '${RECORD_A}#y'`)],
-    ["the arguments the New UI ignores", call(`'${TAB_ID}', '${RECORD_A}', 'DEFAULT', 3, ${CRITERIA}, true, {}`)],
+    ["the arguments the New UI ignores", call(`'${TAB_ID}', '${RECORD_A}', 'DEFAULT', 3, null, true, {}`)],
   ])("reads a call with %s", (_case, script) => {
     expect(parseOpenDirectTabCall(script)).toEqual(target);
   });
@@ -50,7 +50,24 @@ describe("parseOpenDirectTabCall", () => {
   ])("reads direct = %s after the criteria %s", (direct, criteria, opensFullList) => {
     const script = call(`'${TAB_ID}', '${RECORD_A}', null, null, ${criteria}, ${direct}`);
 
-    expect(parseOpenDirectTabCall(script)).toEqual({ ...target, opensFullList });
+    expect(parseOpenDirectTabCall(script)).toMatchObject({ ...target, opensFullList });
+  });
+
+  it.each([
+    ["an object", CRITERIA, CRITERIA],
+    ["a text", `'${CRITERIA}'`, CRITERIA],
+    ["a text with escaped quotes", `'{"value":"O\\'Brien, S.L."}'`, `{"value":"O'Brien, S.L."}`],
+    ["null", "null", undefined],
+    ["empty", "''", undefined],
+  ])("reads the criteria when it is %s", (_case, argument, criteria) => {
+    const script = call(`'${TAB_ID}', null, null, null, ${argument}, false`);
+
+    expect(parseOpenDirectTabCall(script)).toMatchObject({ criteria, opensFullList: true });
+  });
+
+  it("asks for a new record only with the NEW command", () => {
+    expect(parseOpenDirectTabCall(call(`'${TAB_ID}', null, 'NEW'`))?.opensNewRecord).toBe(true);
+    expect(parseOpenDirectTabCall(call(`'${TAB_ID}', null, 'DEFAULT'`))?.opensNewRecord).toBe(false);
   });
 
   it.each([["window.location.reload()"], [`OB.Utilities.openDirectTab('${TAB_ID}'`], [""]])(

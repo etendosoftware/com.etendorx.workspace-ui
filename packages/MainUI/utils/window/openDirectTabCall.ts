@@ -15,8 +15,19 @@
  *************************************************************************
  */
 
+import { unquote } from "@/utils/window/linkCriteria";
+import { COMMAND_NEW } from "@/utils/window/constants";
+
+/** How a link opens its tab, besides its record. */
+export interface RecordLinkView {
+  /** Opens a new record of the top tab instead of an existing one (classic `command = "NEW"`). */
+  opensNewRecord?: boolean;
+  /** Filter of the grid of the tab, as it came (see `parseLinkCriteria`). */
+  criteria?: unknown;
+}
+
 /** Record a link of a server message opens. Without `recordId` the tab opens in its grid, as in classic. */
-export interface RecordLinkTarget {
+export interface RecordLinkTarget extends RecordLinkView {
   tabId: string;
   recordId?: string;
   /** Going back to the grid shows its normal list, not only the opened record (classic `direct = false`). */
@@ -25,7 +36,7 @@ export interface RecordLinkTarget {
 
 const OPEN_DIRECT_TAB_CALL = "OB.Utilities.openDirectTab(";
 /** A whole text between quotes, whose commas and brackets do not separate arguments, or one character. */
-const TOKENS = /"[^"]*"|'[^']*'|[\s\S]/g;
+const TOKENS = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[\s\S]/g;
 const NESTING: Record<string, number> = { "(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1 };
 /** Values of an argument the caller leaves out to pass a later one. */
 const OMITTED_VALUES = new Set(["", "null", "undefined"]);
@@ -58,6 +69,12 @@ function readId(argument = ""): string | undefined {
   return OMITTED_VALUES.has(id) ? undefined : id;
 }
 
+/** The criteria as it is written, without its quotes when it is a text. */
+function readCriteria(argument = ""): string | undefined {
+  const criteria = unquote(argument.trim());
+  return OMITTED_VALUES.has(criteria) ? undefined : criteria;
+}
+
 /**
  * Reads the target of a classic `OB.Utilities.openDirectTab(tabId, recordId, command, position, criteria, direct,
  * urlParams)` call without running it.
@@ -69,6 +86,12 @@ export function parseOpenDirectTabCall(script: string): RecordLinkTarget | undef
   const args = readArguments(script);
   if (!args) return undefined;
 
-  const [tabId, recordId, , , , direct] = args;
-  return { tabId: readId(tabId) ?? "", recordId: readId(recordId), opensFullList: direct?.trim() === "false" };
+  const [tabId, recordId, command, , criteria, direct] = args;
+  return {
+    tabId: readId(tabId) ?? "",
+    recordId: readId(recordId),
+    opensNewRecord: readId(command) === COMMAND_NEW,
+    criteria: readCriteria(criteria),
+    opensFullList: direct?.trim() === "false",
+  };
 }

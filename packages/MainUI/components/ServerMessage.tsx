@@ -52,6 +52,8 @@ function renderAnchor(anchor: Element, key: number, children: ReactNode, onOpenR
       tabId,
       recordId: anchor.getAttribute(RECORD_LINK_ATTRIBUTES.RECORD_ID) ?? undefined,
       opensFullList: anchor.hasAttribute(RECORD_LINK_ATTRIBUTES.FULL_LIST),
+      opensNewRecord: anchor.hasAttribute(RECORD_LINK_ATTRIBUTES.NEW_RECORD),
+      criteria: anchor.getAttribute(RECORD_LINK_ATTRIBUTES.CRITERIA) ?? undefined,
     };
     return (
       <RecordLink key={key} target={target} onOpenRecord={onOpenRecord} data-testid="RecordLink__77ea38">

@@ -23,6 +23,7 @@ import {
   type ActionDispatchContext,
   buildReportActionUrl,
   type ProcessActionMessage,
+  readOpenDirectTabView,
   REPORT_ACTION_MODES,
 } from "@/components/ProcessModal/utils/responseActionDispatcher";
 import { dialogScriptApi } from "@/utils/processes/definition/dialogs";
@@ -36,6 +37,7 @@ import {
   delegateActionDispatchContext,
   setActionDispatchContext,
 } from "@/utils/processes/definition/actionDispatcherStore";
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
 import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import {
@@ -64,7 +66,7 @@ export interface UseActionDispatchContextParams {
   /** Bumps the modal grid refresh key (classic `refreshGridParameter`). */
   refreshModalGrid: () => void;
   /** Navigates to a tab/record (classic `openDirectTab`). */
-  navigateToTab: (tabId: string, recordId: string) => void;
+  navigateToTab: (tabId: string, recordId: string, view?: RecordLinkView) => void;
   /** Closes the process modal (used by `openUrl` with `closeModal: true`). */
   closeModal: () => void;
   /** Auth token used to fetch report files. */
@@ -124,7 +126,7 @@ export function useActionDispatchContext({
       },
       showMessageInView: showViewToast,
       openDirectTab: (payload) => {
-        if (payload.tabId) navigateToTab(payload.tabId, payload.recordId ?? "");
+        if (payload.tabId) navigateToTab(payload.tabId, payload.recordId ?? "", readOpenDirectTabView(payload));
       },
       refreshParentGrid: () => refreshParentGrid(),
       refreshGridParameter: () => refreshModalGrid(),

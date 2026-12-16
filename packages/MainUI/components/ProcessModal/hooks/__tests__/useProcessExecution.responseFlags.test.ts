@@ -21,6 +21,9 @@ import { REPORT_EXECUTION_TIMEOUT_MS, useProcessExecution } from "../useProcessE
 import { makeParams } from "../testUtils/makeProcessExecutionParams";
 import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 
+const mockOpenRecordLink = jest.fn();
+jest.mock("@/hooks/navigation/useOpenRecordLink", () => ({ useOpenRecordLink: () => mockOpenRecordLink }));
+
 const mockFetchJson = (data: unknown) => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: true,
@@ -222,6 +225,23 @@ describe("openDirectTab auto-navigation", () => {
   it("navigates automatically when only openDirectTab is in responseActions (no message)", async () => {
     const mockRouter = await runDirectTabProcess([{ openDirectTab: { tabId: "TAB-Z", recordId: "REC-Z" } }]);
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringContaining("window"));
+  });
+
+  it.each([
+    ["with a message", [{ showMsgInProcessView: { msgType: "success", msgText: "Done" } }]],
+    ["alone", []],
+  ])("opens the grid with the filter of the action or a new record, %s", async (_case, messages) => {
+    mockOpenRecordLink.mockClear();
+    const criteria = JSON.stringify({ fieldName: "documentNo", operator: "iEquals", value: "1" });
+
+    const mockRouter = await runDirectTabProcess([...messages, { openDirectTab: { tabId: "TAB-F", criteria } }]);
+    await runDirectTabProcess([...messages, { openDirectTab: { tabId: "TAB-N", command: "NEW" } }]);
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockOpenRecordLink.mock.calls).toEqual([
+      [{ tabId: "TAB-F", recordId: undefined, opensNewRecord: false, criteria }],
+      [{ tabId: "TAB-N", recordId: undefined, opensNewRecord: true, criteria: undefined }],
+    ]);
   });
 
   it("navigates to grid mode (no recordId) when openDirectTab has no recordId", async () => {

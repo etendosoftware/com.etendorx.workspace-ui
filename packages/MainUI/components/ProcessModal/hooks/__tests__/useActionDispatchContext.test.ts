@@ -15,6 +15,7 @@
  */
 
 import { renderHook } from "@testing-library/react";
+import type { OpenDirectTabPayload } from "@/components/ProcessModal/utils/responseActionDispatcher";
 import { toast } from "sonner";
 import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 import { useActionDispatchContext } from "../useActionDispatchContext";
@@ -108,6 +109,21 @@ describe("useActionDispatchContext — setSelectorValueFromRecord", () => {
 
   it("only warns when the process was not launched from a selector", () => {
     expect(() => mountContext({ id: "BUTTON" }).setSelectorValueFromRecord({ record: RECORD })).not.toThrow();
+  });
+});
+
+describe("useActionDispatchContext — openDirectTab", () => {
+  it.each([
+    ["only the tab and the record", { command: "DEFAULT", criteria: null }, undefined],
+    ["a new record", { command: "NEW" }, { opensNewRecord: true, criteria: undefined }],
+    ["a filter", { criteria: "{}" }, { opensNewRecord: false, criteria: "{}" }],
+  ])("navigates with %s", (_case, options, view) => {
+    const params = baseParams();
+    renderHook(() => useActionDispatchContext(params));
+
+    getActionDispatchContext()?.openDirectTab({ tabId: "186", ...options } as OpenDirectTabPayload);
+
+    expect(params.navigateToTab).toHaveBeenCalledWith("186", "", view);
   });
 });
 

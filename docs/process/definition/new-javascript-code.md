@@ -1178,7 +1178,7 @@ new-UI effects:
 |---|---|
 | `showMsgInProcessView` | in-dialog message bar (Section 8.2) |
 | `showMsgInView` | global toast |
-| `openDirectTab` | navigate to the target tab |
+| `openDirectTab` | navigate to the target tab and record; `command: "NEW"` opens a new record and `criteria` filters the grid (see [Filter of a link](../../features/server-messages/README.md#filter-of-a-link)) |
 | `refreshGrid` | targeted refetch of the launching tab's grid (data only — does not re-run `onLoad`) |
 | `refreshGridParameter` | refresh the in-modal grid |
 | `smartclientSay` | `say` dialog (Section 8.1) |

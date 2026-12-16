@@ -3,6 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
 import { logger } from "@/utils/logger";
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
 import { getErpAuthHeaders } from "@/app/api/_utils/forwardConfig";
 
 export interface ExecuteProcessResult<T = any> {
@@ -13,6 +14,7 @@ export interface ExecuteProcessResult<T = any> {
   messageType?: string; // e.g. "success" | "warning" | "error"
   linkTabId?: string; // Tab ID for openDirectTab navigation links
   linkRecordId?: string; // Record ID for openDirectTab navigation links
+  linkView?: RecordLinkView; // New record or filter an openDirectTab action asks for
   keepOpen?: boolean; // Keep modal open after success (retryExecution response action)
 }
 
