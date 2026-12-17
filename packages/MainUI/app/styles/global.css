@@ -820,3 +820,38 @@ html.theme-transitioning *::after {
 .drawer-search:focus-within {
   box-shadow: inset 0 0 0 1px var(--ui-focus-ring);
 }
+
+/*
+ * A text field drawn inside a rounded box (the toolbar search, the Copilot chat) shows its focus on the whole box
+ * (ETC-110). The ring above is drawn on the input, which is smaller than the box and has square corners: it
+ * stuck out of the field, cut it in two at the icon and, next to MUI's own border, showed two borders.
+ * The ring goes to the box, which follows its rounded shape and includes the icons and buttons, and MUI's
+ * border steps aside so there is only one. The menu search is left out: it marks its focus on its own (above).
+ */
+.MuiOutlinedInput-root:not(.drawer-search *) .MuiOutlinedInput-input:focus-visible {
+  outline: none;
+}
+
+.MuiOutlinedInput-root:not(.drawer-search *):has(> .MuiOutlinedInput-input:focus-visible) {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: -1px;
+}
+
+.MuiOutlinedInput-root:not(.drawer-search *):has(> .MuiOutlinedInput-input:focus-visible)
+  > .MuiOutlinedInput-notchedOutline {
+  border-color: transparent !important;
+}
+
+/*
+ * The same for a field that is not a MUI input: a box marked with `data-focus-box` (the Copilot chat) holds an
+ * input or text area, and the focus is shown on the whole box. The `:not([type="hidden"])` makes the selector
+ * outweigh the `:is(...)` rule above, which takes the weight of its heaviest entry.
+ */
+[data-focus-box] :is(input, textarea):not([type="hidden"]):focus-visible {
+  outline: none;
+}
+
+[data-focus-box]:has(:is(input, textarea):focus-visible) {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
