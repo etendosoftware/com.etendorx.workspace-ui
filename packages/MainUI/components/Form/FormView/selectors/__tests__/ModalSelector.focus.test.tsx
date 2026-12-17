@@ -20,6 +20,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { ModalSelector } from "../ModalSelector";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
 
 jest.mock("@/hooks/datasource/useTableDirDatasource", () => ({
   useTableDirDatasource: () => ({ records: [], loading: false, refetch: jest.fn(), columns: [] }),
@@ -60,5 +61,6 @@ describe("ModalSelector focus style", () => {
 
     expect(trigger).toHaveClass(...FOCUS_TOKEN_CLASSES);
     expect(screen.getByText("Main street")).toHaveClass("text-(--ui-field-focus-fg)");
+    expect(screen.getByText("Main street")).toHaveAttribute(FULL_TEXT_ATTRIBUTE, "");
   });
 });

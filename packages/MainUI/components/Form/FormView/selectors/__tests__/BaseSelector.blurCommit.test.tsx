@@ -15,11 +15,12 @@
  *************************************************************************
  */
 
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
 import { BaseSelector } from "@/components/Form/FormView/selectors/BaseSelector";
 import { FormInitializationProvider } from "@/contexts/FormInitializationContext";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
+import { cutText } from "@/utils/testUtils/elementSize";
 import { FormMode } from "@workspaceui/api-client/src/api/types";
 
 const DATE = "dateOrdered";
@@ -138,5 +139,34 @@ describe("BaseSelector callout of a value committed when the field is left", () 
     await leaveField(FormMode.NEW);
 
     expect(mockCalloutCalls).toHaveLength(0);
+  });
+});
+
+describe("BaseSelector long names (ETC-97)", () => {
+  const HELP = "Date of the order";
+  const SHOW_DELAY = 600;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    ["shows the full name with the help when the name is cut", true, `${DATE}\n\n${HELP}`],
+    ["keeps only the native help when the name fits", false, undefined],
+  ])("%s", (_case, isCut, expectedText) => {
+    render(
+      <Wrapper>
+        <BaseSelector field={{ ...DATE_FIELD, helpComment: HELP } as never} formMode={FormMode.EDIT} />
+      </Wrapper>
+    );
+    const name = screen.getByText(DATE);
+    if (isCut) cutText(name);
+
+    fireEvent.mouseEnter(name);
+    act(() => {
+      jest.advanceTimersByTime(SHOW_DELAY);
+    });
+
+    expect(screen.getByTitle(HELP)).toContainElement(name);
+    expect(screen.queryByRole("tooltip")?.textContent).toBe(expectedText);
   });
 });

@@ -86,23 +86,25 @@ interface UseFocusScopeOptions {
   trap?: boolean;
   /** Gives the focus back to the element that had it when the scope became active. Defaults to true. */
   restoreFocus?: boolean;
+  /** CSS selector of the element that takes the focus first. Defaults to the first reachable one. */
+  initialFocusSelector?: string;
 }
 
 /**
  * Focus behaviour of a dialog, popup or menu, for keyboard and screen reader users: when it becomes active the
- * focus goes in (to its first reachable element, or to the container itself), optionally Tab stays inside, and
+ * focus goes in (to its first reachable element or the one asked for, or to the container itself), optionally Tab stays inside, and
  * when it stops being active the focus goes back to the element that opened it. The focus is not taken back
  * when the user has already moved it somewhere else, for instance into another dialog.
  *
  * @param containerRef the dialog, popup or menu
  * @param active whether it is open and its content is rendered
- * @param options `trap` and `restoreFocus`
+ * @param options `trap`, `restoreFocus` and `initialFocusSelector`
  * @returns `onKeyDown`, to put on the container so that Tab is trapped when `trap` is set
  */
 export function useFocusScope(
   containerRef: RefObject<HTMLElement | null>,
   active: boolean,
-  { trap = false, restoreFocus = true }: UseFocusScopeOptions = {}
+  { trap = false, restoreFocus = true, initialFocusSelector }: UseFocusScopeOptions = {}
 ): { onKeyDown: (event: ReactKeyboardEvent) => void } {
   const openerRef = useRef<HTMLElement | null>(null);
 
@@ -116,7 +118,9 @@ export function useFocusScope(
       // An element cannot take the focus while it is hidden, and the content of a popup that fades in is still
       // hidden when it opens, so the focus is tried again on the next frames until it is visible
       const focusInside = (attempt: number) => {
-        const [first] = getFocusableElements(container);
+        const focusable = getFocusableElements(container);
+        const requested = initialFocusSelector && focusable.find((element) => element.matches(initialFocusSelector));
+        const first = requested || focusable[0];
         if (first) {
           first.focus({ preventScroll: true });
           if (document.activeElement === first) return;
@@ -140,7 +144,7 @@ export function useFocusScope(
       const focusIsLost = current === null || current === document.body || Boolean(container?.contains(current));
       if (focusIsLost) opener.focus({ preventScroll: true });
     };
-  }, [active, containerRef, restoreFocus]);
+  }, [active, containerRef, restoreFocus, initialFocusSelector]);
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent) => {

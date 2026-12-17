@@ -5,11 +5,11 @@ import { TABS, WINDOW_IDS } from "../../support/registry/windows";
 const LINES = "Lines";
 const PRODUCT = "Product";
 /**
- * Lines of the sample draft order 50014: "Final good A" sorts first by product, "Insurance" last.
+ * Lines of the sample draft order 50014: "Final good A" sorts first by product name, "Warranty" last.
  * The grid shows the amounts with the two decimals of their mask ("200.00"); the quantity has none.
  */
 const FIRST_LINE = { product: "Final good A", quantity: "100", netAmount: "200.00" };
-const LAST_PRODUCT = "Insurance";
+const LAST_PRODUCT = "Warranty";
 /** A line only the other sample draft order (50013) has. */
 const OTHER_ORDER_ONLY_PRODUCT = "Transportation";
 /** Prefix of the document numbers of both sample orders, to show them in one filtered grid. */

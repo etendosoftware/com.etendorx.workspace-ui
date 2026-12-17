@@ -1,3 +1,4 @@
+import ReactDOM from "react-dom";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import Tooltip from "../index";
 
@@ -307,6 +308,28 @@ describe("Tooltip multiline", () => {
       document.removeEventListener("keydown", onPageEscape);
     });
 
+    it("takes the Escape before a modal that listens for it in the capture phase (ETC-97)", () => {
+      const onModalEscape = jest.fn();
+      document.addEventListener("keydown", onModalEscape, true);
+      render(
+        <Tooltip title="Keyboard tip">
+          <button type="button">Open</button>
+        </Tooltip>
+      );
+      const button = screen.getByRole("button", { name: "Open" });
+      act(() => button.focus());
+      act(() => {
+        jest.advanceTimersByTime(SHOW_DELAY);
+      });
+
+      fireEvent.keyDown(button, { key: "Escape" });
+      expect(onModalEscape).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(button, { key: "Escape" });
+      expect(onModalEscape).toHaveBeenCalledTimes(1);
+      document.removeEventListener("keydown", onModalEscape, true);
+    });
+
     it("leaves Escape to the page when the tooltip shows because of the pointer, not the focus", () => {
       const onPageEscape = jest.fn();
       document.addEventListener("keydown", onPageEscape);
@@ -359,6 +382,107 @@ describe("Tooltip only when truncated", () => {
 
   it("shows nothing when the text fits", () => {
     hoverText(160, 160);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+});
+
+describe("Tooltip with a computed title", () => {
+  const SHOW_DELAY = 600;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const waitShowDelay = () =>
+    act(() => {
+      jest.advanceTimersByTime(SHOW_DELAY);
+    });
+
+  /** Renders a field whose tooltip is computed, and returns the mock that computes it. */
+  const renderField = (title: string) => {
+    const resolveTitle = jest.fn((_wrapper: HTMLElement, _trigger: string) => title);
+    render(
+      <Tooltip resolveTitle={resolveTitle} containerClassName="field">
+        <input aria-label="Name" />
+        {ReactDOM.createPortal(<button type="button">Option</button>, document.body)}
+      </Tooltip>
+    );
+    const input = screen.getByRole("textbox");
+    return { resolveTitle, input, wrapper: input.parentElement as HTMLElement };
+  };
+
+  it("computes the title for the pointer and silences the native title of the ancestors", () => {
+    const { resolveTitle, wrapper } = renderField("Full text");
+
+    fireEvent.mouseEnter(wrapper);
+    expect(wrapper).toHaveAttribute("title", "");
+    waitShowDelay();
+
+    expect(resolveTitle).toHaveBeenCalledWith(wrapper, "hover");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Full text");
+  });
+
+  it("computes the title for the keyboard focus", () => {
+    const { resolveTitle, input, wrapper } = renderField("Full text");
+
+    act(() => input.focus());
+    waitShowDelay();
+
+    expect(resolveTitle).toHaveBeenCalledWith(wrapper, "focus");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Full text");
+  });
+
+  it("shows the title the content has when the delay ends", () => {
+    const { resolveTitle, wrapper } = renderField("Old value");
+
+    fireEvent.mouseEnter(wrapper);
+    resolveTitle.mockReturnValue("New value");
+    waitShowDelay();
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("New value");
+  });
+
+  it("shows nothing and leaves the native title alone when there is no title", () => {
+    const { wrapper } = renderField("");
+
+    fireEvent.mouseEnter(wrapper);
+    waitShowDelay();
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(wrapper).not.toHaveAttribute("title");
+    expect(wrapper).toHaveClass("field");
+    expect(wrapper).not.toHaveClass("group");
+  });
+
+  it("does not show when the focus comes from a press on the field", () => {
+    const { input } = renderField("Full text");
+
+    fireEvent.mouseDown(input);
+    act(() => input.focus());
+    waitShowDelay();
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("shows again for the keyboard after a press", () => {
+    const { input } = renderField("Full text");
+    fireEvent.mouseDown(input);
+    waitShowDelay();
+
+    act(() => input.focus());
+    waitShowDelay();
+
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+  });
+
+  it("ignores the pointer and the focus inside a popup the content has opened", () => {
+    const { resolveTitle } = renderField("Full text");
+    const option = screen.getByRole("button", { name: "Option" });
+
+    fireEvent.mouseEnter(option);
+    act(() => option.focus());
+    waitShowDelay();
+
+    expect(resolveTitle).not.toHaveBeenCalled();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

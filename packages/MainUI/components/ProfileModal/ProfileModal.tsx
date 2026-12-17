@@ -45,6 +45,7 @@ import { computeProfileUpdates } from "./profileUpdates";
 import { PASSWORD_CHANGED_MESSAGE_CODE, resolvePasswordErrorMessage, submitPasswordChange } from "@/utils/password";
 import { resolveCatalogLabel } from "@/utils/catalogLabel";
 import { buildProfileContextTooltip } from "./profileContext";
+import { ROLE_SELECT_ID } from "./constants";
 import { sortRoleTree, toOption } from "./profileOrdering";
 
 const DefaultOrg = { title: "*", value: "0", id: "0" };
@@ -141,7 +142,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
       : null;
   });
 
-  useEffect(() => {
+  const restoreSessionProfile = useCallback(() => {
     if (currentRole) {
       setSelectedRole({ title: currentRole.name, value: currentRole.id, id: currentRole.id });
     }
@@ -164,6 +165,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
   }, [currentRole, currentOrganization, currentWarehouse]);
 
   useEffect(() => {
+    restoreSessionProfile();
+  }, [restoreSessionProfile]);
+
+  const restoreSessionLanguage = useCallback(() => {
     if (language) {
       const currentLang = languages.find((lang) => lang.language === language);
       if (currentLang) {
@@ -175,6 +180,10 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
       }
     }
   }, [language, languages]);
+
+  useEffect(() => {
+    restoreSessionLanguage();
+  }, [restoreSessionLanguage]);
 
   const handleRoleChange = useCallback(
     (_event: React.SyntheticEvent<Element, Event>, value: Option | null) => {
@@ -232,12 +241,17 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       if (!anchorEl) {
+        // Parity with Classic (ob-user-profile-widget.js doShow): the menu always opens with the values of the
+        // session, not with a selection that was never applied.
+        restoreSessionProfile();
+        restoreSessionLanguage();
+        setLanguageFlags(getFlag(initialLanguage));
         setAnchorEl(event.currentTarget);
       } else {
         setAnchorEl(null);
       }
     },
-    [anchorEl]
+    [anchorEl, restoreSessionProfile, restoreSessionLanguage, getFlag, initialLanguage]
   );
 
   const handleClose = useCallback(() => {
@@ -475,7 +489,13 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
           {icon}
         </IconButton>
       </Tooltip>
-      <Menu anchorEl={anchorEl} onClose={handleClose} className="w-[20.75rem]" data-testid="Menu__75987a">
+      <Menu
+        anchorEl={anchorEl}
+        onClose={handleClose}
+        className="w-[20.75rem]"
+        dialogLabel={t("navigation.profile.profileLabel")}
+        initialFocusSelector={`#${ROLE_SELECT_ID}`}
+        data-testid="Menu__75987a">
         <UserProfile
           photoUrl={userPhotoUrl}
           name={userName}
@@ -515,6 +535,7 @@ const ProfileModal: React.FC<ProfileModalProps> = ({
           onNewPwdChange={setNewPwd}
           onConfirmPwdChange={setConfirmPwd}
           passwordError={passwordError}
+          onSubmitProfile={isSaveDisabled ? undefined : handleSave}
           data-testid="SelectorList__75987a"
         />
         <div style={styles.buttonContainerStyles}>

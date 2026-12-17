@@ -24,6 +24,9 @@ import { useTabsStore } from "@/stores/tabsStore";
 const DEFAULT_BUTTON_ICON_SIZE = 50;
 const DEFAULT_DEBOUNCE_DELAY = 200;
 
+/** Changes inside the tab strip that can change its width: tabs opened or closed and titles renamed. */
+const TAB_STRIP_MUTATIONS: MutationObserverInit = { childList: true, subtree: true, characterData: true };
+
 const checkIfAtStart = (scrollLeft: number) => scrollLeft <= 0;
 
 const checkIfAtEnd = (scrollRight: number, clientWidth: number, scrollWidth: number) =>
@@ -96,6 +99,19 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     };
   }, [containerRef, windowsContainerRef, updateScrollState]);
 
+  // ── MutationObserver — update buttons when tabs are opened, closed or renamed ──
+  // Those change the width of the tabs, not the one of the bar, so the ResizeObserver never sees them: without this
+  // the scroll buttons stayed hidden and the tabs past the right edge could not be reached.
+
+  useEffect(() => {
+    const windowsContainer = windowsContainerRef.current;
+    if (!windowsContainer) return;
+
+    const mutationObserver = new MutationObserver(updateScrollState);
+    mutationObserver.observe(windowsContainer, TAB_STRIP_MUTATIONS);
+    return () => mutationObserver.disconnect();
+  }, [windowsContainerRef, updateScrollState]);
+
   // ── Scroll event — update buttons on manual scroll ────────────────────────
 
   useEffect(() => {
@@ -115,7 +131,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (!activeWindow) return;
-    const tabElement = tabRefs.current[activeWindow.windowId];
+    // Tabs are registered by window identifier (`WindowTabs`): the window id is shared by every copy of a window.
+    const tabElement = tabRefs.current[activeWindow.windowIdentifier];
     const container = windowsContainerRef.current;
     if (tabElement && container) {
       tabElement.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });

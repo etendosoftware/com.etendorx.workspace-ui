@@ -54,6 +54,7 @@ import {
 import { useDatasource } from "@/hooks/useDatasource";
 import { useGridColumnFilters } from "@/hooks/table/useGridColumnFilters";
 import { getFullScreenWrapperStyle, useExitFullScreenOnEscape } from "./hooks/useGridFullScreen";
+import { useGridLoadErrorToast } from "./hooks/useGridLoadErrorToast";
 import { useColumns } from "@/hooks/table/useColumns";
 import { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
 import { tabAllowsMultipleSelection } from "@/utils/processes/definition/pickAndExecute";
@@ -63,7 +64,13 @@ import EmptyState from "../Table/EmptyState";
 import Loading from "../loading";
 import { tableStyles } from "./styles";
 import { useStyle as useWindowGridStyle } from "@/components/Table/styles";
-import { GRID_BAR_BUTTON_SX, GRID_BAR_CLASSES, getProcessGridRowSx, getProcessGridSx } from "./processGridStyles";
+import {
+  GRID_BAR_BUTTON_SX,
+  GRID_BAR_CLASSES,
+  getProcessGridRowSx,
+  getProcessGridSx,
+  withHeadCellSx,
+} from "./processGridStyles";
 import type { WindowReferenceGridProps } from "./types";
 import type { GridSelectionStructure } from "./ProcessDefinitionModal";
 import { useUserStore } from "@/stores/userStore";
@@ -2665,6 +2672,7 @@ const WindowReferenceGrid = ({
     isImplicitFilterApplied: isImplicitFilterApplied ?? true,
     refetchKey: datasourceRefetchKey,
   });
+  useGridLoadErrorToast(datasourceError, refetch);
 
   // Ref to track if we have performed initial auto-selection from context
   const autoSelectInit = useRef(false);
@@ -3957,10 +3965,9 @@ const WindowReferenceGrid = ({
           size: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           minSize: hasLeadingRowActions ? ACTIONS_COLUMN_SIZE_WITH_SCRIPT : ACTIONS_COLUMN_SIZE_DEFAULT,
           enableResizing: false,
-          // Center the "Actions" header label over the centered icon row.
+          // Center the "Actions" header label over the centered icon row, keeping the header look of the grid.
           muiTableHeadCellProps: {
-            // align: "center",
-            sx: { "& .Mui-TableHeadCell-Content": { justifyContent: "center" } },
+            sx: withHeadCellSx(gridSx.headCell, { justifyContent: "center" }),
           },
           // Own the actions cell directly. MRT's default actions cell forces its
           // built-in MRT_EditActionButtons for the create-row in row create/edit
@@ -4029,7 +4036,8 @@ const WindowReferenceGrid = ({
   const hasReceivedFirstPage = rawRecordsStringRef.current !== "";
   const isInitialLoading =
     tabLoading || processConfigLoading || !isDataReady || (datasourceLoading && !hasReceivedFirstPage);
-  const error = tabError || processConfigError || datasourceError;
+  // A failed load is not here: it shows in a toast and the grid stays (useGridLoadErrorToast)
+  const error = tabError || processConfigError;
 
   if (isInitialLoading) {
     return (

@@ -25,9 +25,12 @@ work: use them instead of rebuilding the behaviour.
 | Need | Use | Where |
 |---|---|---|
 | Dropdown menu | `Menu` | `ComponentLibrary/src/components/Menu`: takes the focus, Arrow/Home/End move, Tab closes, Escape closes and returns the focus |
+| Popup with a form, anchored to a button | `Menu` with `dialogLabel` (and `initialFocusSelector`) | same component: `role="dialog"` with that name, Tab stays inside instead of closing it. See [Profile Menu](../features/profile-menu/README.md#selection-by-typing-and-keyboard-use-etc-99) |
 | Modal dialog | `Modal` (`ariaLabelledBy` or `ariaLabel`) | `MainUI/components/Modal.tsx`: `role="dialog"`, `aria-modal`, Tab trapped, focus returned |
 | Any other popup or panel | `useFocusScope(ref, active, { trap })` | `ComponentLibrary/src/hooks/useFocusScope.ts` |
+| Escape in a modal that does not use `Modal` | `useEscapeLayer(open, onClose)` | `MainUI/hooks/useEscapeLayer.ts`: with several modals open, only the last one opened closes |
 | Icon-only button | `IconButton` with `tooltip` or `ariaLabel` | the tooltip also shows on keyboard focus and Escape hides it |
+| A text that can end in "…" inside a field | `fullTextProps()` | `MainUI/utils/form/fullText.ts`: the tooltip of the field shows it in full, also on keyboard focus ([Cut texts](../features/ui-visual-consistency/README.md#cut-texts-can-always-be-read)) |
 | Opening something from a menu item | `setFocusReturnTarget(menuElement, button)` | so the focus can go back to the button after the item is gone (`Menu` does it) |
 | Shortcuts that take Enter or arrows | `useKeyboardShortcuts` with `scopeRef` | `MainUI/hooks/useKeyboardShortcuts.ts` |
 
@@ -44,6 +47,10 @@ its own extra cue (a background, a border), but the ring is always there.
 One exception: the menu search of the sidebar draws its focus as a thin border inside its own rounded field
 (`.drawer-search` in `global.css`), because the offset ring drew a square box apart from the field on every click (a
 text field matches `:focus-visible` on click too). The focus is still visible.
+
+When the `input` is only a part of the field (icons at its sides), the ring goes around the whole box, as in the form
+view, and not around the text. The MUI fields of the ComponentLibrary (`Select`, `TextInputBase`) take it from
+`focusedFieldSx` (`ComponentLibrary/src/components/Input/focusedFieldSx.ts`).
 
 ## Tests
 

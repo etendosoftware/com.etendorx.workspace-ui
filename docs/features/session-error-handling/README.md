@@ -90,7 +90,7 @@ Access problems no longer answer 401, so a 401 always means "authentication":
 - **`/api/datasource` keeps the 401** of a token the ERP rejects even after the session recovery
   ([Session recovery](../session-recovery/README.md)); before, it became a 500 and was never acted on.
   A non-session ERP error on that route is still answered with a 200 and its error body, which the grid
-  shows.
+  shows ([Grid implicit filter and failed loads](../grid-implicit-filter/README.md)).
 - **Copilot keeps the 401.** Its other errors are still answered with 404 ("not installed").
 - **Printing goes through the ERP proxy** (`/api/erp/sws/com.etendoerp.etendorx.print`) instead of calling the
   ERP host from the browser, as every other request does (Client → Next API → ERP). The print service only

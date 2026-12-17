@@ -16,7 +16,7 @@
  */
 
 import { useTranslation } from "@/hooks/useTranslation";
-import { Checkbox, FormControl, FormControlLabel, Grid, Typography, styled, useTheme } from "@mui/material";
+import { Checkbox, FormControl, FormControlLabel, Grid, Typography, styled } from "@mui/material";
 import { InputPassword } from "@workspaceui/componentlibrary/src/components";
 import Select from "@workspaceui/componentlibrary/src/components/Input/Select";
 import type { Option } from "@workspaceui/componentlibrary/src/components/Input/Select/types";
@@ -33,7 +33,9 @@ import { useLanguage } from "@/contexts/language";
 import type { Language } from "@/contexts/types";
 import type { TranslationKeys } from "@workspaceui/componentlibrary/src/locales/types";
 import { resolveCatalogLabel } from "@/utils/catalogLabel";
+import { ROLE_SELECT_ID } from "../constants";
 import { sortByName } from "../profileOrdering";
+import { submitWithEnter } from "../submitWithEnter";
 
 type PasswordField = "current" | "new" | "confirm";
 
@@ -45,6 +47,13 @@ const PASSWORD_FIELD_LABELS: Record<PasswordField, { code: string; fallbackKey: 
   new: { code: "UINAVBA_NewPwd", fallbackKey: "navigation.profile.newPasswordLabel" },
   confirm: { code: "UINAVBA_ConfirmPwd", fallbackKey: "navigation.profile.confirmPasswordLabel" },
 };
+
+/** Out of the component: created on each render, it was mounted again when ticked and lost the focus. */
+const CustomCheckbox = styled(Checkbox)(({ theme }) => ({
+  "&.Mui-checked": {
+    color: theme.palette.dynamicColor.main,
+  },
+}));
 
 const isOptionEqualToValue = (option: Option, value: Option) => option.id === value.id;
 
@@ -72,10 +81,10 @@ const SelectorList: React.FC<SelectorListProps> = ({
   onNewPwdChange,
   onConfirmPwdChange,
   passwordError,
+  onSubmitProfile,
 }) => {
   const { t } = useTranslation();
   const { styles, defaultFill } = useStyle();
-  const theme = useTheme();
   const { getFlag, getLabel } = useLanguage();
   const passwordLabel = (field: PasswordField) => {
     const { code, fallbackKey } = PASSWORD_FIELD_LABELS[field];
@@ -102,12 +111,6 @@ const SelectorList: React.FC<SelectorListProps> = ({
     [Item.Warehouse]: <WarehouseIcon fill={defaultFill} data-testid="WarehouseIcon__da17cd" />,
     [Item.Language]: <FlagEmoji flag={languagesFlags} data-testid="FlagEmoji__da17cd" />,
   };
-
-  const CustomCheckbox = styled(Checkbox)(() => ({
-    "&.Mui-checked": {
-      color: theme.palette.dynamicColor.main,
-    },
-  }));
 
   const isSystem = selectedRole?.id === "0";
 
@@ -194,15 +197,20 @@ const SelectorList: React.FC<SelectorListProps> = ({
     <div style={styles.selectorListStyles}>
       {section === "profile" && (
         <>
-          <FormControl fullWidth style={styles.formStyle} data-testid="FormControl__da17cd">
+          <FormControl
+            fullWidth
+            style={styles.formStyle}
+            onKeyDown={submitWithEnter(onSubmitProfile)}
+            data-testid="FormControl__da17cd">
             <Select
-              id="role-select"
+              id={ROLE_SELECT_ID}
               title={Item.Role}
               options={roleOptions}
               value={selectedRole}
               onChange={onRoleChange}
               iconLeft={icons[Item.Role]}
               isOptionEqualToValue={isOptionEqualToValue}
+              typeToSelect
               disableClearable
               data-testid="Select__da17cd"
             />
@@ -225,6 +233,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
               iconLeft={icons[Item.Organization]}
               isOptionEqualToValue={isOptionEqualToValue}
               disabled={!selectedClient || isSystem}
+              typeToSelect
               disableClearable
               data-testid="Select__da17cd"
             />
@@ -237,6 +246,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
               iconLeft={icons[Item.Warehouse]}
               disabled={!selectedOrg || isSystem}
               isOptionEqualToValue={isOptionEqualToValue}
+              typeToSelect
               disableClearable
               data-testid="Select__da17cd"
             />
@@ -248,6 +258,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
               onChange={onLanguageChange}
               iconLeft={icons[Item.Language]}
               isOptionEqualToValue={isOptionEqualToValue}
+              typeToSelect
               disableClearable
               data-testid="Select__da17cd"
             />

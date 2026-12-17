@@ -17,11 +17,14 @@
 
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { type FieldValues, type UseFormSetValue, useFormContext } from "react-hook-form";
-import SearchIcon from "@workspaceui/componentlibrary/src/assets/icons/search.svg";
 import PlusIcon from "@workspaceui/componentlibrary/src/assets/icons/plus.svg";
 import IconButton from "@workspaceui/componentlibrary/src/components/IconButton";
 import type { EntityData, Field, Tab } from "@workspaceui/api-client/src/api/types";
 import SelectorModal from "@/components/Form/FormView/selectors/SelectorModal";
+import {
+  FieldTrailingActionContext,
+  useFieldSearchAction,
+} from "@/components/Form/FormView/selectors/components/Select/FieldTrailingAction";
 import type { ProcessSelectorContext } from "@/hooks/types";
 import { buildProcessSelectorOverlay } from "@/hooks/datasource/useTableDirDatasource";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -98,6 +101,16 @@ const ProcessSelectorActions = ({
     [canSearch, popupShortcutId]
   );
 
+  // The magnifier sits inside the select box, after its clear icon, exactly as in forms; an input that cannot host
+  // it leaves it beside the box.
+  const openSearch = useCallback(() => setIsSearchOpen(true), []);
+  const search = useFieldSearchAction({
+    enabled: canSearch,
+    fieldId: field.id,
+    onOpen: openSearch,
+    tabIndex: NOT_TABBABLE,
+  });
+
   const handleAdd = useCallback(() => {
     onOpenProcess?.({
       processId: processDefinitionId as string,
@@ -119,18 +132,12 @@ const ProcessSelectorActions = ({
   return (
     <>
       <div className="flex w-full items-center gap-1" onKeyDown={handleKeyDown}>
-        <div className="min-w-0 flex-grow">{children}</div>
-        {canSearch && (
-          <IconButton
-            onClick={() => setIsSearchOpen(true)}
-            className="h-8 w-8 flex-shrink-0"
-            tooltip="Search"
-            tooltipPosition="top"
-            tabIndex={NOT_TABBABLE}
-            data-testid={`IconButton__${field.id}`}>
-            <SearchIcon className="h-5 w-5 fill-current" data-testid={`SearchIcon__${field.id}`} />
-          </IconButton>
-        )}
+        <div className="min-w-0 flex-grow">
+          <FieldTrailingActionContext.Provider value={search.contextValue}>
+            {children}
+          </FieldTrailingActionContext.Provider>
+        </div>
+        {!search.isHosted && search.action}
         {canAdd && (
           <IconButton
             onClick={handleAdd}

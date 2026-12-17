@@ -97,6 +97,34 @@ describe("useTableDirDatasource — process selector overlay", () => {
     expect(params.inpadOrgId).toBeUndefined();
   });
 
+  it.each([
+    ["chosen", "PROCESS-ORG"],
+    ["cleared", ""],
+  ])("keeps the values of the record when the parameter of the same meaning is %s (ETC-95)", async (_case, orgId) => {
+    // The form also holds the record values, and a parameter named like one of them replaces it there.
+    (useFormContext as jest.Mock).mockReturnValue({
+      watch: jest.fn(),
+      getValues: jest.fn(() => ({ inpadOrgId: orgId, inpdescription: "Typed in the process" })),
+    });
+    const processContext: ProcessSelectorContext = {
+      ...buildProcessContext({ ad_org_id: orgId }),
+      recordValues: { inpadOrgId: "RECORD-ORG", inpdescription: "Of the record" },
+    };
+    const { result } = renderHook(() =>
+      useTableDirDatasource({ field: mockField, isProcessModal: true, processContext })
+    );
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    const params = getLastPostedParams();
+    expect(params._org).toBe("RECORD-ORG");
+    expect(params.inpadOrgId).toBe("RECORD-ORG");
+    expect(params.inpdescription).toBe("Of the record");
+    expect(params.ad_org_id).toBe(orgId);
+  });
+
   it("does NOT emit overlay keys when processContext is absent (process modal regression guard)", async () => {
     const { result } = renderHook(() => useTableDirDatasource({ field: mockField, isProcessModal: true }));
 

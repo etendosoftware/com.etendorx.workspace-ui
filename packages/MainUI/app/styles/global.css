@@ -274,6 +274,9 @@ body {
   --ui-switch-off: #74777f;
   --ui-field-focus-fg: #2a1757;
   --ui-field-focus-border: #2a1757;
+  /* Options of a MUI list (`Select` of the ComponentLibrary), as the lists of the form fields show them. */
+  --ui-option-active-bg: var(--color-baseline-10);
+  --ui-option-selected-fg: var(--color-dynamic-dark);
   /* What's-new banner: its surface is dark in both themes, so these are not redefined for dark mode. */
   --ui-banner-accent: #b9acd9;
   /* Light button on the dark banner: 11.5:1 against it (the violet one was 1.4:1 and blended in), 12.5:1 text. */
@@ -650,6 +653,8 @@ html[data-theme="dark"] {
   --ui-switch-off: #8b8e9a;
   --ui-field-focus-fg: #c8bff4;
   --ui-field-focus-border: #8b7bdc;
+  --ui-option-active-bg: var(--ui-chip-hover);
+  --ui-option-selected-fg: var(--color-blue-800);
   --color-etendo-main: #8b7bdc;
   --color-etendo-dark: #5a49a8;
   --color-etendo-contrast-text: #e9e6fb;

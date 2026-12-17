@@ -50,6 +50,7 @@ export interface ProfilePreview extends Profile {
 }
 
 const PROFILE_SELECTS = { role: "role-select", organization: "organization-select", warehouse: "warehouse-select" };
+const LANGUAGE_SELECT = "language-select";
 
 /** Login, logout and role/organization/warehouse selection. */
 export class Auth {
@@ -127,6 +128,32 @@ export class Auth {
     await this.saveProfile();
   }
 
+  /**
+   * Changes to a system role (organization and warehouse disabled) with the keyboard alone, for this session only:
+   * the menu opens with the focus on Role, `letter` selects the first role that starts with it and Tab goes
+   * through the fields to the save button.
+   */
+  async switchToSystemRoleWithKeyboard(letter: string, roleName: string): Promise<void> {
+    this.loggedInProfile = undefined;
+    await this.page.getByTestId(AUTH_TEST_IDS.profileMenu).press("Enter");
+    const role = this.page.locator(`#${PROFILE_SELECTS.role}`);
+    await expect(role).toBeFocused();
+    await this.page.keyboard.press(letter);
+    await expect(role).toHaveValue(roleName);
+    const nextStops = [
+      this.page.locator(`#${LANGUAGE_SELECT}`),
+      this.page.getByRole("checkbox", { name: SAVE_AS_DEFAULT_LABEL }),
+      this.cancelButton,
+      this.page.getByTestId(AUTH_TEST_IDS.profileSave),
+    ];
+    for (const stop of nextStops) {
+      await this.page.keyboard.press("Tab");
+      await expect(stop).toBeFocused();
+    }
+    await this.page.keyboard.press("Enter");
+    await this.expectProfileSaved();
+  }
+
   /** Reads the role, organization and warehouse of the session from the profile menu, then closes it. */
   async currentProfile(): Promise<Profile> {
     await this.page.getByTestId(AUTH_TEST_IDS.profileMenu).click();
@@ -188,6 +215,10 @@ export class Auth {
    */
   private async saveProfile(): Promise<void> {
     await this.page.getByTestId(AUTH_TEST_IDS.profileSave).click();
+    await this.expectProfileSaved();
+  }
+
+  private async expectProfileSaved(): Promise<void> {
     await expect(this.page.getByTestId(AUTH_TEST_IDS.profileSave)).toBeHidden({ timeout: LANDING_TIMEOUT });
   }
 
@@ -227,7 +258,11 @@ export class Auth {
   }
 
   private async cancelProfile(): Promise<void> {
-    await this.page.getByRole("button", { name: CANCEL_LABEL, exact: true }).click();
+    await this.cancelButton.click();
+  }
+
+  private get cancelButton(): Locator {
+    return this.page.getByRole("button", { name: CANCEL_LABEL, exact: true });
   }
 
   private async pickOption(selectId: string, optionText: string): Promise<void> {
