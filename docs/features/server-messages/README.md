@@ -15,6 +15,8 @@ opens the record when the user clicks the link.
 | `openDirectTab` link with `criteria` | Opens the tab with its grid filtered (see [Filter of a link](#filter-of-a-link)) |
 | `openDirectTab` link with a record and `direct = false` | The same, and going back to the grid shows its normal list instead of only that record |
 | `http(s)` or `mailto` link | Opens in a new browser tab |
+| `openDirectTab` in a `javascript:` address (`href="javascript:OB.Utilities.openDirectTab(…)"`) | The same as in an `onclick`. The address may be encoded (`%22`) |
+| `openDirectTab` in the `onclick` of another tag (`span`, `li`, `td`…) | Its content becomes the link and the tag keeps its place. Not when the content is empty or has another link |
 | Any other script (`onclick`, `javascript:`) | Removed: the text stays without an action, and the console has a warning with the message |
 | `b i em strong br span p ul ol li code` | Kept, with their `class` |
 | Any other tag or attribute | Removed |

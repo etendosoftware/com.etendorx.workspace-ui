@@ -114,6 +114,20 @@ describe("ServerMessage", () => {
     expect(filteredTarget).toMatchObject({ opensNewRecord: false, criteria: criteria.replace("&amp;", "&") });
   });
 
+  it.each([
+    ["a script address", `<a href="javascript:OB.Utilities.openDirectTab('220', '${RECORD_A}')">${NAME_A}</a>`],
+    ["the onclick of another tag", `<span onclick="OB.Utilities.openDirectTab('220', '${RECORD_A}')">${NAME_A}</span>`],
+  ])("opens the record written in %s", (_case, text) => {
+    render(<ServerMessage text={text} />);
+
+    clickLink(NAME_A);
+
+    expect(mockOpenRecordLink).toHaveBeenCalledWith(
+      { tabId: "220", recordId: RECORD_A, opensFullList: false, opensNewRecord: false },
+      undefined
+    );
+  });
+
   it("opens an external link in a new tab of the browser", () => {
     render(<ServerMessage text={`<a href="https://docs.etendo.software/">Docs</a>`} />);
 

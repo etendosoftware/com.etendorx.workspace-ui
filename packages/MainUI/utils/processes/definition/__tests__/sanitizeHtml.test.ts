@@ -108,12 +108,62 @@ describe("sanitizeServerMessage", () => {
   it.each([
     ["another onclick", `<a href="#" onclick="window.parent.location.reload()">text</a>`],
     ["a script address", `<a href="javascript:alert(1)">text</a>`],
-    ["openDirectTab outside a link", `<span onclick="OB.Utilities.openDirectTab('220','R1')">text</span>`],
+    ["a script address that opens no record", `<a href="javascript:void(0)">text</a>`],
+    ["a malformed script address", `<a href="javascript:OB.Utilities.openDirectTab('220','%E0%A4%A')">text</a>`],
+    ["another onclick outside a link", `<span onclick="doSomething()">text</span>`],
   ])("removes %s, keeps its text and names the message in the console", (_case, text) => {
     const content = sanitize(text);
 
     expect(content).toHaveTextContent("text");
     expect(content.innerHTML).not.toMatch(/onclick|href|data-/);
+    expect(logger.warn).toHaveBeenCalledWith(expect.any(String), text);
+  });
+
+  it.each([
+    ["as written", `<a href="javascript:OB.Utilities.openDirectTab('220', '${RECORD_A}')">x</a>`],
+    ["encoded", `<a href="javascript:OB.Utilities.openDirectTab(%22220%22,%20%22${RECORD_A}%22)">x</a>`],
+  ])("converts a link whose address calls openDirectTab, %s", (_case, text) => {
+    expect(linkTargets(text)).toEqual([["220", RECORD_A]]);
+    expect(sanitize(text).innerHTML).not.toContain("javascript");
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["span", "<p>", "</p>"],
+    ["li", "<ul>", "</ul>"],
+    ["button", "<p>", "</p>"],
+    ["td", "<table><tr>", "</tr></table>"],
+  ])("makes a link of the content of a %s that calls openDirectTab", (tag, open, close) => {
+    const text = `${open}<${tag} onclick="OB.Utilities.openDirectTab('220', '${RECORD_A}')"><b>Partner</b> A</${tag}>${close}`;
+    const link = sanitize(text).querySelector("a");
+
+    expect(linkTargets(text)).toEqual([["220", RECORD_A]]);
+    expect(link).toHaveTextContent("Partner A");
+    expect(link?.querySelector("b")).not.toBeNull();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps the tag of a converted onclick in its place", () => {
+    const text = `<ul><li onclick="OB.Utilities.openDirectTab('220', '${RECORD_A}')">A</li></ul>`;
+
+    expect(sanitize(text).innerHTML).toBe(`<ul><li><a data-tab-id="220" data-record-id="${RECORD_A}">A</a></li></ul>`);
+  });
+
+  it.each([
+    ["has no text", `<span onclick="OB.Utilities.openDirectTab('220', 'R1')"> </span>`],
+    [
+      "contains a link",
+      `<span onclick="OB.Utilities.openDirectTab('220', 'R1')">text <a href="https://docs.etendo.software/">docs</a></span>`,
+    ],
+    [
+      "is inside another record link",
+      `<span onclick="OB.Utilities.openDirectTab('220', 'R1')">text <b onclick="OB.Utilities.openDirectTab('220', 'R2')">B</b></span>`,
+    ],
+  ])("does not make a link of an onclick whose tag %s", (_case, text) => {
+    const content = sanitize(text);
+
+    expect(content.innerHTML).not.toMatch(/onclick|data-record-id="R2"/);
+    expect(content.querySelectorAll("a a")).toHaveLength(0);
     expect(logger.warn).toHaveBeenCalledWith(expect.any(String), text);
   });
 
