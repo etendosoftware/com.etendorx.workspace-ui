@@ -88,9 +88,6 @@ interface ExtractedMessage {
   message: unknown;
   messageType: string | undefined;
   isHtml: boolean;
-  linkTabId?: string;
-  linkRecordId?: string;
-  linkView?: RecordLinkView;
 }
 
 // ---------------------------------------------------------------------------
@@ -316,9 +313,6 @@ export function useProcessExecution({
   const extractMessageFromProcessView = useCallback((res: ExecuteProcessResult): ExtractedMessage | null => {
     const actions: DispatchedAction[] = dispatchResponseActions(res.data);
     const message = findFirstMessage(actions);
-    // Only the structured `openDirectTab` action navigates by itself, as in Classic. A link inside the
-    // message HTML stays in its text and waits for the click (see `ServerMessage`).
-    const structuredOpenDirectTab = findFirstOpenDirectTab(actions);
 
     if (message) {
       const rawMsg = message.payload.msgText || "";
@@ -326,9 +320,6 @@ export function useProcessExecution({
         message: rawMsg,
         messageType: message.payload.msgType,
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
-        linkTabId: structuredOpenDirectTab?.tabId,
-        linkRecordId: structuredOpenDirectTab?.recordId,
-        linkView: readOpenDirectTabView(structuredOpenDirectTab),
       };
     }
 
@@ -382,19 +373,10 @@ export function useProcessExecution({
 
   const parseProcessResponse = useCallback(
     (res: ExecuteProcessResult): ExecuteProcessResult => {
-      const viewMessage = extractMessageFromProcessView(res);
-      const {
-        message,
-        messageType,
-        isHtml,
-        linkTabId: msgLinkTabId,
-        linkRecordId: msgLinkRecordId,
-        linkView: msgLinkView,
-      } = viewMessage || extractMessageFromData(res);
-
-      // When no message action is present (extractMessageFromProcessView returned null),
-      // openDirectTab may still be in responseActions — capture it directly so auto-nav fires.
-      const standaloneOpenTab = viewMessage ? null : findFirstOpenDirectTab(dispatchResponseActions(res.data));
+      const { message, messageType, isHtml } = extractMessageFromProcessView(res) ?? extractMessageFromData(res);
+      // Only the structured `openDirectTab` action navigates by itself, as in Classic, whatever message comes with it.
+      // A link inside the message HTML stays in its text and waits for the click (see `ServerMessage`).
+      const openTab = findFirstOpenDirectTab(dispatchResponseActions(res.data));
 
       return {
         success: res.success && messageType === "success",
@@ -402,9 +384,9 @@ export function useProcessExecution({
         error: messageType !== "success" ? (message as string | undefined) || res.error : undefined,
         isHtml: isHtml || false,
         messageType,
-        linkTabId: msgLinkTabId ?? standaloneOpenTab?.tabId,
-        linkRecordId: msgLinkRecordId ?? standaloneOpenTab?.recordId,
-        linkView: msgLinkView ?? readOpenDirectTabView(standaloneOpenTab),
+        linkTabId: openTab?.tabId,
+        linkRecordId: openTab?.recordId,
+        linkView: readOpenDirectTabView(openTab),
       };
     },
     [extractMessageFromProcessView, extractMessageFromData]
