@@ -17,6 +17,7 @@
 
 import { useMemo } from "react";
 import { type SxProps, type Theme, useTheme } from "@mui/material";
+import { focusedFieldSx } from "../../focusedFieldSx";
 
 type StylesType = {
   styles: { [key: string]: React.CSSProperties };
@@ -63,6 +64,7 @@ export const useStyle = () => {
               fontFamily: "Inter, sans-serif",
               fontWeight: 500,
             },
+            ...focusedFieldSx,
           },
         } as { [key: string]: SxProps<Theme> },
 

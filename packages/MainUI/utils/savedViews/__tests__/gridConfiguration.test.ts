@@ -32,6 +32,7 @@ const COLUMN = "Document No.";
 const VISIBILITY = { [COLUMN]: true };
 const ORDER = [COLUMN];
 const SORTING = [{ id: COLUMN, desc: true }];
+const DEFAULT_SORTS = [{ id: COLUMN, desc: false }];
 
 const mockFetch = fetchGridConfiguration as jest.Mock;
 const mockSave = saveGridConfiguration as jest.Mock;
@@ -58,7 +59,9 @@ describe("gridConfiguration", () => {
 
   describe("buildColumnConfiguration / toColumnTableState", () => {
     it("omits the widths and the pinning left at their defaults", () => {
-      expect(buildColumnConfiguration(makeTable({ pinning: { left: [...FIXED_PINNED_COLUMNS] } }))).toEqual({
+      expect(
+        buildColumnConfiguration(makeTable({ pinning: { left: [...FIXED_PINNED_COLUMNS] } }), DEFAULT_SORTS)
+      ).toEqual({
         version: 1,
         visibility: VISIBILITY,
         order: ORDER,
@@ -72,13 +75,27 @@ describe("gridConfiguration", () => {
         sorting: SORTING,
       });
 
-      expect(buildColumnConfiguration(table)).toEqual({
+      expect(buildColumnConfiguration(table, DEFAULT_SORTS)).toEqual({
         version: 1,
         visibility: VISIBILITY,
         order: ORDER,
         sizing: { [COLUMN]: 150 },
         pinning: { left: [COLUMN] },
         sorting: SORTING,
+        userSorted: true,
+      });
+    });
+
+    it("does not store the default sort the grid shows in its state", () => {
+      const configuration = buildColumnConfiguration(makeTable({ sorting: DEFAULT_SORTS }), DEFAULT_SORTS);
+
+      expect(configuration).toEqual({ version: 1, visibility: VISIBILITY, order: ORDER });
+    });
+
+    it("stores the sorting of a tab without a default sort", () => {
+      expect(buildColumnConfiguration(makeTable({ sorting: SORTING }), [])).toMatchObject({
+        sorting: SORTING,
+        userSorted: true,
       });
     });
 
@@ -99,6 +116,22 @@ describe("gridConfiguration", () => {
   });
 
   describe("loadTabColumnConfiguration", () => {
+    it.each([
+      { stored: "chosen by the user", mark: { userSorted: true }, expectedSorting: SORTING },
+      { stored: "before the mark existed", mark: {}, expectedSorting: undefined },
+    ])("resolves the sorting stored $stored and always keeps the columns", async ({ mark, expectedSorting }) => {
+      const columns = { version: 1, visibility: VISIBILITY, order: ORDER, sizing: { [COLUMN]: 150 } };
+      mockFetch.mockResolvedValue({
+        windowId: WINDOW_ID,
+        configuration: { [TAB_ID]: { ...columns, sorting: SORTING, ...mark } },
+      });
+
+      const configuration = await loadTabColumnConfiguration(nextWindowIdentifier(), TAB_ID);
+
+      expect(configuration).toMatchObject(columns);
+      expect(configuration?.sorting).toEqual(expectedSorting);
+    });
+
     it("shares one request per window and returns the configuration of the tab", async () => {
       const configuration = { version: 1, visibility: VISIBILITY, order: ORDER };
       mockFetch.mockResolvedValue({ windowId: WINDOW_ID, configuration: { [TAB_ID]: configuration } });
@@ -199,7 +232,7 @@ describe("gridConfiguration", () => {
     it("asks again when the user changed the columns after the window was hovered", async () => {
       preloadWindowGridConfiguration(WINDOW_ID);
 
-      scheduleGridConfigurationSave(nextWindowIdentifier(), TAB_ID);
+      scheduleGridConfigurationSave(nextWindowIdentifier(), TAB_ID, DEFAULT_SORTS);
       await loadWindowGridConfiguration(nextWindowIdentifier());
 
       expect(mockFetch).toHaveBeenCalledTimes(2);
@@ -215,10 +248,11 @@ describe("gridConfiguration", () => {
       const store = useWindowStore.getState();
       store.setTableVisibility(windowIdentifier, TAB_ID, VISIBILITY);
       store.setTableOrder(windowIdentifier, TAB_ID, ORDER);
+      store.setTableSorting(windowIdentifier, TAB_ID, DEFAULT_SORTS);
 
-      scheduleGridConfigurationSave(windowIdentifier, TAB_ID);
+      scheduleGridConfigurationSave(windowIdentifier, TAB_ID, DEFAULT_SORTS);
       store.setTableSizing(windowIdentifier, TAB_ID, { [COLUMN]: 90 });
-      scheduleGridConfigurationSave(windowIdentifier, TAB_ID);
+      scheduleGridConfigurationSave(windowIdentifier, TAB_ID, DEFAULT_SORTS);
       jest.advanceTimersByTime(GRID_CONFIGURATION_SAVE_DELAY_MS);
 
       expect(mockSave).toHaveBeenCalledTimes(1);
@@ -233,7 +267,7 @@ describe("gridConfiguration", () => {
     it("drops the pending saves on logout", () => {
       const windowIdentifier = nextWindowIdentifier();
       useWindowStore.getState().setTableOrder(windowIdentifier, TAB_ID, ORDER);
-      scheduleGridConfigurationSave(windowIdentifier, TAB_ID);
+      scheduleGridConfigurationSave(windowIdentifier, TAB_ID, DEFAULT_SORTS);
 
       resetSessionState();
       jest.advanceTimersByTime(GRID_CONFIGURATION_SAVE_DELAY_MS);
@@ -242,7 +276,7 @@ describe("gridConfiguration", () => {
     });
 
     it("skips the save when the tab is no longer open", () => {
-      scheduleGridConfigurationSave(nextWindowIdentifier(), TAB_ID);
+      scheduleGridConfigurationSave(nextWindowIdentifier(), TAB_ID, DEFAULT_SORTS);
       jest.advanceTimersByTime(GRID_CONFIGURATION_SAVE_DELAY_MS);
 
       expect(mockSave).not.toHaveBeenCalled();
@@ -251,7 +285,7 @@ describe("gridConfiguration", () => {
     it("removes the stored configuration and drops the pending save", async () => {
       const windowIdentifier = nextWindowIdentifier();
       useWindowStore.getState().setTableOrder(windowIdentifier, TAB_ID, ORDER);
-      scheduleGridConfigurationSave(windowIdentifier, TAB_ID);
+      scheduleGridConfigurationSave(windowIdentifier, TAB_ID, DEFAULT_SORTS);
 
       await clearGridConfiguration(windowIdentifier, TAB_ID);
       jest.advanceTimersByTime(GRID_CONFIGURATION_SAVE_DELAY_MS);

@@ -49,6 +49,14 @@ describe("FieldLabelRow", () => {
     expect(FIELD_LEADER_CLASSES).toContain("min-w-4");
   });
 
+  it("gives the space of the leader to the label in a very narrow column, and keeps the mark at the end", () => {
+    renderRow(true);
+
+    expect(getRow()).toHaveClass("@container");
+    expect(FIELD_LEADER_CLASSES).toContain("@max-[9rem]:hidden");
+    expect(screen.getByLabelText(REQUIRED_MARK_LABEL)).toHaveClass("ml-auto");
+  });
+
   it("applies the label column width", () => {
     renderRow(false);
 

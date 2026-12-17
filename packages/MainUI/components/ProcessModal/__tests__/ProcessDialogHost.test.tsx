@@ -45,6 +45,19 @@ describe("ProcessDialogHost", () => {
     await expect(promise).resolves.toBe(true);
   });
 
+  it("resolves false on Escape, even when the focus is not inside the dialog", async () => {
+    render(<ProcessDialogHost />);
+    let promise!: Promise<boolean>;
+    await act(async () => {
+      promise = confirm("Are you sure?");
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "Escape" });
+    });
+    await expect(promise).resolves.toBe(false);
+  });
+
   it("resolves false on cancel", async () => {
     render(<ProcessDialogHost />);
     let promise!: Promise<boolean>;

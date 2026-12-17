@@ -19,6 +19,7 @@ import { useCallback, useMemo } from "react";
 import type { MRT_ColumnPinningState, MRT_ColumnSizingState, MRT_Updater } from "material-react-table";
 import { useTableStatePersistenceTab } from "@/hooks/useTableStatePersistenceTab";
 import { scheduleGridConfigurationSave } from "@/utils/savedViews/gridConfiguration";
+import type { GroupingSort } from "@/utils/table/grouping";
 import { isUserColumnReorder, resolveUpdater, withFixedPinnedColumns } from "@/utils/table/columnState";
 
 interface UseColumnLayoutParams {
@@ -29,6 +30,8 @@ interface UseColumnLayoutParams {
   columnOrder: string[];
   /** Stores a new column order (the table data handler). */
   onColumnOrderChange: (order: string[]) => void;
+  /** Default sorts of the tab, which are not stored as a choice of the user. */
+  defaultSorts: readonly GroupingSort[];
 }
 
 export interface UseColumnLayoutReturn {
@@ -54,6 +57,7 @@ export const useColumnLayout = ({
   tabLevel,
   columnOrder,
   onColumnOrderChange,
+  defaultSorts,
 }: UseColumnLayoutParams): UseColumnLayoutReturn => {
   const { tableColumnSizing, tableColumnPinning, setTableColumnSizing, setTableColumnPinning } =
     useTableStatePersistenceTab({ windowIdentifier, tabId, tabLevel });
@@ -62,8 +66,8 @@ export const useColumnLayout = ({
 
   const scheduleColumnSave = useCallback(() => {
     if (!windowIdentifier || !tabId) return;
-    scheduleGridConfigurationSave(windowIdentifier, tabId);
-  }, [windowIdentifier, tabId]);
+    scheduleGridConfigurationSave(windowIdentifier, tabId, defaultSorts);
+  }, [windowIdentifier, tabId, defaultSorts]);
 
   const handleColumnSizingChange = useCallback(
     (updater: MRT_Updater<MRT_ColumnSizingState>) => {

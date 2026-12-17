@@ -1,4 +1,4 @@
-# Profile Menu — Password Change Confirmation, Current Context, Password Panel and Role Switch Defaults (ETP-6004 / SEC-11, ETP-6332)
+# Profile Menu — Password Change Confirmation, Current Context, Password Panel, Role Switch Defaults and Selection by Typing (ETP-6004 / SEC-11, ETP-6332, ETC-99)
 
 The profile menu (avatar at the top right of the navigation bar) lets users switch role,
 organization, warehouse and language, and change their own password. This page covers the feedback
@@ -89,6 +89,38 @@ warehouse configured for the role is no longer applied anywhere: the client alwa
 displayed values, and the session service reads no role defaults. The login defaults
 ([Login and logout](../login-logout/README.md)) and *Save as default* are not affected.
 
+### Selection by typing and keyboard use (ETC-99)
+
+The menu opens with the focus on **Role**, so switching role is: open the menu, press the first letter, `Enter`.
+Role, Organization, Warehouse and Language are selected by typing, with the list open or closed:
+
+- A letter selects the next option that **starts with** it, after the current one and starting again from the
+  top. Pressing it again moves to the following one. Upper and lower case are the same.
+- Several letters typed with less than one second between them select the first option that starts with that
+  text (`F&B U` selects `F&B US, Inc. - Employee`), and keep the current one while it still matches. When the text
+  matches nothing, the last letter starts a new text.
+- Typing no longer filters the list in these four fields. A click or the arrow keys open it, as before.
+- A selection by typing goes through the same handlers as one with the mouse, so Organization and Warehouse are
+  filled in as described above. When the option does not change, nothing is filled in again.
+
+The rest of the menu works with the keyboard too:
+
+- `Tab` and `Shift+Tab` go through the fields and buttons and stay inside the menu. They used to close it, so
+  neither the other fields nor *Save* could be reached.
+- The lists work and look like the ones of the form selectors: the arrows open them and move through the options,
+  from the last one back to the first; the option they are on and the selected one (with a check) are marked;
+  `Space` opens the list, and `Tab` takes the highlighted option and goes to the next field.
+- `Enter` in Role, Organization, Warehouse or Language applies the changes, like *Save*, with the same question
+  about unsaved changes. With the list open it only takes the highlighted option, and a second `Enter` applies it.
+  It does nothing when nothing changed. It does not apply in the *Password* tab.
+- `Escape` closes the open list first, and the menu on the next press. The focus goes back to the avatar.
+- *Save as default* keeps the focus when it is ticked.
+- The focused field is marked like the fields of the form view: the whole box is filled, underlined and surrounded
+  by the focus ring, also in the *Password* tab.
+- For a screen reader the menu is a dialog named *Profile*, and the option selected by typing is announced.
+
+The menu always opens with the values of the session: a selection that was cancelled is discarded.
+
 ## Decisions
 
 | Decision | Reason |
@@ -99,10 +131,20 @@ displayed values, and the session service reads no role defaults. The login defa
 | Tooltip only, the avatar is kept | Showing the name on the button, as Classic does, would change the width of the navigation bar. The name is the first line of the tooltip instead. |
 | Organizations and warehouses sorted in the client, not in `/meta/session` | Classic sorts them in the browser (`toLowerCase` + `localeCompare`); a server-side collation would not match it, and the session tree, its cache and its other consumers stay as they are. The order of the session is not reliable: the organizations of a role came in a different order on each build of the tree. |
 | The tree is sorted once in `ProfileModal` (`sortRoleTree`) and passed down | The selectors and the change handlers read the same ordered lists, so the value filled in is always the first one shown. |
+| Typing selects instead of filtering, only with the `typeToSelect` prop of `Select` | Both cannot work on the same key. The other screens that use `Select` (reports, attributes, location, instance purpose) keep filtering. |
+| The list has no search box, unlike the form selectors | A letter already selects the option (ETC-99), and the list starts on the selected option instead of the first one. |
+| `--ui-option-active-bg` and `--ui-option-selected-fg` in `global.css` | Colours of the options of `Select`, equal to the ones of `OptionItem` in the light and dark themes. |
+| The keys are handled, the field is not read-only | A read-only field would be announced as such. Pasted text and the keyboards that send no key (mobile) still filter the list, as before. |
+| `dialogLabel` and `initialFocusSelector` props on `Menu` | The profile menu holds a form, not a list of actions: the `menu` role does not allow fields, and Tab must move between them. The other menus do not set them and keep closing with Tab. |
 | Opt-in `multiline` prop on `Tooltip` | The shared tooltip did not honor line breaks; the prop is additive and no other tooltip changes. |
 
 ## Differences with Classic
 
+- Classic only compares the first letter: each key moves to the next option that starts with it. The new UI also
+  takes several letters typed quickly as one text (asked for in ETC-99).
+- In Classic `Enter` in a field does not apply the changes: the *Apply* button has to be reached. This is an
+  addition of the new UI, not asked for in ETC-99.
+- In Classic the up and down arrows change the value without opening the list; here they open it.
 - Classic shows the user name as the button text; the new UI keeps the avatar and puts the name in the
   first line of the tooltip.
 - The new UI also lists the warehouse, which Classic does not show in the prompt.
@@ -125,6 +167,11 @@ None.
 |---|---|
 | `packages/MainUI/components/ProfileModal/ProfileModal.tsx` | Success toast and context tooltip |
 | `packages/MainUI/components/ProfileModal/profileOrdering.ts` | Classic order of organizations and warehouses (`compareClassicNames`, `sortByName`, `sortRoleTree`) and `toOption` |
+| `packages/ComponentLibrary/src/components/Input/Select/typeToSelect.ts`, `useTypeToSelect.ts` | Option a typed text selects, and the key handling (`typeToSelect` prop of `Select`) |
+| `packages/ComponentLibrary/src/components/Input/focusedFieldSx.ts` | Focus look of the fields, shared by `Select` and `TextInputBase` |
+| `packages/ComponentLibrary/src/components/Menu/index.tsx`, `packages/ComponentLibrary/src/hooks/useFocusScope.ts` | Popup with a form (`dialogLabel`) and first focused field (`initialFocusSelector`) |
+| `packages/MainUI/components/ProfileModal/submitWithEnter.ts` | `Enter` in a field applies the changes |
+| `packages/MainUI/components/ProfileModal/constants.ts` | Id of the Role field, which takes the focus |
 | `packages/MainUI/components/ProfileModal/profileContext.ts` | Builds the tooltip text (`buildProfileContextTooltip`, `PROFILE_CONTEXT_LINES`) |
 | `packages/MainUI/components/ProfileModal/SsoLinkSection.tsx`, `packages/MainUI/utils/session/ssoProvider.ts` | SSO account link and provider logout |
 | `packages/MainUI/utils/catalogLabel.ts` | `resolveCatalogLabel`: `AD_MESSAGE` first, local translation as fallback |
@@ -155,6 +202,11 @@ None.
   `ComponentLibrary/.../InputPassword/InputPassword.test.tsx` (click and Tab + Enter / Space) and the
   adornment cases in `TextInputBase.test.tsx`.
 
+- Selection by typing (ETC-99): `ComponentLibrary/src/components/Input/Select/__tests__/typeToSelect.test.ts` and
+  `Select.typeToSelect.test.tsx`, the form cases of `Menu/__tests__/Menu.test.tsx`, and
+  `components/ProfileModal/__tests__/ProfileModal.keyboard.test.tsx` (focus, typing in the four fields, reset when
+  it opens). End to end, the first test of SESa switches to *System Administrator* with the keyboard alone.
+
 ### Manual check
 
 1. Avatar › *Password*: change the password of a test user. The toast shows
@@ -169,6 +221,9 @@ None.
    organization `*`, warehouse *Spain East warehouse*. Save, then pick *F&B International Group
    Admin*: `*` and *España Región Norte*. Both lists show the same order as the Classic widget, and
    changing only the organization fills in the same warehouse as Classic.
+6. Open the menu and press `S`: Role shows *System Administrator*. Press `F` several times: it goes through the
+   *F&B* roles. Press `Enter`, or reach *Save* with `Tab`: the session changes. Open it again, press a letter and
+   then `Escape`: the next time it opens it shows the role of the session.
 
 ## Layout
 

@@ -38,9 +38,14 @@ export const selectField = {
   helpComment: "",
 } as unknown as Field;
 
+interface SelectHarnessProps extends Partial<SelectProps> {
+  /** Values of the form, with nothing selected by default. */
+  defaultValues?: Record<string, string>;
+}
+
 /** A `Select` of the business partner field, with the given props over the defaults. */
-export function SelectHarness(props: Partial<SelectProps>) {
-  const methods = useForm({ defaultValues: { [SELECT_FIELD_NAME]: "" } });
+export function SelectHarness({ defaultValues = { [SELECT_FIELD_NAME]: "" }, ...props }: SelectHarnessProps) {
+  const methods = useForm({ defaultValues });
   return (
     <FormProvider {...methods} data-testid="FormProvider__3961d5">
       <Select

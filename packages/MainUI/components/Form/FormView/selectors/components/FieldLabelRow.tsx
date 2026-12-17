@@ -22,14 +22,15 @@ import Asterisk from "../../../../../../ComponentLibrary/src/assets/icons/asteri
 export const REQUIRED_MARK_LABEL = "required";
 
 /** Size of the required-mark slot; it is kept even when the field is optional, so asterisks line up. */
-const ASTERISK_SLOT_CLASSES = "h-3 w-3 min-w-3 min-h-3 shrink-0";
+const ASTERISK_SLOT_CLASSES = "h-3 w-3 min-w-3 min-h-3 shrink-0 ml-auto";
 
 /**
  * Dotted leader between the label and the field. It keeps a minimum width, so it never shrinks to a few stray
- * dots or disappears, and its dots start from the field side.
+ * dots, and its dots start from the field side. In a very narrow column (a form next to its grid) it gives its space
+ * to the label, which would break most of its words there.
  */
 export const FIELD_LEADER_CLASSES =
-  "flex-1 min-w-4 self-center h-[2px] bg-[length:4px_2px] bg-repeat-x bg-right bg-[radial-gradient(circle,var(--color-transparent-neutral-20)_1px,transparent_1px)]";
+  "flex-1 min-w-4 @max-[9rem]:hidden self-center h-[2px] bg-[length:4px_2px] bg-repeat-x bg-right bg-[radial-gradient(circle,var(--color-transparent-neutral-20)_1px,transparent_1px)]";
 
 interface FieldLabelRowProps {
   /** The label element. */
@@ -47,7 +48,7 @@ interface FieldLabelRowProps {
  * label length.
  */
 export const FieldLabelRow = ({ label, mandatory, widthClassName, asteriskTestId }: FieldLabelRowProps) => (
-  <div className={`${widthClassName} flex min-w-0 items-center gap-2 pr-2`}>
+  <div className={`${widthClassName} @container flex min-w-0 items-center gap-2 pr-2`}>
     {label}
     <div className={FIELD_LEADER_CLASSES} />
     {mandatory ? (

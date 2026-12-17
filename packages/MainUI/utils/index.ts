@@ -462,6 +462,15 @@ export const formatLabel = (label: string, count?: number): string | undefined =
   return undefined;
 };
 
+/** Names of the key column of a tab, case-sensitive: in the database and as input. */
+export const getTabKeyNames = (tab: Tab) => {
+  const entityKeyColumn = Object.values(tab.fields || {}).find((field) => field?.column?.keyColumn);
+  return {
+    keyColumnName: entityKeyColumn?.columnName || `${tab.entityName}_ID`,
+    inpKeyName: entityKeyColumn?.inputName || `inp${tab.entityName}_ID`,
+  };
+};
+
 /**
  * The launching tab's standard context, as Classic `OBStandardView.getContextInfo()`
  * sends it (its `standardProperties` plus the key column): the tab, window and table
@@ -469,10 +478,7 @@ export const formatLabel = (label: string, count?: number): string | undefined =
  * (case-sensitive, e.g. `Fin_Financial_Account_ID`) and input name.
  */
 export const buildTabStandardContext = (record: Record<string, unknown>, tab: Tab) => {
-  // Extract the primary key field from tab metadata for precise case-sensitive naming
-  const entityKeyColumn = Object.values(tab.fields || {}).find((field) => field?.column?.keyColumn);
-  const keyColumnName = entityKeyColumn?.columnName || `${tab.entityName}_ID`;
-  const inpKeyName = entityKeyColumn?.inputName || `inp${tab.entityName}_ID`;
+  const { keyColumnName, inpKeyName } = getTabKeyNames(tab);
 
   return {
     inpTabId: String(tab.id),

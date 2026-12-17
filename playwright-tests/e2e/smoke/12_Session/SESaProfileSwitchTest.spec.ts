@@ -33,7 +33,7 @@ const CLASSIC_ORDER = {
 
 /**
  * Profile switch: changing organization and warehouse changes the context new records get,
- * changing role reloads the menu, and after logging out and in again the session starts from
+ * changing role (with the keyboard alone) reloads the menu, and after logging out and in again the session starts from
  * the user's defaults, untouched because "Save as default" is never ticked here.
  */
 test.describe("Session - role, organization and warehouse switch @smoke @session", () => {
@@ -49,8 +49,9 @@ test.describe("Session - role, organization and warehouse switch @smoke @session
     await app.toolbar.newRecord();
     await app.field.expectToContain("Organization", USA.organization);
 
+    // With the keyboard alone, as in Classic: the menu opens on Role and "S" selects the role (ETC-99).
     // A system role on an instance without purpose (a fresh database) is asked for it: closed
-    await app.instancePurpose.runAndDismiss(() => app.auth.switchProfile({ roleName: SYSTEM_ADMINISTRATOR }));
+    await app.instancePurpose.runAndDismiss(() => app.auth.switchToSystemRoleWithKeyboard("S", SYSTEM_ADMINISTRATOR));
     await app.sidebar.search(TABLES_AND_COLUMNS.search);
     await expect(adMenuEntry).toBeVisible();
 

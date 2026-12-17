@@ -59,6 +59,18 @@ describe("Modal keyboard and screen reader behaviour (ETP-6304)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("closes only the last modal opened with Escape (ETC-94)", () => {
+    const onCloseBelow = jest.fn();
+    const onCloseTop = jest.fn();
+    render(<Harness open onClose={onCloseBelow} />);
+    render(<Harness open onClose={onCloseTop} />);
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(onCloseTop).toHaveBeenCalledTimes(1);
+    expect(onCloseBelow).not.toHaveBeenCalled();
+  });
+
   it("gives the focus back to the element that opened it when it closes", () => {
     const { rerender } = render(<Harness open={false} />);
     const opener = screen.getByText("opener");

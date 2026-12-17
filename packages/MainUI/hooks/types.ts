@@ -42,7 +42,15 @@ export enum FieldName {
  */
 export interface ProcessSelectorContext {
   processId: string;
+  /** Values of the process parameters, by `dBColumnName`. */
   values: Record<string, EntityValue>;
+  /**
+   * Values of the record the process was opened from, by input name, and its id by the name of its key column.
+   * Absent when there is no record.
+   */
+  recordValues?: Record<string, unknown>;
+  /** Whether the process was opened with several records selected. */
+  hasMultipleRecords?: boolean;
 }
 
 export interface UseTableDirDatasourceParams {
