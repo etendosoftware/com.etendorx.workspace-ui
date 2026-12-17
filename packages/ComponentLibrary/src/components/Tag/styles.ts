@@ -84,6 +84,8 @@ export const useStyle = (): StylesType => {
             padding: "0",
             margin: "0",
             paddingLeft: icon ? "0.25rem" : "0",
+            // Only the text gives way when it does not fit, and it is cut off with an ellipsis
+            minWidth: 0,
           },
         }),
       },
@@ -100,6 +102,9 @@ export const useStyle = (): StylesType => {
         fill: self.getTextColor(customTextColor),
         width: "1rem",
         height: "1rem",
+        // The chip is a flex row: without this the icon shrinks when the text does not fit (ETC-107)
+        minWidth: "1rem",
+        flexShrink: 0,
         margin: "0",
         padding: "0",
       },
