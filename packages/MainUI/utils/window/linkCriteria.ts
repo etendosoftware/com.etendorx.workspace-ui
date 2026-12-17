@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import type { Criteria } from "@workspaceui/api-client/src/api/types";
+import type { BaseCriteria, Criteria } from "@workspaceui/api-client/src/api/types";
 import { logger } from "@/utils/logger";
 
 /** A character as classic `unescape` reads it: `%7B` or `%u00F1`. */
@@ -56,7 +56,23 @@ function parseJson(text: string): unknown {
 }
 
 const isCriteria = (value: unknown): value is Criteria =>
-  typeof value === "object" && value !== null && ("fieldName" in value || "criteria" in value);
+  typeof value === "object" &&
+  value !== null &&
+  ("fieldName" in value || ("criteria" in value && Array.isArray(value.criteria)));
+
+/**
+ * Gives `and` to every group of conditions without its own operator, which the server needs and classic adds.
+ * Some modules leave it out (Create Order of a quotation).
+ */
+const completeGroups = (criteria: Criteria): Criteria =>
+  "criteria" in criteria
+    ? // A group can have other groups inside, although the type only names conditions
+      {
+        ...criteria,
+        operator: criteria.operator ?? "and",
+        criteria: criteria.criteria.map(completeGroups) as BaseCriteria[],
+      }
+    : criteria;
 
 /**
  * Reads the `criteria` argument of classic `openDirectTab`: an object, its JSON (also escaped, as classic
@@ -70,7 +86,7 @@ export function parseLinkCriteria(criteria: unknown): Criteria | undefined {
 
   const value =
     typeof criteria === "string" ? (parseJson(criteria) ?? parseJson(toJson(unescapeText(criteria)))) : criteria;
-  if (isCriteria(value)) return value;
+  if (isCriteria(value)) return completeGroups(value);
 
   logger.warn("[openDirectTab] The criteria could not be read and is not applied:", criteria);
   return undefined;

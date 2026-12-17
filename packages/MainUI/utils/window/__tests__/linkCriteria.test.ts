@@ -60,6 +60,15 @@ describe("parseLinkCriteria", () => {
     });
   });
 
+  it("joins with `and` the conditions of a group without operator, also inside another group", () => {
+    const condition = { fieldName: "documentNo", operator: "iEquals", value: "1" };
+
+    expect(parseLinkCriteria({ criteria: [condition, { criteria: [condition] }] })).toEqual({
+      operator: "and",
+      criteria: [condition, { operator: "and", criteria: [condition] }],
+    });
+  });
+
   it.each([[undefined], [null], [""]])("has no criteria for %p", (criteria) => {
     expect(parseLinkCriteria(criteria)).toBeUndefined();
     expect(logger.warn).not.toHaveBeenCalled();
@@ -69,6 +78,7 @@ describe("parseLinkCriteria", () => {
     ["a text that is not an object", "buildCriteria()"],
     ["an object that runs code", "{fieldName: 'name', value: alert(1)}"],
     ["an object without conditions", { name: "A" }],
+    ["a group that is not a list", { criteria: "name" }],
   ])("warns about %s and does not apply it", (_case, criteria) => {
     expect(parseLinkCriteria(criteria)).toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(expect.any(String), criteria);

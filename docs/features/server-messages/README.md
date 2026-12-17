@@ -50,7 +50,8 @@ JSONObject result = getResponseBuilder()
 
 - It accepts an object, its JSON (also escaped, as in Classic) or, in a link, the script that writes the object. It is
   read as data and never evaluated. A text that cannot be read is not applied and leaves a warning in the console.
-- The whole criteria goes to the server as it came, so any field, operator and nesting works.
+- The whole criteria goes to the server as it came, so any field, operator and nesting works. Only a group without
+  `operator` is completed, with `and`, as in Classic.
 - It is added to the default filter of the tab, as in Classic. A message over the grid says that it is filtered, and the
   funnel button clears every filter.
 - It wins over the filters of the default saved view of the user, whose columns and sort are still applied. A view the
