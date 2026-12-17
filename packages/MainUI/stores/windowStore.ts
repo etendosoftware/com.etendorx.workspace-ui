@@ -260,7 +260,10 @@ export interface WindowStore {
   // ---- Bridge actions (called by WindowProvider) -------------------------
   /** Sync recovery state from useGlobalUrlStateRecovery hook into the store. */
   _setRecovery: (isLoading: boolean, error: string | null, triggerFn: () => void) => void;
-  /** Replace windows with recovered state (called once after recovery completes). */
+  /**
+   * Replace windows with recovered state (called once after recovery completes). The windows already open keep their
+   * state and the last new one is shown, wherever its tab is: it can take the place of another one.
+   */
   _initFromRecoveredWindows: (recoveredWindows: WindowState[]) => void;
 }
 
@@ -792,18 +795,17 @@ export const useWindowStore = create<WindowStore>()(
       _initFromRecoveredWindows: (recoveredWindows) =>
         set(
           (draft) => {
-            const windowsMap: WindowContextState = {};
-            for (const win of recoveredWindows) {
-              if (draft.windows[win.windowIdentifier]) {
-                windowsMap[win.windowIdentifier] = {
-                  ...draft.windows[win.windowIdentifier],
-                  isActive: false,
-                };
-              } else {
-                windowsMap[win.windowIdentifier] = win;
-              }
-            }
-            draft.windows = windowsMap;
+            const openWindows = draft.windows;
+            const shownIdentifier = recoveredWindows
+              .map(({ windowIdentifier }) => windowIdentifier)
+              .findLast((identifier) => !openWindows[identifier]);
+            draft.windows = Object.fromEntries(
+              recoveredWindows.map((recovered) => {
+                const { windowIdentifier } = recovered;
+                const state = openWindows[windowIdentifier] ?? recovered;
+                return [windowIdentifier, { ...state, isActive: windowIdentifier === shownIdentifier }];
+              })
+            );
           },
           false,
           "window/_initFromRecoveredWindows"
