@@ -10,6 +10,8 @@ import { pick } from "./stockDocuments";
 /** The display logic of the button without its `InvoiceProcessButton` preference, which the bare core lacks. */
 const SHOWN_UNLESS_CLOSED_OR_VOIDED =
   "OB.Utilities.getValue(currentValues,'documentStatus') !== 'CL' && OB.Utilities.getValue(currentValues,'documentStatus') !== 'VO'";
+/** The execution of the "Process Invoices" handler; `ProcessInvoicesDefaults` only loads the document actions. */
+export const PROCESS_INVOICES_EXECUTION = /ProcessInvoices(?!Defaults)/;
 /** Header fields copied from the sample invoice: document type, business partner, prices and payment. */
 const HEADER_FIELDS = [
   "organization",

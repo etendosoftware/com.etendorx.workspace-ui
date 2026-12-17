@@ -5,6 +5,7 @@ import {
   draftInvoiceFrom,
   fetchOne,
   fetchSampleInvoice,
+  PROCESS_INVOICES_EXECUTION,
   wireProcessInvoicesButton,
 } from "../../support/flows/salesInvoices";
 import { pick } from "../../support/flows/stockDocuments";
@@ -19,8 +20,6 @@ const COMPLETE = "Complete";
 const COMBINED_WARNING = "1 registers successfully processed and 2 registers failed";
 const DRAFT = "DR";
 const COMPLETED = "CO";
-/** The execution of the Bulk Completion handler; `ProcessInvoicesDefaults` only loads the document actions. */
-const isExecution = (url: string) => url.includes("ProcessInvoices") && !url.includes("ProcessInvoicesDefaults");
 /** Line fields copied from the first line of the sample invoice: product, unit, prices and tax. */
 const LINE_FIELDS = ["organization", "product", "uOM", "unitPrice", "listPrice", "standardPrice", "tax"];
 
@@ -81,7 +80,7 @@ test.describe("Multi-record process - one combined result @regression @process",
 
     const executions: Request[] = [];
     const recordExecution = (request: Request) => {
-      if (request.method() === "POST" && isExecution(request.url())) {
+      if (request.method() === "POST" && PROCESS_INVOICES_EXECUTION.test(request.url())) {
         executions.push(request);
       }
     };
@@ -89,7 +88,7 @@ test.describe("Multi-record process - one combined result @regression @process",
     await app.toolbar.process(COMPLETE);
     const response = await runAndWaitForResponse(
       page,
-      (candidate) => isExecution(candidate.url()),
+      (candidate) => PROCESS_INVOICES_EXECUTION.test(candidate.url()),
       () => app.processModal.execute()
     );
     await app.toast.expectWarning(COMBINED_WARNING);

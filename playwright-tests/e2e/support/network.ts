@@ -37,6 +37,20 @@ export async function answerWithStatus(page: Page, url: RegExp, status: number):
   return state;
 }
 
+/**
+ * Answers every request whose URL matches `url` with `json` instead of sending it to the backend, and records that it
+ * was attempted. For answers of a process the bare core cannot give, such as the ones of a module. A later call for the
+ * same URL replaces the answer.
+ */
+export async function answerWithJson(page: Page, url: RegExp, json: unknown): Promise<BlockedRequest> {
+  const state = { sent: false };
+  await page.route(url, (route) => {
+    state.sent = true;
+    return route.fulfill({ json });
+  });
+  return state;
+}
+
 /** A file a simulated answer downloads. */
 export interface SimulatedFile {
   contentType: string;
