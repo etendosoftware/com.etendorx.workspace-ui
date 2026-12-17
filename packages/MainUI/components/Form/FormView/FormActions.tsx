@@ -23,6 +23,7 @@ import { useToolbarContext } from "@/contexts/ToolbarContext";
 import type { SaveOptions } from "@/contexts/ToolbarContext";
 import { useFormValidation } from "@/hooks/useFormValidation";
 import { useTabContext } from "@/contexts/tab";
+import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
 import { getAutosavePolicy } from "@/utils/autosave";
 import { globalCalloutManager } from "@/services/callouts";
 import { logger } from "@/utils/logger";
@@ -86,6 +87,7 @@ export function FormActions({
   const { registerActions, unregisterActions, setSaveButtonState, saveButtonState } = useToolbarContext();
   const { markFormAsChanged, resetFormChanges, hasFormChanges } = useTabContext();
   const { guardTransition } = useUnsavedChangesTabGuard();
+  const { triggerParentRefreshes } = useTabRefreshContext();
 
   useEffect(() => {
     setSaveButtonState((prev) => ({ ...prev, isDocumentProcessing: isDocumentProcessing ?? false }));
@@ -275,6 +277,22 @@ export function FormActions({
     ]
   );
 
+  /**
+   * Saves and, when it succeeded, refreshes the parent records, as Classic does after every save of a child record
+   * (ETC-109). The Save button gets that from the toolbar (its save is wrapped with the refresh); Ctrl+S, New and
+   * save and close come here directly, so they do it themselves. A failed save changes nothing in the parents.
+   */
+  const saveAndRefreshParents = useCallback(
+    async (options: SaveOptions): Promise<boolean> => {
+      const succeeded = await handleSave(options);
+      if (succeeded && tab.tabLevel > 0) {
+        await triggerParentRefreshes(tab.tabLevel);
+      }
+      return succeeded;
+    },
+    [handleSave, tab.tabLevel, triggerParentRefreshes]
+  );
+
   const onReset = useCallback(async () => {
     await refetch();
     resetFormChanges();
@@ -313,17 +331,17 @@ export function FormActions({
         return;
       }
       // While callouts run the save waits for them, as the Save button does
-      const saved = await handleSave({ showModal: true });
+      const saved = await saveAndRefreshParents({ showModal: true });
       if (!saved) return;
     }
     onNew();
-  }, [isDirty, handleSave, onNew, saveButtonState.isSaving, guardTransition, tab.window]);
+  }, [isDirty, saveAndRefreshParents, onNew, saveButtonState.isSaving, guardTransition, tab.window]);
 
   // Ctrl+S while callouts are running is not lost: the save waits for them and then saves with the values they left
   const handleKeyboardSave = useCallback(async () => {
     if (saveButtonState.isSaving) return;
-    await handleSave({ showModal: true });
-  }, [handleSave, saveButtonState.isSaving]);
+    await saveAndRefreshParents({ showModal: true });
+  }, [saveAndRefreshParents, saveButtonState.isSaving]);
 
   const handleKeyboardEscape = useCallback(() => {
     if (saveButtonState.isSaving || saveButtonState.isCalloutLoading) return;
@@ -337,11 +355,11 @@ export function FormActions({
   const handleSaveAndClose = useCallback(async () => {
     if (saveButtonState.isSaving) return;
     if (hasFormChanges) {
-      const saved = await handleSave({ skipFormStateUpdate: true });
+      const saved = await saveAndRefreshParents({ skipFormStateUpdate: true });
       if (!saved) return;
     }
     navigateBack();
-  }, [handleSave, hasFormChanges, navigateBack, saveButtonState.isSaving]);
+  }, [saveAndRefreshParents, hasFormChanges, navigateBack, saveButtonState.isSaving]);
 
   // New (Ctrl+D) is bound by the toolbar, whose NEW button resolves to `handleNew` while the form is open.
   useShortcutBindings(
