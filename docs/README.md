@@ -74,11 +74,13 @@ docs/
 │   │   └── README.md                # Request params, sort by every column, Classic differences
 │   ├── record-notes/                 # Feature: Notes section of the form (OBUIAPP_Note)
 │   │   └── README.md                # Inline list, own-note deletion, storage rules, Classic differences
-│   ├── profile-menu/                 # Feature: Profile menu feedback, current context and role switch defaults
+│   ├── profile-menu/                 # Feature: Profile menu feedback, current context, role switch defaults and selection by typing
 │   │   └── README.md                # Password confirmation, context tooltip, accessible password panel
 │   ├── grid-default-sort/            # Feature: Grid default sort as classic (order-by clause or default field)
 │   ├── grid-paging-and-record-count/   # Feature: Grid paging without repeated records and the N+ record count
 │   │   └── README.md                # _orderBy as classic, defaultSortField, sort indicator, manual sort precedence
+│   ├── grid-implicit-filter/         # Feature: Implicit filter of the grid and failed loads (Classic parity)
+│   │   └── README.md                # What changes the filter, error of window and process grids, retry
 │   ├── date-column-filter/           # Feature: Date column filter (one date, range, typed dates)
 │   │   └── README.md                # One date / Range switch, typed-date parsing, filter value, Classic differences
 │   ├── sr-tabs/                      # Feature: Single Record (SR) child tabs
@@ -89,7 +91,7 @@ docs/
 │   │   └── README.md                # Ancestor values, per-record auxiliary inputs, preferences
 │   ├── toolbar-print-email/          # Feature: Toolbar Print and Email (Classic visibility and printing)
 │   │   └── README.md                # printConfig, enable rules, classic PrinterReports delegation
-│   ├── ui-visual-consistency/        # Feature: Shared styles, contrast and alignment rules (ETP-6287)
+│   ├── ui-visual-consistency/        # Feature: Shared styles, contrast and alignment rules (ETP-6287, ETC-94, ETC-97)
 │   │   └── README.md                # Theme tokens, ellipsis, numeric alignment, label column, toolbar icons
 │   ├── performance-benchmark/        # Feature: Performance benchmark and perf:compare (branch against its base)
 │   │   ├── 2026-10-08-perf-compare-design.md # Local comparison workflow, statistics, pre-push warning

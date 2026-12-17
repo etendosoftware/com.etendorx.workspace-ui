@@ -293,7 +293,7 @@ const parseCriteria = (criteria: string): unknown => {
 };
 
 /** Normalizes the `criteria` of a datasource request (an object, a list or JSON strings) to a list. */
-const toCriteriaList = (criteria: unknown): object[] => {
+export const toCriteriaList = (criteria: unknown): object[] => {
   if (criteria === undefined || criteria === null) return [];
   const items = Array.isArray(criteria) ? criteria : [criteria];
   return items

@@ -63,4 +63,11 @@ describe("OptionItem", () => {
 
     expect(getCheck()).toBeNull();
   });
+
+  it("shows a long option in several lines, so it can be told apart before choosing it", () => {
+    renderOption(false);
+
+    expect(screen.getByText(OPTION_LABEL)).toHaveClass("break-words");
+    expect(screen.getByText(OPTION_LABEL)).not.toHaveClass("truncate");
+  });
 });

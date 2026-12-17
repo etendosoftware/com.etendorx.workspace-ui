@@ -77,12 +77,18 @@ export const useTabsStore = create<TabsStore>()(
       showRightScrollButton: false,
       showRightMenuButton: false,
 
-      setScrollButtonsState: (left, right, menu) =>
+      setScrollButtonsState: (left, right, menu) => {
+        // Called on every scroll and tab change: an unchanged state must not re-render the tab bar.
+        const { showLeftScrollButton, showRightScrollButton, showRightMenuButton } = get();
+        if (showLeftScrollButton === left && showRightScrollButton === right && showRightMenuButton === menu) {
+          return;
+        }
         set(
           { showLeftScrollButton: left, showRightScrollButton: right, showRightMenuButton: menu },
           false,
           "setScrollButtonsState"
-        ),
+        );
+      },
 
       handleScrollLeft: (e) => {
         e.stopPropagation();

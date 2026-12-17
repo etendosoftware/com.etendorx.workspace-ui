@@ -1291,6 +1291,7 @@ const DynamicTable = ({
     fetchSummary,
     handleDateTextFilterChange,
     getRequestParams,
+    defaultSorts,
   } = useTableData({
     isTreeMode,
   });
@@ -3550,6 +3551,7 @@ const DynamicTable = ({
     tabLevel: tab.tabLevel,
     columnOrder: tableColumnOrder,
     onColumnOrderChange: handleMRTColumnOrderChange,
+    defaultSorts,
   });
 
   const handleColumnVisibilityChange = useCallback(

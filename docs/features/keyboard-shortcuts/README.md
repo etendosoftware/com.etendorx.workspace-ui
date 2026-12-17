@@ -112,6 +112,15 @@ it never reaches the page shortcuts (the grid `Enter` listener would otherwise c
 `Tab` / `Shift+Tab` inside, closes with `Escape` (not while loading) and shows a focus ring. It stops
 the immediate propagation of its keys, because the Next app router hydrates React on `document`,
 the same node the page shortcuts listen on.
+
+`Escape` closes one modal per key press, from the last one opened to the first (ETC-94). Processes can open on top
+of each other (Match Statement > Add new transaction > Add Payment), and every `Modal` listens on `document`, so
+before, one `Escape` closed them all. `useEscapeLayer` keeps the open layers in a stack and only the top one takes
+the key, even when it refuses to close (a running process). `Modal`, the confirm / warn / say dialogs and the
+parameter dialogs of the process scripts are layers. The popups that already close themselves with `Escape` (MUI
+dialogs such as the record search, and the dropdown lists) get the key first, and the modal below stays open. A key
+held down counts as one press.
+
 Tooltips are kept inside the viewport and wrap when wider than it.
 
 ## Decisions

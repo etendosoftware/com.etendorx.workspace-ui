@@ -147,3 +147,64 @@ describe("Menu keyboard edge cases (ETP-6304)", () => {
     expect(notCancelled).toBe(true);
   });
 });
+
+describe("Menu that holds a form (ETC-99)", () => {
+  const FormHarness = ({ initialFocusSelector }: { initialFocusSelector?: string }) => {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    return (
+      <div>
+        <button type="button" onClick={(event) => setAnchor(event.currentTarget)}>
+          opener
+        </button>
+        <Menu
+          anchorEl={anchor}
+          onClose={() => setAnchor(null)}
+          dialogLabel="Profile"
+          initialFocusSelector={initialFocusSelector}>
+          <button type="button">log out</button>
+          <input id="role" aria-label="role" />
+          <button type="button">save</button>
+        </Menu>
+      </div>
+    );
+  };
+
+  afterEach(() => {
+    jest.clearAllTimers();
+  });
+
+  it("is a dialog with a name and opens with the focus on the field asked for", () => {
+    render(<FormHarness initialFocusSelector="#role" />);
+    openMenu();
+
+    expect(screen.getByRole("dialog", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("role")).toHaveFocus();
+  });
+
+  it("opens with the focus on its first element when the field asked for is not there", () => {
+    render(<FormHarness initialFocusSelector="#missing" />);
+    openMenu();
+
+    expect(screen.getByText("log out")).toHaveFocus();
+  });
+
+  it("keeps Tab and Shift+Tab inside and stays open", () => {
+    render(<FormHarness initialFocusSelector="#role" />);
+    openMenu();
+
+    // Between two fields the browser moves the focus
+    expect(fireEvent.keyDown(screen.getByLabelText("role"), { key: "Tab" })).toBe(true);
+
+    screen.getByText("save").focus();
+    fireEvent.keyDown(screen.getByText("save"), { key: "Tab" });
+    expect(screen.getByText("log out")).toHaveFocus();
+    fireEvent.keyDown(screen.getByText("log out"), { key: "Tab", shiftKey: true });
+    expect(screen.getByText("save")).toHaveFocus();
+
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+});

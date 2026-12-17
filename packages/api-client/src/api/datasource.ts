@@ -18,6 +18,19 @@
 import { Client, type Interceptor } from "./client";
 import type { DatasourceParams } from "./types";
 
+/** The part of a datasource answer that tells whether the request failed. */
+interface DatasourceAnswer {
+  ok: boolean;
+  data?: { __error?: boolean; response?: { error?: unknown } } | null;
+}
+
+/**
+ * Whether the server could not answer the request. The proxy and Classic also report a failure with a 200 and the
+ * error in the body. A failed answer is never reused: asking again has to reach the server.
+ */
+const isFailedAnswer = ({ ok, data }: DatasourceAnswer): boolean =>
+  !ok || !data || Boolean(data.__error) || Boolean(data.response?.error);
+
 export class Datasource {
   private static instance: Datasource;
   public client: Client;
@@ -131,10 +144,12 @@ export class Datasource {
           params,
         })
         .then((response) => {
-          this.responseCache.set(requestKey, {
-            data: response,
-            expiresAt: Date.now() + this.RESPONSE_CACHE_TTL_MS,
-          });
+          if (!isFailedAnswer(response)) {
+            this.responseCache.set(requestKey, {
+              data: response,
+              expiresAt: Date.now() + this.RESPONSE_CACHE_TTL_MS,
+            });
+          }
           return response;
         })
         .finally(() => {

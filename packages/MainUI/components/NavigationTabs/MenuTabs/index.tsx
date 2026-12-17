@@ -21,16 +21,20 @@ import { useMemo } from "react";
 import { useWindowStore } from "@/stores/windowStore";
 import Menu from "@workspaceui/componentlibrary/src/components/Menu";
 import MenuItem from "@/components/NavigationTabs/MenuTabs/MenuItem";
+import { useMetadataContext } from "@/hooks/useMetadataContext";
+import { getTitleForWindow } from "@/utils/window/windowTitle";
 
 interface MenuTabsProps {
   anchorEl: HTMLElement | null;
   onClose: () => void;
-  onSelect: (windowId: string) => void;
+  /** Receives the window identifier, the key of the window in the store (not its window id). */
+  onSelect: (windowIdentifier: string) => void;
 }
 
 export default function MenuTabs({ anchorEl, onClose, onSelect }: MenuTabsProps) {
   const windowsObj = useWindowStore((s) => s.windows);
   const windows = useMemo(() => Object.values(windowsObj), [windowsObj]);
+  const { windowsData } = useMetadataContext();
 
   return (
     <Menu anchorEl={anchorEl} onClose={onClose} data-testid={`Menu__${windows[0]?.windowId ?? "8b7d80"}`}>
@@ -39,21 +43,18 @@ export default function MenuTabs({ anchorEl, onClose, onSelect }: MenuTabsProps)
         style={{
           boxShadow: "0px 4px 10px var(--color-transparent-neutral-10)",
         }}>
-        {windows.map((window) => {
-          const windowId = window.windowId;
-          const title = window.title || "Loading...";
-          const isActive = window.isActive;
-          return (
-            <MenuItem
-              key={windowId}
-              windowId={windowId}
-              title={title}
-              isActive={isActive}
-              onSelect={onSelect}
-              data-testid={`MenuItem__${windowId ?? "8b7d80"}`}
-            />
-          );
-        })}
+        {/* Keyed and selected by window identifier: the window id is shared by every copy of a window, and
+            selecting by it made the store open a new, untitled window. Titled like the tabs of the bar. */}
+        {windows.map((window) => (
+          <MenuItem
+            key={window.windowIdentifier}
+            windowIdentifier={window.windowIdentifier}
+            title={getTitleForWindow(window, windowsData)}
+            isActive={window.isActive}
+            onSelect={onSelect}
+            data-testid={`MenuItem__${window.windowIdentifier ?? "8b7d80"}`}
+          />
+        ))}
       </div>
     </Menu>
   );

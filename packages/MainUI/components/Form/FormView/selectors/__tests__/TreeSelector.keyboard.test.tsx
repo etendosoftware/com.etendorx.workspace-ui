@@ -19,6 +19,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import TreeSelector from "../TreeSelector";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
 import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
 
 jest.mock("@/hooks/useTranslation", () => ({
@@ -108,5 +109,15 @@ describe("TreeSelector empty tree texts (ETP-6431)", () => {
     fireEvent.keyDown(getTrigger(), { key: "Enter" });
 
     expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
+describe("TreeSelector long texts (ETC-97)", () => {
+  beforeEach(() => installLocalStorageMock());
+
+  it("marks the chosen value, so the tooltip of the field can show it in full", () => {
+    render(<Harness />);
+
+    expect(screen.getByText("form.select.placeholder")).toHaveAttribute(FULL_TEXT_ATTRIBUTE, "");
   });
 });

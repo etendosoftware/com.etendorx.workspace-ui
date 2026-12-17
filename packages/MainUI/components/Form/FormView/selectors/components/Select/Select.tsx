@@ -31,6 +31,7 @@ import Tag from "@workspaceui/componentlibrary/src/components/Tag";
 import { isColorString, getContrastTextColor } from "@/utils/color/utils";
 import { useFieldTrailingAction } from "./FieldTrailingAction";
 import { fieldIconColor } from "@/utils/form/activeFieldColors";
+import { fullTextProps } from "@/utils/form/fullText";
 
 const resolveOptionColor = (color?: string) => {
   if (!color) return { tagColor: undefined, textColor: undefined };
@@ -500,18 +501,22 @@ function SelectCmp({
             (() => {
               const { tagColor, textColor } = resolveOptionColor(selectedColor);
               return tagColor ? (
-                <Tag
-                  label={selectedLabel}
-                  tagColor={tagColor}
-                  textColor={textColor}
-                  data-testid={`SelectTag__${field.id}`}
-                />
+                <span className="min-w-0" {...fullTextProps()}>
+                  <Tag
+                    label={selectedLabel}
+                    tagColor={tagColor}
+                    textColor={textColor}
+                    data-testid={`SelectTag__${field.id}`}
+                  />
+                </span>
               ) : (
-                <span className={selectedLabelClassNames}>{selectedLabel}</span>
+                <span className={selectedLabelClassNames} {...fullTextProps()}>
+                  {selectedLabel}
+                </span>
               );
             })()
           ) : (
-            <span className={selectedLabelClassNames}>
+            <span className={selectedLabelClassNames} {...fullTextProps()}>
               {selectedLabel || (!isReadOnly ? t("form.select.placeholder") : "")}
             </span>
           )}

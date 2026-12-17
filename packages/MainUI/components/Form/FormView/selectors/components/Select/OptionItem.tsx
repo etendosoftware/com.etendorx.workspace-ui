@@ -51,7 +51,7 @@ const OptionItem = memo(
          ${isSelected ? "bg-baseline-10 dark:bg-(--ui-chip-hover) font-medium" : ""}
          hover:bg-baseline-10 dark:hover:bg-(--ui-chip-hover)`}>
         <span
-          className={`truncate mr-2 flex items-center gap-2 ${isSelected ? SELECTED_OPTION_TEXT_CLASSES : "text-baseline-90"}`}>
+          className={`min-w-0 break-words mr-2 flex items-center gap-2 ${isSelected ? SELECTED_OPTION_TEXT_CLASSES : "text-baseline-90"}`}>
           {resolvedColor && (
             <span
               className="inline-block w-3 h-3 rounded-full flex-shrink-0"

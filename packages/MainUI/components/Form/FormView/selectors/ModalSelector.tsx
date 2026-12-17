@@ -8,6 +8,7 @@ import { useTableDirDatasource } from "@/hooks/datasource/useTableDirDatasource"
 import type { Field, EntityData } from "@workspaceui/api-client/src/api/types";
 import { MaterialReactTable, useMaterialReactTable } from "material-react-table";
 import Button from "@workspaceui/componentlibrary/src/components/Button/Button";
+import { fullTextProps } from "@/utils/form/fullText";
 
 export const ModalSelector = ({
   field,
@@ -214,7 +215,7 @@ export const ModalSelector = ({
           onBlur={() => !isReadOnly && setIsFocused(false)}
           disabled={isReadOnly}
           aria-label={formatMessage(t("form.select.selectField"), fieldLabel)}>
-          <span className={textClassNames}>
+          <span className={textClassNames} {...fullTextProps()}>
             {identifier ||
               (typeof value === "string" ? value : value?._identifier) ||
               formatMessage(t("form.select.selectFieldEllipsis"), fieldLabel)}

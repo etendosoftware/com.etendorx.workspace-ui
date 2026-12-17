@@ -20,6 +20,7 @@
 import type { ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { FormProvider, useForm } from "react-hook-form";
+import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import { useTranslation } from "@/hooks/useTranslation";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 import {
@@ -109,6 +110,8 @@ function ParameterDialogForm({ request }: { request: ParameterDialogRequest }) {
 
   const onOk = () => resolveParameterDialog(request.id, collectValues(fields, form.getValues()));
   const onCancel = () => resolveParameterDialog(request.id, null);
+  // Escape cancels this dialog, not the process that opened it
+  useEscapeLayer(true, onCancel);
 
   return (
     <div className="fixed inset-0 z-5000 flex items-center justify-center bg-black/50">

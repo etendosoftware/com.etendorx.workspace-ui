@@ -150,4 +150,6 @@ export interface SelectorListProps {
   onNewPwdChange: Dispatch<SetStateAction<string>>;
   onConfirmPwdChange: Dispatch<SetStateAction<string>>;
   passwordError?: string;
+  /** Applies the profile with Enter from one of its selects. Undefined while there is nothing to apply. */
+  onSubmitProfile?: () => void;
 }
