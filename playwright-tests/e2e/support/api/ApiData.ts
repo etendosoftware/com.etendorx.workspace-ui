@@ -17,6 +17,8 @@ const GRID_CONFIGURATION_PATH = "/api/erp/meta/grid-configuration";
 const PROCESS_METADATA_PATH = "/api/erp/meta/process";
 const PREFERENCES_PATH = "/api/erp/meta/preferences";
 const RECENT_DOCUMENTS_PATH = "/api/erp/sws/com.etendoerp.metadata.meta/recent-documents";
+/** The Classic kernel servlet a process modal posts its execution to. */
+const KERNEL_PATH = "/api/erp/org.openbravo.client.kernel";
 const DATA_SOURCE = "isc_OBViewDataSource_0";
 const ADD: WriteOperation = "add";
 const REMOVE: WriteOperation = "remove";
@@ -224,6 +226,11 @@ export interface RecentDocument {
   identifier: string;
 }
 
+/** URL of the execution of a process definition by its action handler, as the process modal posts it. */
+export function processActionUrl(processId: string, actionHandler: string): string {
+  return `${KERNEL_PATH}?${new URLSearchParams({ processId, _action: actionHandler }).toString()}`;
+}
+
 /** URL that removes a recent document of the current user and role. */
 export function recentDocumentRemoveUrl({ tabId, recordId }: Pick<RecentDocument, "tabId" | "recordId">): string {
   return `${RECENT_DOCUMENTS_PATH}?${new URLSearchParams({ tabId, recordId }).toString()}`;
@@ -311,6 +318,23 @@ export class ApiData {
     });
     if (!response.ok()) {
       throw new Error(`Reading the metadata of process ${processId} failed: ${response.status()}`);
+    }
+    return (await response.json()) as RecordValues;
+  }
+
+  /**
+   * Runs a process definition through its action handler with the body the process modal sends (`recordIds`,
+   * `_params`, `_buttonValue`…), e.g. to complete the documents a spec needs.
+   * @returns the answer of the handler (`responseActions`, `message`…).
+   * @throws when the request failed.
+   */
+  async runProcessAction(processId: string, actionHandler: string, content: RecordValues): Promise<RecordValues> {
+    const response = await this.page.request.post(processActionUrl(processId, actionHandler), {
+      headers: await this.authHeaders(),
+      data: content,
+    });
+    if (!response.ok()) {
+      throw new Error(`Running the process ${processId} failed: ${response.status()}`);
     }
     return (await response.json()) as RecordValues;
   }

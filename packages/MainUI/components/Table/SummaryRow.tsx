@@ -10,7 +10,20 @@ interface SummaryRowProps {
   summaryResult: Record<string, number | string>;
   isSummaryLoading: boolean;
   tableContainerRef: React.RefObject<HTMLDivElement>;
+  /** Label of a summary function (translated); without it the function name is shown. */
+  getSummaryLabel?: (type: SummaryType) => string;
+  /** Text of a summary value (with its column's format); without it the value is shown as it comes. */
+  formatSummary?: (columnId: string, type: SummaryType, value: number | string) => string;
 }
+
+/** The content of a summary cell: the function label and the value (also used by grids that draw the summary in
+ * their own footer cells). */
+export const SummaryCellContent = ({ label, value }: { label: string; value: React.ReactNode }) => (
+  <div className="flex items-center font-bold text-xs overflow-hidden w-full">
+    <span className="mr-2 text-(--color-neutral-60) uppercase flex-shrink-0">{label}:</span>
+    <span className="text-(--color-neutral-90) truncate">{value}</span>
+  </div>
+);
 
 export const SummaryRow: React.FC<SummaryRowProps> = ({
   table,
@@ -18,6 +31,8 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
   summaryResult,
   isSummaryLoading,
   tableContainerRef,
+  getSummaryLabel,
+  formatSummary,
 }) => {
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -104,7 +119,7 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
           if (isSummaryLoading) {
             displayValue = "Loading...";
           } else if (result !== null && result !== undefined) {
-            displayValue = result;
+            displayValue = formatSummary ? formatSummary(columnId, summaryType, result) : result;
           }
         }
 
@@ -118,10 +133,11 @@ export const SummaryRow: React.FC<SummaryRowProps> = ({
               maxWidth: width,
             }}>
             {summaryType && (
-              <div className="flex items-center font-bold text-xs overflow-hidden w-full">
-                <span className="mr-2 text-(--color-neutral-60) uppercase flex-shrink-0">{summaryType}:</span>
-                <span className="text-(--color-neutral-90) truncate">{displayValue}</span>
-              </div>
+              <SummaryCellContent
+                label={getSummaryLabel ? getSummaryLabel(summaryType) : summaryType}
+                value={displayValue}
+                data-testid="SummaryCellContent__8ca888"
+              />
             )}
           </div>
         );

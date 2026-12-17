@@ -20,6 +20,13 @@ Jira: ETP-5995, and ETP-5982 for the type of the auxiliary inputs. Examples:
   - the user session and preferences.
 - **Several records selected.** Only multi-record processes stay visible. Such a button is disabled when its read-only logic is true for **any** selected record, as in Classic's `OBToolbarActionButton.updateState`.
 - **Record context.** When a button's display or read-only logic reads `context.*`, the toolbar requests the FormInitialization of the **last selected record** in table view. The response's auxiliary inputs and `sessionAttributes` feed the context shared by every selected record. Classic's `refreshCustomButtons` does the same, at any tab level. The session attributes are where tokens such as `@AD_ROLE_ID@` are resolved: the server resolves them with `Utility.getContext`, and the client session does not hold them. In form view, the form's own initialization provides the context, so nothing extra is requested.
+- **Refreshed after a refetch.** Like Classic, which runs the FormInitialization again on every refresh, the
+  record context is requested again after each refetch of the grid (toolbar Refresh, the refresh after a process
+  ends), even when the selected record is the same. A process can change the context without changing the
+  record's own values: matching an invoice line with Match LC Costs hides that button again.
+- **A refreshed parent keeps its children's selection.** Re-selecting the same parent record with refreshed values
+  (after a process or a save) does not clear the selection of its child tabs; only selecting another record does.
+  A process launched again from the child tab still receives the child record (`@InvoiceLine.*@`).
 - **Auxiliary inputs and session attributes.** The record context follows Classic's `getContextInfo`:
   - each auxiliary input keeps the type the server sends, so `@HASSECONDUOM@=1` compares against the number `1`;
   - a session attribute with the same name wins, as a string.

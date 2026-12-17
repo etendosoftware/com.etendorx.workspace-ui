@@ -9,7 +9,12 @@ import { TextCellEditor } from "../CellEditors/TextCellEditor";
 import { SelectCellEditor } from "../CellEditors/SelectCellEditor";
 import { DateCellEditor } from "../CellEditors/DateCellEditor";
 import { BooleanCellEditor } from "../CellEditors/BooleanCellEditor";
-import { NumericCellEditor, getDecimalSeparator, normalizeNumericInput } from "../CellEditors/NumericCellEditor";
+import {
+  NumericCellEditor,
+  getDecimalSeparator,
+  isIncompleteNumber,
+  normalizeNumericInput,
+} from "../CellEditors/NumericCellEditor";
 
 // Mock field definitions
 const createMockField = (overrides: Partial<Field> = {}): Field => ({
@@ -550,6 +555,46 @@ describe("Cell Editor Components", () => {
   });
 
   describe("NumericCellEditor", () => {
+    it("tells the start of a number from a number", () => {
+      expect(isIncompleteNumber("-")).toBe(true);
+      expect(isIncompleteNumber(".")).toBe(true);
+      expect(isIncompleteNumber("-.")).toBe(true);
+      expect(isIncompleteNumber("")).toBe(false);
+      expect(isIncompleteNumber("-1")).toBe(false);
+      expect(isIncompleteNumber("1.")).toBe(false);
+    });
+
+    it("does not mark a minus sign being typed, only when the cell is left with it", async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      const field = createMockField({ type: FieldType.NUMBER });
+      render(
+        <NumericCellEditor
+          value={84.99}
+          onChange={onChange}
+          onBlur={mockOnBlur}
+          field={field}
+          hasError={false}
+          disabled={false}
+        />
+      );
+      const input = screen.getByDisplayValue("84.99");
+
+      await user.clear(input);
+      await user.type(input, "-");
+      expect(screen.queryByText("Invalid number format")).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalledWith(Number.NaN);
+
+      await user.type(input, "10");
+      expect(onChange).toHaveBeenLastCalledWith(-10);
+      expect(screen.queryByText("Invalid number format")).not.toBeInTheDocument();
+
+      await user.clear(input);
+      await user.type(input, "-");
+      await user.tab();
+      expect(screen.getByText("Invalid number format")).toBeInTheDocument();
+    });
+
     it("should render with numeric value", () => {
       const field = createMockField({ type: FieldType.NUMBER });
 

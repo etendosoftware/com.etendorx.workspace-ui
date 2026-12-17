@@ -18,6 +18,7 @@
 import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
 import { createOBShim } from "../obShim";
 import { persistPreference } from "@/utils/preferences/persistPreference";
+import { hasNewUiSignature } from "@/utils/processes/definition/registryNames";
 
 jest.mock("@/utils/preferences/persistPreference", () => ({
   persistPreference: jest.fn((key: string, value: string, windowId?: string) => {
@@ -165,6 +166,42 @@ describe("createOBShim", () => {
     ob.APRM = {};
     (ob.APRM as Record<string, unknown>).MatchStatement = { ready: true };
     expect((ob.APRM as Record<string, { ready: boolean }>).MatchStatement.ready).toBe(true);
+  });
+
+  it("exposes OB.NewUI.newUiSignature, which returns the same function marked", () => {
+    const fn = () => "done";
+    const ob = createOBShim();
+    expect(ob.NewUI.newUiSignature(fn)).toBe(fn);
+    expect(hasNewUiSignature(fn)).toBe(true);
+  });
+
+  it("exposes every Classic OB.Constants value", () => {
+    const { Constants } = createOBShim();
+    expect(Constants).toMatchObject({ ID: "id", SUCCESS: "success", ERROR: "error", FIELDSEPARATOR: "$" });
+  });
+
+  it("builds Classic URLs from the configured Classic host", () => {
+    const ob = createOBShim({ classicHost: "https://erp.example.com/etendo" });
+    expect(ob.Application.contextUrl).toBe("https://erp.example.com/etendo/");
+    expect(ob.Utilities.getLocationUrlWithoutFragment()).toBe("https://erp.example.com/etendo/");
+  });
+
+  it("uses the page address without its fragment when no Classic host is configured", () => {
+    expect(createOBShim().Utilities.getLocationUrlWithoutFragment()).toBe(window.location.href.split("#")[0]);
+  });
+
+  it("escapes the XML special characters", () => {
+    expect(createOBShim().Utilities.encodeXMLEscape(`<a href="x">Tom & 'Jerry'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;Tom &amp; &apos;Jerry&apos;&lt;/a&gt;"
+    );
+    expect(createOBShim().Utilities.encodeXMLEscape(null)).toBe("");
+  });
+
+  it("gives each OB its own OB.OnChangeRegistry", () => {
+    const first = createOBShim();
+    first.OnChangeRegistry.register("P", "field", jest.fn());
+    expect(first.OnChangeRegistry.hasOnChange("P", "field")).toBe(true);
+    expect(createOBShim().OnChangeRegistry.hasOnChange("P", "field")).toBe(false);
   });
 
   it("treats TestRegistry.register as a no-op", () => {

@@ -20,7 +20,8 @@
  * parsing helpers, success/close handling, and tab navigation.
  */
 
-import React, { useCallback } from "react";
+import { CLASSIC_VALIDATION_FAILED } from "@/utils/processes/definition/hookConventions";
+import React, { useCallback, useRef } from "react";
 import { toast } from "sonner";
 import type { UseFormReturn } from "react-hook-form";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
@@ -37,7 +38,7 @@ import {
 } from "@/utils/processes/definition/constants";
 import { logger } from "@/utils/logger";
 import { useTranslation } from "@/hooks/useTranslation";
-import { parseSmartClientMessage } from "../Custom/shared/processModalUtils";
+import { parseSmartClientMessage } from "../moduleComponents/processModalUtils";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { setWindowInUrl } from "@/utils/url/utils";
 import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";
@@ -45,7 +46,7 @@ import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
 import { normalizeGridValues } from "@/utils/process/gridNormalization";
 import { PRE_SUBMIT_OUTCOME, resolvePreSubmitOutcome } from "../utils/preSubmitOutcome";
-import { shouldKeepModalOpen, shouldRefreshAfterProcess } from "../utils/processResponseFlags";
+import { shouldRetryAfterProcess } from "../utils/processResponseFlags";
 import {
   type DispatchedAction,
   dispatchResponseActions,
@@ -93,7 +94,7 @@ interface ExtractedMessage {
 // ---------------------------------------------------------------------------
 
 /** Registry-first dispatcher of the OB shim (`OB.Utilities.Action.executeJSON`). */
-type ActionExecuteJSON = (jsonArray: unknown) => void;
+type ActionExecuteJSON = (jsonArray: unknown, threadId?: unknown, delay?: number, processView?: unknown) => void;
 
 /**
  * Reads `OB.Utilities.Action.executeJSON` from the shared script context. The
@@ -165,10 +166,10 @@ export interface UseProcessExecutionParams {
   reportId?: string;
   windowId: string | number;
   tabId: string;
-  /** Body of em_etmeta_onprocess column, evaluated as a function expression on submit. */
-  etmetaOnprocess: string | null | undefined;
+  /** Body of the onProcess hook, evaluated as a function expression on submit. */
+  onProcessBody: string | null | undefined;
   /**
-   * Pre-compiled body of em_etmeta_on_refresh. Attached to the view-arg passed
+   * Pre-compiled onRefresh hook. Attached to the view-arg passed
    * to the string function so migrated code can call view.onRefreshFunction(view)
    * exactly like classic SmartClient does.
    */
@@ -183,9 +184,8 @@ export interface UseProcessExecutionParams {
   initialState: Record<string, any> | undefined;
   selectedRecords: EntityData[];
   /**
-   * Script context shared by every migrated hook ({ Metadata, ...processScriptContext,
-   * ...moduleScope }). Used as the onProcess injection context so module-scope helpers
-   * resolve by bare name on submit too.
+   * Script context shared by every hook ({ Metadata, ...processScriptContext } plus the runner of the hooks
+   * bound to module scripts). Used as the onProcess injection context.
    */
   scriptContext: Record<string, unknown>;
   /** View-level bridge + read-only data, so onProcess's second arg is the canonical view. */
@@ -257,7 +257,7 @@ export function useProcessExecution({
   reportId,
   windowId,
   tabId,
-  etmetaOnprocess,
+  onProcessBody,
   onRefreshFunction,
   tab,
   callerField,
@@ -631,6 +631,7 @@ export function useProcessExecution({
    * execution: dispatches the `responseActions`, keeps the modal open on retry, or
    * reports the result (toast + close).
    */
+  const processViewRef = useRef<(() => unknown) | undefined>(undefined);
   const handleJavaProcessResponse = useCallback(
     async (resultData: unknown) => {
       const parsedResult = parseProcessResponse({ success: true, data: resultData });
@@ -642,37 +643,23 @@ export function useProcessExecution({
       // keys are skipped because the success flow below already handles them.
       const dispatchableActions = readDispatchableResponseActions(resultData);
       if (dispatchableActions.length > 0) {
-        getActionExecuteJSON(scriptContext)?.(dispatchableActions);
+        // As Classic, the actions get the dialog's view (`paramObj._processView`).
+        getActionExecuteJSON(scriptContext)?.(dispatchableActions, null, undefined, processViewRef.current?.());
       }
 
-      // retryExecution keeps the popup open for the user to fix and re-run (errors/warnings).
-      // An explicit success message (`showMsgInProcessView` with msgType=success) always
-      // follows the normal toast+close flow below, even if the handler also set
-      // retryExecution=true (e.g. to let Classic offer "create another"). A "silent" response
-      // (no message at all — messageType defaults to "success" with no `data`) still retries.
-      const isExplicitSuccessMessage = parsedResult.messageType === "success" && Boolean(parsedResult.data);
-      // Report executions stay open even on success, like the classic popup.
-      if (shouldKeepModalOpen(resultData, isExplicitSuccessMessage, Boolean(reportId))) {
+      // As Classic `handleResponse`, retryExecution always keeps the dialog open: the message (success included)
+      // shows inside it and the user can run it again. A retry only runs the response actions: the dialog's grids
+      // keep their rows and selection unless the handler asks for `refreshGridParameter`, and `refreshParent`
+      // applies when it closes.
+      if (shouldRetryAfterProcess(resultData)) {
         setShouldTriggerSuccess(true);
         setResult({ ...parsedResult, keepOpen: true });
-        const hasRefreshGridAction = dispatchResponseActions(resultData).some((a) => a.kind === "refreshGrid");
-        if (shouldRefreshAfterProcess(resultData) || hasRefreshGridAction) {
-          setGridRefreshKey((prev) => prev + 1);
-        }
         return;
       }
 
       await handleJavaProcessResult(parsedResult);
     },
-    [
-      reportId,
-      scriptContext,
-      parseProcessResponse,
-      handleJavaProcessResult,
-      setResult,
-      setShouldTriggerSuccess,
-      setGridRefreshKey,
-    ]
+    [scriptContext, parseProcessResponse, handleJavaProcessResult, setResult, setShouldTriggerSuccess]
   );
 
   const executeJavaProcess = useCallback(
@@ -827,7 +814,8 @@ export function useProcessExecution({
 
       const dispatchableActions = readDispatchableResponseActions(resultData);
       if (dispatchableActions.length > 0) {
-        getActionExecuteJSON(scriptContext)?.(dispatchableActions);
+        // As Classic, the actions get the dialog's view (`paramObj._processView`).
+        getActionExecuteJSON(scriptContext)?.(dispatchableActions, null, undefined, processViewRef.current?.());
       }
 
       return resultData;
@@ -869,6 +857,8 @@ export function useProcessExecution({
    * Shared by the standard onProcess path and the Pick&Execute pre-submit
    * validation hook so both expose an identical surface to the migrated script.
    */
+  // The dialog's view for the response actions of an execution (read through a ref by the response handler above).
+  processViewRef.current = () => buildOnProcessView();
   const buildOnProcessView = useCallback(
     (actionValue?: string, executeProcess: (actionValue?: string) => Promise<unknown> = runStandardExecution) => {
       const formValues = form.getValues();
@@ -926,7 +916,7 @@ export function useProcessExecution({
   );
 
   /**
-   * Runs the migrated `em_etmeta_onprocess` of a Pick&Execute / Window-Reference
+   * Runs the onProcess hook of a Pick&Execute / Window-Reference
    * process before Done posts, the counterpart of Classic `clientSideValidation`:
    * - calling `view.executeProcess()` is Classic `actionHandlerCall()`: it posts the
    *   Done payload, and that response is handled as any execution (no second post);
@@ -938,7 +928,7 @@ export function useProcessExecution({
    */
   const runPreSubmitValidation = useCallback(
     async (actionValue?: string): Promise<boolean> => {
-      if (!etmetaOnprocess) return true;
+      if (!onProcessBody) return true;
       const submission: { executed: boolean; response?: unknown } = { executed: false };
       const executeProcess = async (requestedValue?: string): Promise<unknown> => {
         const response = await fetchJavaProcessResponse(buildWindowReferencePayload(requestedValue ?? actionValue));
@@ -949,7 +939,7 @@ export function useProcessExecution({
       const processView = buildOnProcessView(actionValue, executeProcess);
       try {
         const stringFnResult = await executeStringFunction(
-          etmetaOnprocess,
+          onProcessBody,
           scriptContext,
           button.processDefinition,
           processView
@@ -976,7 +966,7 @@ export function useProcessExecution({
     },
     [
       buildOnProcessView,
-      etmetaOnprocess,
+      onProcessBody,
       scriptContext,
       button.processDefinition,
       extractResponseMessage,
@@ -998,9 +988,9 @@ export function useProcessExecution({
       setResult(null);
       if (hasWindowReference) {
         // Run the migrated pre-submit onProcess validation (if any) before
-        // posting to the Java handler. Previously em_etmeta_onprocess was never
+        // posting to the Java handler. Previously the hook was never
         // evaluated for P&E/Window-Reference processes (the early return below).
-        if (etmetaOnprocess && shouldRunProcessLifecycleHooks({ tab, callerField })) {
+        if (onProcessBody && shouldRunProcessLifecycleHooks({ tab, callerField })) {
           const canProceed = await runPreSubmitValidation(actionValue);
           if (!canProceed) return; // message already shown; do not submit
         }
@@ -1008,7 +998,7 @@ export function useProcessExecution({
         return;
       }
 
-      if (!etmetaOnprocess && javaClassName) {
+      if (!onProcessBody && javaClassName) {
         // A Manual process's Handler is a classic client-side JS namespace
         // (OB.AEATSII.send, …), not a Java ActionHandler, so posting it to the
         // kernel as `_action` always fails. Report the missing migration in the
@@ -1021,7 +1011,7 @@ export function useProcessExecution({
         return;
       }
 
-      if (!etmetaOnprocess || !shouldRunProcessLifecycleHooks({ tab, callerField })) return;
+      if (!onProcessBody || !shouldRunProcessLifecycleHooks({ tab, callerField })) return;
 
       startTransition(async () => {
         // The onProcess second argument is the canonical view (see buildOnProcessView).
@@ -1029,13 +1019,18 @@ export function useProcessExecution({
 
         try {
           const stringFnResult = await executeStringFunction(
-            etmetaOnprocess,
-            // Shared hook context: OB (single instance per modal) plus module-scope
-            // helpers, so onProcess resolves bare-name helpers like the other hooks.
+            onProcessBody,
+            // Shared hook context: OB is a single instance per modal.
             scriptContext,
             button.processDefinition,
             processView
           );
+
+          // A Classic onProcess that called clientSideValidationFail(): nothing runs and the dialog stays open, with
+          // the message the script showed, if any.
+          if (stringFnResult === CLASSIC_VALIDATION_FAILED) {
+            return;
+          }
 
           const result = stringFnResult?.data ?? stringFnResult;
 
@@ -1091,6 +1086,9 @@ export function useProcessExecution({
             setShouldTriggerSuccess(true);
             handleSuccessClose(true);
           } else {
+            // Classic has a single message bar: the returned error replaces what the script showed while it ran
+            // (such as a "Processing" message), so the two never stack.
+            messageBar.hide();
             setResult({ success: false, data: responseMessage, error: responseMessage.msgText });
           }
         } catch (error) {
@@ -1105,7 +1103,7 @@ export function useProcessExecution({
       handleDirectJavaProcessExecute,
       runPreSubmitValidation,
       buildOnProcessView,
-      etmetaOnprocess,
+      onProcessBody,
       javaClassName,
       tab,
       callerField,

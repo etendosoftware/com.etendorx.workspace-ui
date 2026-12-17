@@ -12,6 +12,7 @@ import {
   applyStaticParameterValues,
   updateParametersFromOnLoadResult,
   withFlag,
+  withSectionState,
   withLabelOverride,
   withMandatory,
   withRefList,
@@ -29,6 +30,7 @@ import {
   shouldClearSeedValidationErrors,
   EMPTY_SCRIPT_BUTTON_STATE,
   addSelectedIDsToCriteria,
+  toGridCriteria,
   type ScriptButtonState,
   type DynamicParameter,
   type ParametersMap,
@@ -267,6 +269,15 @@ describe("Process Definition Utils", () => {
       // scripts were written against) — both must resolve to the same body.
       expect(result.data).toEqual({ result: "ok" });
       expect(result.result).toBe("ok");
+    });
+
+    it("callAction sends an undefined value as null, as Classic encodes it", async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
+
+      await buildProcessScriptContext(credentials).callAction("com.example.Handler", { strDescription: undefined });
+
+      const [, init] = (global.fetch as jest.Mock).mock.calls.at(-1);
+      expect(JSON.parse(init.body)).toEqual({ strDescription: null });
     });
 
     it("callAction should append queryParams to URL", async () => {
@@ -563,6 +574,20 @@ describe("Process Definition Utils", () => {
       it("short-circuits to the same reference when unchanged", () => {
         const prev = { "a.readonly": true };
         expect(withFlag(prev, "a.readonly", true)).toBe(prev);
+      });
+    });
+
+    describe("withSectionState", () => {
+      it("merges a script's request into the section's state, immutably", () => {
+        const prev = { "G-1": { displayed: false } };
+        const next = withSectionState(prev, "G-1", { expanded: true });
+        expect(next).toEqual({ "G-1": { displayed: false, expanded: true } });
+        expect(next).not.toBe(prev);
+      });
+
+      it("short-circuits to the same reference when unchanged", () => {
+        const prev = { "G-1": { displayed: true } };
+        expect(withSectionState(prev, "G-1", { displayed: true })).toBe(prev);
       });
     });
 
@@ -969,6 +994,24 @@ describe("Process Definition Utils", () => {
       const options: any = {};
       applyMergedParam("accounting_status", "", parameters, options);
       expect(options.accounting_status).toBeUndefined();
+    });
+  });
+
+  describe("toGridCriteria", () => {
+    const EMPTY = { _constructor: "AdvancedCriteria", operator: "and", criteria: [] };
+
+    it("is an empty advanced criteria when the grid has no filter, as Classic getCriteria", () => {
+      expect(toGridCriteria(undefined)).toEqual(EMPTY);
+      expect(toGridCriteria(null)).toEqual(EMPTY);
+      expect(toGridCriteria([])).toEqual(EMPTY);
+    });
+
+    it("wraps the datasource criteria list and keeps an advanced criteria as it is", () => {
+      const criterion = { fieldName: "x", operator: "equals", value: 1 };
+      expect(toGridCriteria([criterion])).toEqual({ ...EMPTY, criteria: [criterion] });
+      const advanced = { operator: "or", criteria: [criterion] };
+      expect(toGridCriteria(advanced)).toEqual(advanced);
+      expect(toGridCriteria(advanced)).not.toBe(advanced);
     });
   });
 

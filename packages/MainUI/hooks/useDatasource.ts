@@ -117,7 +117,7 @@ export type UseDatasourceOptions = {
    * first successful fetch the hook only refetches automatically when this
    * string changes; every request (automatic, paginated or an explicit
    * `refetch`) still sends the latest `params`. Use to fold rapidly-changing context into
-   * the payload (e.g. payscript-driven form values) without triggering a
+   * the payload (e.g. script-driven form values) without triggering a
    * refetch on every change. Until the first fetch completes (`loaded`),
    * the hook falls back to hashing the full `params` so initialization
    * updates (e.g. onLoad populating form values) still re-trigger the
@@ -370,7 +370,7 @@ export function useDatasource({
   // initial request. After the first fetch settles, if the caller provided
   // a `refetchKey`, honor it: only re-trigger when that key changes
   // (filter/sort/etc.), ignoring rapidly-changing context like
-  // payscript-driven form scalars.
+  // script-driven form scalars.
   // `params` keeps its identity between renders unless the caller rebuilds it, so the serialized key is only
   // recomputed then, not on every render of every mounted grid.
   const paramsKey = useMemo(() => JSON.stringify(params), [params]);

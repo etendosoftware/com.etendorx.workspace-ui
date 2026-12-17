@@ -93,7 +93,8 @@ sequenceDiagram
 
 - [ProcessDefinitionModal Detailed](./process-definition-modal.md)
 - [Multi-Record Processes](./multi-record-processes.md)
-- [AD Fields: onLoad and onProcess](./ad-fields-onload-onprocess.md)
+- [Process JavaScript delivered by modules](../../process/definition/module-scripts.md)
+- [Process JavaScript: script API](../../process/definition/new-javascript-code.md)
 - [DefaultsProcessActionHandler](./defaults-action-handler.md)
 - [Window References](./window-references.md)
 - [API Integration](../../api/kernel-servlet.md)

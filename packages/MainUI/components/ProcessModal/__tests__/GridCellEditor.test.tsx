@@ -157,14 +157,13 @@ const buildProps = (overrides: Partial<Parameters<typeof GridCellEditor>[0]> = {
   col: { columnName: COLUMN_NAME, header: FIELD_NAME, accessorKey: COLUMN_NAME },
   fields: [{ name: FIELD_NAME, columnName: COLUMN_NAME, column: { reference: "10" }, isMandatory: true }],
   onRecordChange: undefined,
-  validationError: undefined,
   forceError: false,
   onCellEdit: undefined,
   ...overrides,
 });
 
 describe("GridCellEditor — forceError and onCellEdit", () => {
-  it("renders without error when forceError=false and no validationError", () => {
+  it("renders without error when forceError=false", () => {
     render(<GridCellEditor {...buildProps()} />);
     expect(screen.getByTestId("probe-has-error")).toHaveTextContent("no");
     expect(document.querySelector(".text-red-500")).toBeNull();
@@ -175,25 +174,6 @@ describe("GridCellEditor — forceError and onCellEdit", () => {
     expect(screen.getByTestId("probe-has-error")).toHaveTextContent("yes");
     // No error text should render when there is no validation message.
     expect(screen.queryByText("text-red-500")).toBeNull();
-    expect(document.querySelector(".text-red-500")).toBeNull();
-  });
-
-  it("does NOT render an error message below the input even when validationError has a message", () => {
-    // Workaround behavior: the red border (forwarded via `hasError` to the
-    // inner editor) is the only validation indicator. The legacy `<div>`
-    // that printed the translated message below the cell was removed —
-    // having two indicators (border + text) looked cluttered inside grid
-    // rows, and the text translation pipeline is not yet wired up for the
-    // payscript-emitted messages.
-    render(
-      <GridCellEditor
-        {...buildProps({
-          validationError: { message: "fields.required" },
-        })}
-      />
-    );
-    expect(screen.getByTestId("probe-has-error")).toHaveTextContent("yes");
-    expect(screen.queryByText("fields.required")).toBeNull();
     expect(document.querySelector(".text-red-500")).toBeNull();
   });
 

@@ -64,33 +64,19 @@ const runDirectTabProcess = async (responseActions: unknown[]) => {
 };
 
 describe("useProcessExecution — executeJavaProcess response flags", () => {
-  it("refreshes the grid when retryExecution=true and refreshParent is absent", async () => {
-    mockFetchJson({ retryExecution: true });
+  it.each([
+    ["refreshParent is absent", { retryExecution: true }],
+    ["refreshParent=true", { retryExecution: true, refreshParent: true }],
+    ["refreshParent=false", { retryExecution: true, refreshParent: false }],
+    ["the flag is nested under response.data", { response: { data: { retryExecution: true } } }],
+  ])("keeps the dialog open with its grids as they are on a retry (%s), as Classic", async (_case, response) => {
+    mockFetchJson(response);
     const setGridRefreshKey = jest.fn();
     const setResult = jest.fn();
 
     await runProcess({ setGridRefreshKey, setResult });
 
-    expect(setGridRefreshKey).toHaveBeenCalledWith(expect.any(Function));
-    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ keepOpen: true }));
-  });
-
-  it("refreshes the grid when retryExecution=true and refreshParent=true", async () => {
-    mockFetchJson({ retryExecution: true, refreshParent: true });
-    const setGridRefreshKey = jest.fn();
-
-    await runProcess({ setGridRefreshKey });
-
-    expect(setGridRefreshKey).toHaveBeenCalledWith(expect.any(Function));
-  });
-
-  it("does not refresh the grid when retryExecution=true and refreshParent=false", async () => {
-    mockFetchJson({ retryExecution: true, refreshParent: false });
-    const setGridRefreshKey = jest.fn();
-    const setResult = jest.fn();
-
-    await runProcess({ setGridRefreshKey, setResult });
-
+    // The selection the user made survives: only a refreshGridParameter action reloads a grid of the dialog.
     expect(setGridRefreshKey).not.toHaveBeenCalled();
     expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ keepOpen: true }));
   });
@@ -107,18 +93,18 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
     expect(keepOpenCall).toBeUndefined();
   });
 
-  it("closes and toasts instead of keeping open when retryExecution=true but the message is success", async () => {
+  it("keeps the dialog open with the success message when retryExecution=true, as Classic", async () => {
     mockFetchJson({ retryExecution: true, refreshParent: true, ...SUCCESS_RESPONSE });
     const setResult = jest.fn();
     const onClose = jest.fn();
 
+    (toast.success as jest.Mock).mockClear();
+
     await runProcess({ setResult, onClose });
 
-    const keepOpenCall = setResult.mock.calls.find(
-      ([arg]) => arg && typeof arg === "object" && "keepOpen" in arg && arg.keepOpen === true
-    );
-    expect(keepOpenCall).toBeUndefined();
-    expect(onClose).toHaveBeenCalled();
+    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ success: true, keepOpen: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   describe("success toast (Classic shows a message only when the handler returns one)", () => {
@@ -147,17 +133,6 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
     });
   });
 
-  it("reads retryExecution nested under response.data", async () => {
-    mockFetchJson({ response: { data: { retryExecution: true } } });
-    const setGridRefreshKey = jest.fn();
-    const setResult = jest.fn();
-
-    await runProcess({ setGridRefreshKey, setResult });
-
-    expect(setGridRefreshKey).toHaveBeenCalledWith(expect.any(Function));
-    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ keepOpen: true }));
-  });
-
   /** Builds a scriptContext whose OB shim exposes a spyable executeJSON. */
   const makeScriptContextWithExecuteJSON = (executeJSON: jest.Mock) => ({
     OB: { Utilities: { Action: { executeJSON } } },
@@ -182,12 +157,17 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
     // Custom (showVATGrid/updateVATTotal) + built-in refreshes dispatched; the
     // message key is skipped (handled by the success flow → no double effect).
     expect(executeJSON).toHaveBeenCalledTimes(1);
-    expect(executeJSON).toHaveBeenCalledWith([
-      { refreshGridParameter: { gridName: "Accounts" } },
-      { refreshGrid: {} },
-      { showVATGrid: {} },
-      { updateVATTotal: { amount: "0.00" } },
-    ]);
+    expect(executeJSON).toHaveBeenCalledWith(
+      [
+        { refreshGridParameter: { gridName: "Accounts" } },
+        { refreshGrid: {} },
+        { showVATGrid: {} },
+        { updateVATTotal: { amount: "0.00" } },
+      ],
+      null,
+      undefined,
+      expect.any(Object)
+    );
   });
 
   it("does not call executeJSON when the response has no dispatchable actions", async () => {
@@ -203,19 +183,28 @@ describe("useProcessExecution — executeJavaProcess response flags", () => {
   });
 });
 
-describe("refreshGrid response action", () => {
-  it("refreshes grid when refreshGrid action is present with retryExecution=true and refreshParent=false", async () => {
-    mockFetchJson({
-      retryExecution: true,
-      refreshParent: false,
-      responseActions: [{ refreshGrid: {} }],
-    });
+describe("grid refresh actions on a retry", () => {
+  it("leaves the grid refreshes to the response actions instead of remounting the dialog grids", async () => {
+    const responseActions = [{ refreshGrid: {} }, { refreshGridParameter: { gridName: "payment_pick" } }];
+    mockFetchJson({ retryExecution: true, refreshParent: false, responseActions });
+    const executeJSON = jest.fn();
     const setGridRefreshKey = jest.fn();
     const setResult = jest.fn();
 
-    await runProcess({ setGridRefreshKey, setResult });
+    const { result } = renderHook(() =>
+      useProcessExecution(
+        makeParams({
+          setGridRefreshKey,
+          setResult,
+          scriptContext: { OB: { Utilities: { Action: { executeJSON } } } },
+        })
+      )
+    );
+    await result.current.executeJavaProcess({});
 
-    expect(setGridRefreshKey).toHaveBeenCalledWith(expect.any(Function));
+    // refreshGrid reloads the launching tab and refreshGridParameter the named grid, as Classic runs them.
+    expect(executeJSON).toHaveBeenCalledWith(responseActions, null, undefined, expect.any(Object));
+    expect(setGridRefreshKey).not.toHaveBeenCalled();
     expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ keepOpen: true }));
   });
 });
@@ -373,7 +362,7 @@ describe("OBUIAPP_Report execution", () => {
 
     await runProcess({ reportId: REPORT_ID, scriptContext: { OB: { Utilities: { Action: { executeJSON } } } } });
 
-    expect(executeJSON).toHaveBeenCalledWith([DOWNLOAD_ACTION]);
+    expect(executeJSON).toHaveBeenCalledWith([DOWNLOAD_ACTION], null, undefined, expect.any(Object));
   });
 
   describe("execution deadline", () => {

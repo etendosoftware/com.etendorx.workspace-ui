@@ -28,6 +28,7 @@
  * - Response message display and success/error states
  *
  */
+import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { type FieldValues, FormProvider, useForm, useFormState, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
@@ -42,10 +43,6 @@ import {
   useProcessInitializationState,
   useSelected,
   useTranslation,
-  useProcessCallouts,
-  useWarehousePlugin,
-  usesCustomComponent,
-  getCustomComponent,
   // Next.js
   useRouter,
   useSearchParams,
@@ -56,6 +53,8 @@ import {
   applyGridSelection,
   updateParametersFromOnLoadResult,
   withFlag,
+  withSectionState,
+  type ScriptSectionState,
   withLabelOverride,
   withMandatory,
   withRefList,
@@ -68,7 +67,6 @@ import {
   isBulkCompletionProcess,
   buildOnLoadScripts,
   isBulkParameterRenderable,
-  registerPayScriptDSL,
   compileExpression,
   logger,
   FIELD_REFERENCE_CODES,
@@ -109,6 +107,8 @@ import { ToastContent } from "../ToastContent";
 import WindowReferenceGrid from "./WindowReferenceGrid";
 import ProcessDialogHost from "./ProcessDialogHost";
 import ParameterDialogHost from "./ParameterDialogHost";
+import ModuleComponentHost, { useModuleComponentRequest } from "./moduleComponents/ModuleComponentHost";
+import { clearModuleComponents } from "@/utils/processes/definition/moduleComponentStore";
 import ProcessMessageBar from "./ProcessMessageBar";
 import ProcessParameterSelector from "./selectors/ProcessParameterSelector";
 import { useProcessPayload, isDateReference, convertParameterDateFields } from "./hooks/useProcessPayload";
@@ -122,7 +122,15 @@ import { withUniqueParameterNames } from "@/utils/processes/definition/uniquePar
 import { useParameterChangeHooks } from "./hooks/useParameterChangeHooks";
 import { useActionDispatchContext } from "./hooks/useActionDispatchContext";
 import { compileParameterHook, type CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
-import { classifyPayscriptBody, evaluateModuleScope } from "@/utils/processes/definition/moduleScope";
+import { applyUiExtensions, useUiExtensions } from "@/utils/processes/definition/uiExtensions";
+import {
+  CLASSIC_HOOK_RUNNER,
+  createClassicHookRunner,
+  namedHookScope,
+  resolveProcessHookBodies,
+  selectParameterHookBody,
+} from "@/utils/processes/definition/classicFunctionNames";
+import { isManualProcess } from "@/utils/processes/definition/pickAndExecute";
 import {
   clearScriptScope,
   createFormHandle,
@@ -134,6 +142,7 @@ import {
   type GridResolver,
   type OpenProcessParams,
   type ViewController,
+  type LaunchingTab,
   type ViewData,
 } from "@/utils/processes/definition/scriptProxies";
 import {
@@ -166,13 +175,21 @@ import {
   PROCESS_FILE_MAX_SIZE_EXCEEDED_MESSAGE,
 } from "@/utils/process/fileUploadMaxSize";
 import { createI18N } from "@/utils/ob/i18n";
+import { type GridDictionaryHooks, resolveGridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
+import { bindsManualHandler, windowMessageBar } from "@/utils/processes/definition/manualHandler";
 import {
   isDirectExecuteResult,
   shouldFireDirectExecute,
   shouldRenderDirectExecuteOverlay,
 } from "@/utils/processes/definition/directExecute";
 import { initialProcessParameters } from "@/utils/processes/definition/manualProcess";
-import { buildSourceView } from "@/utils/processes/definition/sourceView";
+import { buildSourceView, rootSelectedRecord } from "@/utils/processes/definition/sourceView";
+import { useAncestorTabSnapshots } from "@/hooks/useAncestorTabSnapshots";
+import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
+import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
+import { getOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
+import { useTabRefreshContext } from "@/contexts/TabRefreshContext";
+import { REFRESH_TYPES } from "@/utils/toolbar/constants";
 import { buildDefaultsRequestPayload } from "./utils/defaultsRequestPayload";
 import {
   DEFAULT_PROCESS_PARAM_GROUP_ID,
@@ -221,9 +238,6 @@ export const FALLBACK_RESULT = {};
 
 /** Reference ID for window reference field types */
 const WINDOW_REFERENCE_ID = FIELD_REFERENCE_CODES.WINDOW.id;
-
-/** Stable empty reference used when a process has no shared module scope. */
-const EMPTY_MODULE_SCOPE: Record<string, unknown> = {};
 
 // ---------------------------------------------------------------------------
 // evaluateWindowReferenceDisplay — display-logic evaluation for grid params
@@ -328,6 +342,13 @@ function selectAllGridRows(prev: GridSelectionStructure): GridSelectionStructure
  * 2. Direct Java Processes - Executes servlet directly using javaClassName
  * 3. String Function Processes - Executes client-side JavaScript functions
  */
+
+/** The tab of a window-reference (grid) parameter, or null for any other parameter. */
+function windowReferenceTabOf(parameter: ProcessParameter): Tab | null {
+  if (parameter.reference !== WINDOW_REFERENCE_ID || !parameter.window?.tabs) return null;
+  return parameter.window.tabs[0] as Tab;
+}
+
 function ProcessDefinitionModalContent({
   onClose,
   button,
@@ -347,7 +368,7 @@ function ProcessDefinitionModalContent({
   const titleId = useId();
   const { getLabel, language } = useLanguage();
   const { graph } = useSelected();
-  const { tab: contextTab, record: tabRecord } = useTabContext();
+  const { tab: contextTab, record: tabRecord, auxiliaryInputs: tabAuxiliaryInputs } = useTabContext();
   // A nested launch renders outside any tab: it runs in its owner's tab (Classic buttonOwnerView).
   const tab = contextTab ?? ownerTab;
   const refetchDatasource = useOptionalDatasourceContext()?.refetchDatasource;
@@ -361,11 +382,15 @@ function ProcessDefinitionModalContent({
   const triggerRecovery = useWindowStore((s) => s.triggerRecovery);
   const isRecoveryLoading = useWindowStore((s) => s.isRecoveryLoading);
 
+  const { config: runtimeConfig } = useRuntimeConfig();
   const [processDefinition, setProcessDefinition] = useState(button.processDefinition);
-  const { etmetaOnprocess, etmetaOnload, etmetaOnRefresh } = processDefinition;
+  const processId = processDefinition.id;
 
   // Build the reusable process script context (auth-aware HTTP helpers)
   // Memoized so the reference is stable: the useEffect that depends on it won't re-run on every render.
+  // `open` and `processId` give every opening of the dialog its own OB object, so the module extension scripts
+  // (and the state hooks keep on OB) never leak from one opening or process to the next.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open and processId only renew the context per opening
   const processScriptContext = useMemo(
     () =>
       buildProcessScriptContext({
@@ -375,73 +400,53 @@ function ProcessDefinitionModalContent({
         language,
         user,
         windowId: tab?.window,
+        classicHost: runtimeConfig?.etendoClassicHost,
       }),
-    [token, getCsrfToken, getLabel, language, user, tab?.window]
+    [token, getCsrfToken, getLabel, language, user, tab?.window, runtimeConfig?.etendoClassicHost, open, processId]
   );
 
-  // Shared module scope: when em_etmeta_payscript_logic holds a JS module body
-  // (declarations, not a PayScript DSL expression), evaluate it once per open so
-  // its helpers/constants/state are visible to every hook. The body runs with the
-  // shared OB shim in context, so its OB.<NS>.* registrations persist too. DSL
-  // bodies (the existing case) keep their registry path untouched.
-  const { moduleScope, isPayscriptDsl } = useMemo(() => {
-    const body = processDefinition.etmetaPayscriptLogic;
-    if (!open || !body || !body.trim()) {
-      return { moduleScope: EMPTY_MODULE_SCOPE, isPayscriptDsl: false };
+  // Module extension scripts (web/<javaPackage>/newui/ of each module) register their functions on this
+  // opening's OB, under the names the dictionary references. A manual process keeps its current path unless its
+  // Classic handler is bound (see manualHandler.ts). The files run synchronously, so the hooks below bind to them in
+  // the same render the scripts arrive.
+  const bindsModuleScripts = !isManualProcess(processDefinition) || bindsManualHandler(processDefinition);
+  const uiExtensions = useUiExtensions(open && bindsModuleScripts);
+  const classicHookRunner = useMemo(() => {
+    if (!uiExtensions.ready) {
+      return undefined;
     }
-    if (classifyPayscriptBody(body) === "dsl") {
-      return { moduleScope: EMPTY_MODULE_SCOPE, isPayscriptDsl: true };
-    }
-    return {
-      moduleScope: evaluateModuleScope(body, { Metadata, ...processScriptContext }),
-      isPayscriptDsl: false,
-    };
-  }, [open, processDefinition.etmetaPayscriptLogic, processScriptContext]);
+    applyUiExtensions(uiExtensions.modules, { Metadata, ...processScriptContext });
+    return createClassicHookRunner({ ob: processScriptContext.OB, messageBar: processScriptContext.messageBar });
+  }, [uiExtensions, processScriptContext]);
 
-  // Single script context shared by every migrated hook (onLoad / onProcess /
-  // onRefresh / onParameterChange / onGridLoad). Module-scope helpers are spread
-  // last so they resolve by bare name; reserved context names (OB, callAction,
-  // messageBar, …) must not be redeclared as helpers.
+  // Single script context shared by every hook (onLoad / onProcess / onRefresh / onParameterChange / onGridLoad),
+  // with the runner of the hooks bound to module scripts.
   const scriptHookContext = useMemo(
-    () => ({ Metadata, ...processScriptContext, ...moduleScope }),
-    [processScriptContext, moduleScope]
+    () => ({
+      Metadata,
+      ...processScriptContext,
+      ...(classicHookRunner ? { [CLASSIC_HOOK_RUNNER]: classicHookRunner } : {}),
+    }),
+    [processScriptContext, classicHookRunner]
   );
 
-  // Compile etmetaOnRefresh once into a callable so we can attach it to the
-  // "view" argument passed into onLoad/onProcess (mirrors classic's
-  // view.onRefreshFunction; see processView.ts). undefined when the column is null.
-  const onRefreshFunction: OnRefreshFunction | undefined = useMemo(
-    () => compileOnRefreshFunction(etmetaOnRefresh, scriptHookContext),
-    [etmetaOnRefresh, scriptHookContext]
+  // Process hook bodies: the function a module script registered under the Classic name (or the process
+  // identifier). Every hook path below consumes these.
+  const { onProcessBody, onLoadBody, onRefreshBody } = useMemo(
+    () => resolveProcessHookBodies(processDefinition, namedHookScope(scriptHookContext)),
+    [processDefinition, scriptHookContext]
   );
-  const processId = processDefinition.id;
+
+  // Compile onRefreshBody once into a callable so we can attach it to the
+  // "view" argument passed into onLoad/onProcess (mirrors classic's
+  // view.onRefreshFunction; see processView.ts). undefined when the process has no onRefresh.
+  const onRefreshFunction: OnRefreshFunction | undefined = useMemo(
+    () => compileOnRefreshFunction(onRefreshBody, scriptHookContext),
+    [onRefreshBody, scriptHookContext]
+  );
   const javaClassName = processDefinition.javaClassName;
 
   const [gridRefreshKey, setGridRefreshKey] = useState(0);
-
-  // Custom-component processes (em_etmeta_custom_component) provide their own UI
-  // built from the schema their onLoad returns. The flag is declarative, so a
-  // standard process never runs its onLoad just to be classified.
-  const isCustomComponent = usesCustomComponent(processDefinition);
-
-  // Warehouse plugin — evaluated only for custom-component processes; its onLoad
-  // returns the schema (type: 'warehouseProcess') used to render GenericWarehouseProcess.
-  const selectedRecordsForPlugin = useMemo(() => (tab && graph ? graph.getSelectedMultiple(tab) : []), [graph, tab]);
-
-  const {
-    schema: warehouseSchema,
-    payscriptPlugin: warehousePayscriptPlugin,
-    effectiveOnProcess: warehouseOnProcess,
-    loading: warehousePluginLoading,
-  } = useWarehousePlugin({
-    processId,
-    isCustomComponent,
-    onLoadCode: etmetaOnload ?? undefined,
-    onProcessCode: typeof etmetaOnprocess === "string" ? etmetaOnprocess : undefined,
-    processDefinition: processDefinition as Record<string, unknown>,
-    selectedRecords: selectedRecordsForPlugin as { id: string }[],
-    token: token ?? "",
-  });
 
   const [parameters, setParameters] = useState(initialProcessParameters(button.processDefinition));
   const [result, setResult] = useState<ExecuteProcessResult | null>(null);
@@ -458,6 +463,13 @@ function ProcessDefinitionModalContent({
   // has to know when a message exists to give the chrome (and the bar) back.
   const processStack = useSyncExternalStore(subscribeProcessStack, getProcessStack, getProcessStack);
   const isTopmostModal = isTopmostProcessModal(processStack, stackEntryId);
+
+  // A component a module script opened (openComponent) replaces the dialog content while it is open, where the New UI
+  // rendered its own process components. Closing the topmost dialog closes a component left open.
+  const moduleComponentRequest = useModuleComponentRequest();
+  useEffect(() => {
+    if (!open && isTopmostModal) clearModuleComponents();
+  }, [open, isTopmostModal]);
   const hasMessageBarMessage = useSyncExternalStore(
     subscribeMessageBar,
     () => getMessageBarState() !== null,
@@ -501,17 +513,6 @@ function ProcessDefinitionModalContent({
   const [availableButtons, setAvailableButtons] = useState<Array<{ value: string; label: string; isFilter?: boolean }>>(
     []
   );
-  const [rulesRegistered, setRulesRegistered] = useState(false);
-
-  // Register PayScript DSL if the em_etmeta_payscript_logic column holds a DSL
-  // expression. JS module bodies take the shared-scope path instead (see the
-  // moduleScope memo above) and must not be registered as DSL.
-  useEffect(() => {
-    if (processDefinition.id && isPayscriptDsl && processDefinition.etmetaPayscriptLogic) {
-      registerPayScriptDSL(processDefinition.id, processDefinition.etmetaPayscriptLogic);
-      setRulesRegistered(true);
-    }
-  }, [processDefinition, isPayscriptDsl]);
 
   useEffect(() => {
     let active = true;
@@ -660,6 +661,10 @@ function ProcessDefinitionModalContent({
   // Display / readonly flags toggled imperatively by migrated scripts (item.show /
   // hide / setDisabled). Merged last so a script's explicit choice wins.
   const [scriptLogicFields, setScriptLogicFields] = useState<Record<string, boolean>>({});
+  // Sections (field groups) a script showed, hid, expanded or collapsed (Classic `form.getItem('<group>')`).
+  const [scriptSections, setScriptSections] = useState<Record<string, ScriptSectionState>>({});
+  const scriptSectionsRef = useRef(scriptSections);
+  scriptSectionsRef.current = scriptSections;
 
   // Field labels retitled imperatively by migrated scripts (item.setTitle, Classic
   // `item.title = …`). Keyed by parameter name; empty means the static label is used.
@@ -690,6 +695,7 @@ function ProcessDefinitionModalContent({
       setCalloutLogicFields({});
       setScriptLogicFields({});
       setScriptLabelOverrides({});
+      setScriptSections({});
     }
   }, [open]);
 
@@ -698,10 +704,7 @@ function ProcessDefinitionModalContent({
     [processDefinition, parameters]
   );
 
-  const onLoadScripts = useMemo(
-    () => buildOnLoadScripts(etmetaOnload, isBulkCompletion),
-    [etmetaOnload, isBulkCompletion]
-  );
+  const onLoadScripts = useMemo(() => buildOnLoadScripts(onLoadBody, isBulkCompletion), [onLoadBody, isBulkCompletion]);
 
   // Stable processConfig object for WindowReferenceGrid — prevents new reference on every render.
   const stableProcessConfig = useMemo(
@@ -831,7 +834,7 @@ function ProcessDefinitionModalContent({
   // Parameter-level migrated JS hooks. `onParameterChange` is bound centrally to
   // value changes; `onGridLoad` is compiled per grid parameter and handed to its
   // WindowReferenceGrid. Both share `scriptHookContext` (built above) with the
-  // process-level hooks, so module-scope helpers resolve here too.
+  // process-level hooks, so the bound module functions resolve here too.
   const scriptFormHandle = useMemo(() => createFormHandle(form), [form]);
 
   // Live `parameters` snapshot for the controller's synchronous reads (getValueMap),
@@ -877,9 +880,80 @@ function ProcessDefinitionModalContent({
       addField: (field) => setParameters((prev) => addDynamicParameter(prev, field)),
       removeField: (target) => setParameters((prev) => removeParameter(prev, target)),
       focusField: (name) => focusFormField(form, name),
+      setSectionDisplayed: (groupId, displayed) =>
+        setScriptSections((prev) => withSectionState(prev, groupId, { displayed })),
+      setSectionExpanded: (groupId, expanded) =>
+        setScriptSections((prev) => withSectionState(prev, groupId, { expanded })),
+      isSectionDisplayed: (groupId) => scriptSectionsRef.current[groupId]?.displayed ?? true,
+      fetchOptions: (name) => getOptionsFetcher(form.control, name)?.(),
     }),
     [form]
   );
+
+  // The launching tab's reloads, as after a process: its grid and form, and the tabs above it.
+  const { triggerRefresh, triggerParentRefreshes } = useTabRefreshContext();
+  const refreshLaunchingTab = useCallback(() => {
+    if (!tab?.id) return;
+    refetchDatasource?.(tab.id);
+    triggerRefresh(tab.tabLevel, REFRESH_TYPES.FORM);
+  }, [refetchDatasource, triggerRefresh, tab?.id, tab?.tabLevel]);
+  const refreshLaunchingParents = useCallback(() => {
+    if (tab) triggerParentRefreshes(tab.tabLevel);
+  }, [triggerParentRefreshes, tab]);
+  const refreshLaunchingTabAndParents = useCallback(() => {
+    refreshLaunchingTab();
+    refreshLaunchingParents();
+  }, [refreshLaunchingTab, refreshLaunchingParents]);
+  // The auxiliary inputs the launching tab computed for its record (Classic `auxInputs` of the view form): they are
+  // part of the tab's `getContextInfo()`. The tab context holds those of the record its form initialized; the
+  // selection context, those computed for the selected row of a grid.
+  const windowIdentifier = useCurrentWindowIdentifier();
+  const launchingSelection = useLiveTabValuesStore((state) =>
+    tab?.id ? state.selectionEntries[windowIdentifier]?.[tab.id] : undefined
+  );
+  const launchingRecordId = (record as { id?: unknown } | null)?.id;
+  const launchingAuxiliaryInputs = useMemo(
+    () => ({
+      ...(launchingSelection?.recordId === launchingRecordId ? launchingSelection?.values : undefined),
+      ...(contextTab?.id === tab?.id ? tabAuxiliaryInputs : undefined),
+    }),
+    [launchingSelection, launchingRecordId, contextTab?.id, tab?.id, tabAuxiliaryInputs]
+  );
+  // The tabs above the launching one (Classic `parentView` chain): their context is part of the tab's context.
+  const launchingChain = useAncestorTabSnapshots(tab);
+  const launchingAncestors = useMemo(() => launchingChain.slice(1), [launchingChain]);
+  const launchingTab = useMemo<LaunchingTab | undefined>(() => {
+    const sourceView = buildSourceView(
+      tab,
+      record as Record<string, unknown> | null,
+      launchingAuxiliaryInputs,
+      launchingAncestors
+    );
+    if (!sourceView) return undefined;
+    return {
+      sourceView,
+      getSelectedRecords: () => selectedRecords as EntityData[],
+      getRootRecord: () => rootSelectedRecord(launchingChain),
+      refresh: refreshLaunchingTab,
+      refreshParents: refreshLaunchingParents,
+      showMessage: (type, title, text) => {
+        windowMessageBar(processScriptContext.OB).setMessage(type, title, text);
+      },
+    };
+  }, [
+    tab,
+    record,
+    launchingAuxiliaryInputs,
+    launchingAncestors,
+    launchingChain,
+    selectedRecords,
+    refreshLaunchingTab,
+    refreshLaunchingParents,
+    processScriptContext,
+  ]);
+
+  // The dialog's close for the script `view` (`closeClick()`); set once `performClose` is declared below.
+  const performCloseRef = useRef<() => void>(() => undefined);
 
   // Read-only environment data surfaced on the `view` (pure values; no controller
   // needed). The same object reaches every hook via the canonical view builder.
@@ -899,11 +973,13 @@ function ProcessDefinitionModalContent({
         record: record ?? undefined,
       },
       parentWindow: tab ?? undefined,
-      sourceView: buildSourceView(tab, record as Record<string, unknown> | null),
+      sourceView: launchingTab?.sourceView,
+      launchingTab,
       parentRecord: recordValues ?? (record as Record<string, unknown>) ?? undefined,
       activeTabId: tab?.id,
+      processDefinition: button.processDefinition,
     }),
-    [windowId, button, record, recordValues, tab, callerFieldProp]
+    [windowId, button, record, recordValues, tab, callerFieldProp, launchingTab]
   );
 
   // Lifecycle actions + footer chrome behind the `view`. Mirrors fieldController:
@@ -949,6 +1025,8 @@ function ProcessDefinitionModalContent({
             onRefreshFunction,
           })
         ),
+      // Classic `closeClick()`: the dialog's own close (declared below, read through a ref).
+      close: () => performCloseRef.current(),
     }),
     [
       tab?.id,
@@ -1009,40 +1087,35 @@ function ProcessDefinitionModalContent({
     enabled: open && !loading && !initializationLoading,
   });
 
+  // Dictionary selection, validator and change functions of each grid parameter (see gridDictionaryHooks.ts).
+  const gridDictionaryHooks = useMemo(() => {
+    const map = new Map<string, GridDictionaryHooks>();
+    const registry = scriptHookContext.OB?.OnChangeRegistry;
+    for (const param of Object.values(parameters)) {
+      if (param.reference !== WINDOW_REFERENCE_ID) continue;
+      const hooks = resolveGridDictionaryHooks({
+        tab: windowReferenceTabOf(param),
+        processId,
+        parameterName: param.dBColumnName,
+        ob: namedHookScope(scriptHookContext),
+        runner: scriptHookContext[CLASSIC_HOOK_RUNNER],
+        registry,
+      });
+      map.set(param.id || param.name, hooks);
+    }
+    return map;
+  }, [parameters, scriptHookContext, processId]);
+
   const gridLoadHooks = useMemo(() => {
     const map = new Map<string, CompiledParameterHook | null>();
     for (const param of Object.values(parameters)) {
-      if (param.etmetaOnGridLoad) {
-        map.set(param.id || param.name, compileParameterHook(param.etmetaOnGridLoad, scriptHookContext));
+      const body = selectParameterHookBody(param, "onGridLoad", namedHookScope(scriptHookContext));
+      if (body) {
+        map.set(param.id || param.name, compileParameterHook(body, scriptHookContext));
       }
     }
     return map;
   }, [parameters, scriptHookContext]);
-
-  const handleGridUpdate = useCallback(
-    (gridName: string, data: unknown) => {
-      if (!Array.isArray(data)) return;
-      setGridSelection((prev) => {
-        const currentGrid = prev[gridName] || { _selection: [], _allRows: [] };
-        return {
-          ...prev,
-          [gridName]: { ...currentGrid, _selection: data },
-        };
-      });
-    },
-    [setGridSelection]
-  );
-
-  useProcessCallouts({
-    processId: processId || "",
-    form,
-    gridSelection,
-    parameters,
-    enabled: open && !loading && !initializationLoading,
-    onGridUpdate: handleGridUpdate,
-    dependencies: [rulesRegistered],
-    selectedRecords,
-  });
 
   // Generic server-side callout for REPORT_AND_PROCESS processes.
   // Replicates Classic's FormInitializationComponent MODE=CHANGE mechanism:
@@ -1149,6 +1222,18 @@ function ProcessDefinitionModalContent({
 
   const { hasInvalidSelection } = useGridRowValidation({ grids: peGrids });
 
+  // Grids whose selected rows hold a value a column validator rejected (Classic keeps Done disabled meanwhile).
+  const [gridsWithValidatorErrors, setGridsWithValidatorErrors] = useState<Set<string>>(() => new Set());
+  const handleValidatorErrorsChange = useCallback((gridKey: string, hasErrors: boolean) => {
+    setGridsWithValidatorErrors((current) => {
+      if (current.has(gridKey) === hasErrors) return current;
+      const next = new Set(current);
+      if (hasErrors) next.add(gridKey);
+      else next.delete(gridKey);
+      return next;
+    });
+  }, []);
+
   /**
    * Dismisses the dialog and resets it for the next open. Unconditional: the
    * pending guard below belongs to the *user-initiated* close only.
@@ -1160,6 +1245,7 @@ function ProcessDefinitionModalContent({
     setShouldTriggerSuccess(false);
     onClose();
   }, [button.processDefinition.parameters, onClose]);
+  performCloseRef.current = performClose;
 
   // User-initiated close (X, footer buttons, backdrop): refused while the process
   // is running, so a click cannot abandon an execution mid-flight.
@@ -1200,7 +1286,7 @@ function ProcessDefinitionModalContent({
     reportId: isOBUIAPPReport ? processDefinition.report?.id : undefined,
     windowId,
     tabId,
-    etmetaOnprocess,
+    onProcessBody,
     onRefreshFunction,
     tab,
     callerField: callerFieldProp,
@@ -1255,6 +1341,7 @@ function ProcessDefinitionModalContent({
     refreshParentGrid: useCallback(() => {
       if (tab?.id) refetchDatasource?.(tab.id);
     }, [refetchDatasource, tab?.id]),
+    refreshLaunchingTab: refreshLaunchingTabAndParents,
     refreshModalGrid: useCallback(() => setGridRefreshKey((prev) => prev + 1), [setGridRefreshKey]),
     navigateToTab: handleNavigateToTab,
     // A script asking to close (openUrl's `closeModal`) is not a user abandoning a
@@ -1503,19 +1590,16 @@ function ProcessDefinitionModalContent({
 
     const fetchOptions = async () => {
       if (!open) return;
-      if (warehousePluginLoading) return;
-      if (warehouseSchema) {
-        setLoading(false);
-        return;
-      }
       // Run onLoad (and the field validation it can trigger) only AFTER the async
       // process-defaults / FIC seed completes. Classic seeds synchronously before
       // onLoad; running it on an unseeded form leaves all context undefined, so
       // imperative show/hide (e.g. the multicurrency fields) no-ops and mandatory
       // fields flag on open. The effect re-runs once initializationLoading flips to
-      // false (it is a dependency below). Warehouse-plugin processes return earlier
-      // and never reach this gate.
+      // false (it is a dependency below).
       if (initializationLoading) return;
+      // Wait for the module extension scripts, as Classic has its global JavaScript loaded before any process
+      // opens: an onLoad bound to a module script must not run (or be skipped) before the scripts arrive.
+      if (bindsModuleScripts && !uiExtensions.ready) return;
 
       try {
         setLoading(true);
@@ -1526,7 +1610,7 @@ function ProcessDefinitionModalContent({
         // Run onLoad once per open session (keyed on the selected record ids, which
         // are stable across refetches), but only lock the identity when there is
         // actually something to run. A premature run — before the metadata fetch
-        // populates `etmetaOnload`, so `onLoadScripts` is still empty — must NOT
+        // populates `onLoadBody`, so `onLoadScripts` is still empty — must NOT
         // consume the lock, or the later run that has the scripts would be skipped.
         // Locking on a real run still prevents a script-triggered parent-grid
         // refresh from re-firing onLoad (which would loop).
@@ -1552,8 +1636,6 @@ function ProcessDefinitionModalContent({
     tab,
     onLoadScripts,
     scriptHookContext,
-    warehousePluginLoading,
-    warehouseSchema,
     handleOnLoadResult,
     form,
     parameters,
@@ -1563,6 +1645,8 @@ function ProcessDefinitionModalContent({
     gridResolver,
     callerFieldProp,
     initializationLoading,
+    bindsModuleScripts,
+    uiExtensions.ready,
   ]);
 
   // Direct-execute: onLoad asked to run onProcess without showing a dialog.
@@ -1726,10 +1810,7 @@ function ProcessDefinitionModalContent({
     );
   };
 
-  const getTabForParameter = useCallback((parameter: ProcessParameter) => {
-    if (parameter.reference !== WINDOW_REFERENCE_ID || !parameter.window?.tabs) return null;
-    return parameter.window.tabs[0] as Tab;
-  }, []);
+  const getTabForParameter = useCallback(windowReferenceTabOf, []);
 
   const isWindowReferenceParameter = useCallback(
     (parameter: ProcessParameter) => parameter.reference === WINDOW_REFERENCE_ID,
@@ -1803,6 +1884,7 @@ function ProcessDefinitionModalContent({
     return (
       <WindowReferenceGrid
         key={`window-ref-${parameter.id || parameter.name}-${gridRefreshKey}`}
+        onValidatorErrorsChange={handleValidatorErrorsChange}
         parameter={parameter}
         parameters={parameters}
         selectedRecordsCount={selectedRecordsCount}
@@ -1821,6 +1903,7 @@ function ProcessDefinitionModalContent({
         onClose={onClose}
         processDefinition={button.processDefinition}
         onGridLoadHook={gridLoadHooks.get(parameter.id || parameter.name) ?? null}
+        dictionaryHooks={gridDictionaryHooks.get(parameter.id || parameter.name)}
         gridLoadFormHandle={scriptFormHandle}
         messageBar={messageBar}
         viewController={viewController}
@@ -1859,9 +1942,10 @@ function ProcessDefinitionModalContent({
         </div>
       );
     }
-    // Classic hides a section whose fields are all hidden. It stays mounted (hidden) so its
-    // parameters keep registering exactly as before; only the empty header disappears.
-    if (!hasVisibleParameter(group, isWindowReferenceParameter, isParamDisplayedRef.current)) {
+    // Classic hides a section whose fields are all hidden, unless a script shows or hides it explicitly. It stays
+    // mounted (hidden) so its parameters keep registering exactly as before; only the header disappears.
+    const section = scriptSections[group.id];
+    if (!(section?.displayed ?? hasVisibleParameter(group, isWindowReferenceParameter, isParamDisplayedRef.current))) {
       return (
         <div key={`group-${group.id}`} hidden>
           {renderGroupBody(group)}
@@ -1873,6 +1957,7 @@ function ProcessDefinitionModalContent({
         key={`group-${group.id}`}
         title={resolveGroupTitle(group)}
         initiallyExpanded={!group.fieldGroupCollapsed}
+        expanded={section?.expanded}
         data-testid="CollapsibleSection__761503">
         {renderGroupBody(group)}
       </CollapsibleSection>
@@ -1928,7 +2013,7 @@ function ProcessDefinitionModalContent({
       !scriptButtonState.okForceEnabled) ||
     isSubmitting ||
     !!isFinalSuccess ||
-    (isPE && hasInvalidSelection);
+    (isPE && (hasInvalidSelection || gridsWithValidatorErrors.size > 0));
 
   // Mirror the live enabled state for the async view.okButton.isEnabled() reader.
   okEnabledRef.current = !isActionButtonDisabled;
@@ -1989,8 +2074,14 @@ function ProcessDefinitionModalContent({
   );
 
   const renderModalContent = () => {
-    if (warehousePluginLoading && isCustomComponent) {
-      return renderBareOverlay();
+    if (moduleComponentRequest && isTopmostModal) {
+      return (
+        <ModuleComponentHost
+          request={moduleComponentRequest}
+          openTab={handleNavigateToTab}
+          data-testid="ModuleComponentHost__761503"
+        />
+      );
     }
 
     // Direct-execute: no dialog at all while onProcess runs. Once a result lands
@@ -2003,23 +2094,6 @@ function ProcessDefinitionModalContent({
       })
     ) {
       return renderBareOverlay();
-    }
-
-    // Custom-component processes render the component registered for their schema type. The lookup
-    // replaces what used to be a direct branch on the single warehouse component.
-    const CustomComponent = getCustomComponent(warehouseSchema?.type);
-    if (warehouseSchema && CustomComponent) {
-      return (
-        <CustomComponent
-          schema={warehouseSchema}
-          payscriptPlugin={warehousePayscriptPlugin}
-          onProcessCode={warehouseOnProcess}
-          processId={processId}
-          onClose={handleClose}
-          onSuccess={onSuccess}
-          data-testid="GenericWarehouseProcess__761503"
-        />
-      );
     }
 
     // Classic parity: Report and Process popups show the process Help text in

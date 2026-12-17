@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import type { GridDictionaryHooks } from "@/utils/processes/definition/gridDictionaryHooks";
 import type { ProcessConfigResponse } from "@/hooks/datasource/useProcessDatasourceConfig";
 import type { CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
 import type {
@@ -192,6 +193,11 @@ export interface ResponseMessage {
 
 export type RecordValues = { [key: string]: EntityValue };
 export interface WindowReferenceGridProps {
+  /**
+   * Tells the dialog whether a selected row of this grid holds a value its column validator rejected (Classic marks
+   * the cell and keeps Done disabled until it is corrected).
+   */
+  onValidatorErrorsChange?: (gridKey: string, hasErrors: boolean) => void;
   parameter: ProcessParameter;
   parameters: Record<string, ProcessParameter>; // Added to enable generic parameter mapping
   selectedRecordsCount?: number;
@@ -212,8 +218,13 @@ export interface WindowReferenceGridProps {
   showTitle?: boolean; // Whether to show the parameter name in the toolbar (default true)
   /** Parent process definition. Used for P&E layout detection; grid selection mode is driven by `windowReferenceTab.obuiappSelectionType`. */
   processDefinition?: ProcessDefinition;
-  /** Compiled `etmetaOnGridLoad` hook for this grid parameter (null when unset). Invoked once per datasource load. */
+  /** Compiled onGridLoad hook for this grid parameter (null when unset). Invoked once per datasource load. */
   onGridLoadHook?: CompiledParameterHook | null;
+  /**
+   * Selection, validator and change functions the dictionary names for this grid (bound to the module files by their
+   * Classic names), and the `OB.OnChangeRegistry` chain of its columns.
+   */
+  dictionaryHooks?: GridDictionaryHooks;
   /** Form adapter used to build the `view`/`form` proxies passed to `onGridLoad`. */
   gridLoadFormHandle?: FormHandle;
   /** Backing for `view.messageBar` inside `onGridLoad`. */

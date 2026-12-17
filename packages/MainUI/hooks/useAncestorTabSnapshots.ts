@@ -21,22 +21,24 @@ import type { Graph, GraphEventListener } from "@/data/graph";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
 import { sameRecord } from "@/utils/sameRecords";
-import { type AncestorSnapshot, toAncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorContext";
+import { type AncestorSnapshot, toAncestorSnapshot } from "@/utils/tabDisplayLogic/ancestorSnapshot";
 import { useSelected } from "./useSelected";
 
 type SelectedRecords = (EntityData | undefined)[];
 
 /** The tab and every tab above it, from the tab up to the root. */
-const getTabChain = (graph: Graph<Tab>, tab: Tab | null | undefined): Tab[] => {
+// A process opened from the menu has no window, so no selection graph: it has no ancestor tabs either.
+const getTabChain = (graph: Graph<Tab> | undefined, tab: Tab | null | undefined): Tab[] => {
   const chain: Tab[] = [];
+  if (!graph) return chain;
   for (let current = tab ?? undefined; current; current = graph.getParent(current)) {
     chain.push(current);
   }
   return chain;
 };
 
-const readSelectedRecords = (graph: Graph<Tab>, chain: Tab[]): SelectedRecords =>
-  chain.map((tab) => graph.getSelected(tab));
+const readSelectedRecords = (graph: Graph<Tab> | undefined, chain: Tab[]): SelectedRecords =>
+  graph ? chain.map((tab) => graph.getSelected(tab)) : [];
 
 const haveSameRecords = (a: SelectedRecords, b: SelectedRecords): boolean =>
   a.length === b.length && a.every((record, index) => sameRecord(record, b[index]));
@@ -55,6 +57,7 @@ export function useAncestorTabSnapshots(tab: Tab | null | undefined): AncestorSn
   const [records, setRecords] = useState(() => readSelectedRecords(graph, chain));
 
   useEffect(() => {
+    if (!graph) return;
     const refresh = () =>
       setRecords((previous) => {
         const next = readSelectedRecords(graph, chain);

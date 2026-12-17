@@ -21,14 +21,12 @@ jest.mock("../GridCellEditor", () => ({
 const mockContextValue: {
   fieldsRef: { current: any[] };
   handleRecordChangeRef: { current: any };
-  validations: any[];
   createRowErrors: Set<string>;
   clearCellError: jest.Mock;
   siblingPatchVersion: number;
 } = {
   fieldsRef: { current: [] },
   handleRecordChangeRef: { current: null },
-  validations: [],
   createRowErrors: new Set<string>(),
   clearCellError: jest.fn(),
   siblingPatchVersion: 0,
@@ -62,6 +60,7 @@ import {
   isBooleanColumn,
   resolveYesNoLabel,
   shouldRenderCellEditor,
+  isLoadedRowCellReadOnly,
   renderActionsCell,
   CreateRowActionButtons,
   collectEditInputValues,
@@ -122,11 +121,9 @@ describe("WindowReferenceGrid Utilities", () => {
       expect(result.parentContextId).toBe("12345678901234567890123456789012");
     });
 
-    it("resolves document number from context", () => {
-      const dbName = "Dummy";
-      const recordValues = { inpdocumentno: "DOC001" };
-      const result = resolveParentContextId(dbName, recordValues, {});
-      expect(result.contextDocNo).toBe("DOC001");
+    it("does not take the document number of the launching record as its context", () => {
+      const result = resolveParentContextId("Dummy", { inpdocumentno: "DOC001" }, {});
+      expect(result).toEqual({ parentContextId: undefined });
     });
   });
 
@@ -605,6 +602,31 @@ describe("WindowReferenceGrid Utilities", () => {
     });
   });
 
+  // As Classic, a column that cannot be updated is only editable in a new record.
+  describe("isLoadedRowCellReadOnly", () => {
+    it.each<
+      [string, { columnName: string; accessorKey: string; isUpdatable?: boolean }, Record<string, boolean>, boolean]
+    >([
+      [
+        "an updatable column is editable",
+        { columnName: "amount", accessorKey: "amount", isUpdatable: true },
+        {},
+        false,
+      ],
+      ["a column without the flag is editable", { columnName: "amount", accessorKey: "amount" }, {}, false],
+      [
+        "a column that cannot be updated is read-only",
+        { columnName: "amount", accessorKey: "amount", isUpdatable: false },
+        {},
+        true,
+      ],
+      ["a read-only logic by column name wins", { columnName: "amount", accessorKey: "amt" }, { amount: true }, true],
+      ["a read-only logic by accessor wins", { columnName: "amount", accessorKey: "amt" }, { amt: true }, true],
+    ])("%s", (_label, column, readOnlyMap, expected) => {
+      expect(isLoadedRowCellReadOnly(column, readOnlyMap)).toBe(expected);
+    });
+  });
+
   // Row-actions cell: two branches (creating, idle) and the cross-disabling
   // contract that locks "one row at a time".
   const CREATE_ROW_CANCEL_TESTID = "WindowReferenceGrid__CreateRowCancelButton";
@@ -1012,6 +1034,93 @@ describe("WindowReferenceGrid Utilities", () => {
       columnValidator: new Map(),
     });
 
+    it("reads and writes the row being added after the delivered rows, as Classic shows a new row", () => {
+      const creating = { original: { receivedIn: 30, paidOut: 20 } };
+      const writeCreatingRow = jest.fn();
+      const handleRecordChange = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ creatingRow: creating, writeCreatingRow, handleRecordChange }),
+        () => [],
+        emptySubs()
+      );
+
+      expect(controller.getEditedCell(2, "receivedIn")).toBe(30);
+      expect(controller.getEditValues(2)).toEqual({ receivedIn: 30, paidOut: 20 });
+      controller.setEditValue(2, "receivedIn", 0);
+      expect(writeCreatingRow).toHaveBeenCalledWith({ receivedIn: 0 });
+      expect(handleRecordChange).not.toHaveBeenCalled();
+    });
+
+    it("writes a script's value under the DB column of its field too, as the cell editor writes an edit", () => {
+      const handleRecordChange = jest.fn();
+      const fields = [
+        { name: "paidOut", hqlName: "paidOut", columnName: "paid_out" },
+      ] as unknown as EmbeddedGridApi["fields"];
+      const controller = createEmbeddedGridController(
+        () => makeApi({ fields, handleRecordChange }),
+        () => [],
+        emptySubs()
+      );
+      controller.setEditValue(0, "paidOut", 0);
+      expect(handleRecordChange).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "1" }),
+        { paidOut: 0, paid_out: 0 },
+        { programmatic: true }
+      );
+    });
+
+    it("tells whether a row has cells rejected by a validator, from the grid's errors", () => {
+      const controller = createEmbeddedGridController(
+        () => makeApi({ rowHasErrors: (rowId: string) => rowId === "2" }),
+        () => [],
+        emptySubs()
+      );
+      expect(controller.rowHasErrors?.(rec("2"))).toBe(true);
+      expect(controller.rowHasErrors?.(rec("1"))).toBe(false);
+    });
+
+    it("has no row after the delivered ones when nothing is being added", () => {
+      const controller = createEmbeddedGridController(
+        () => makeApi(),
+        () => [],
+        emptySubs()
+      );
+      expect(controller.getEditedCell(2, "amount")).toBeUndefined();
+      expect(controller.getEditValues(2)).toEqual({});
+    });
+
+    it("sets the script criteria and disables the grid through the api", () => {
+      const setScriptCriteria = jest.fn();
+      const setScriptDisabled = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ setScriptCriteria, setScriptDisabled }),
+        () => [],
+        emptySubs()
+      );
+      controller.setCriteria?.({ criteria: [] });
+      controller.setDisabled?.(true);
+      expect(setScriptCriteria).toHaveBeenCalledWith({ criteria: [] });
+      expect(setScriptDisabled).toHaveBeenCalledWith(true);
+    });
+
+    it("loads the next page through the api, when the grid can", () => {
+      const fetchMore = jest.fn();
+      const controller = createEmbeddedGridController(
+        () => makeApi({ fetchMore }),
+        () => [],
+        emptySubs()
+      );
+      controller.loadMore?.();
+      expect(fetchMore).toHaveBeenCalled();
+      expect(() =>
+        createEmbeddedGridController(
+          () => makeApi(),
+          () => [],
+          emptySubs()
+        ).loadMore?.()
+      ).not.toThrow();
+    });
+
     it("reads rows, edited cells and total live from the api getter", () => {
       const api = makeApi();
       const controller = createEmbeddedGridController(
@@ -1037,9 +1146,10 @@ describe("WindowReferenceGrid Utilities", () => {
       controller.setEditValue(0, "amount", 99);
       // setEditValue is the script (programmatic) path: it flags the write so the
       // cell validator gate is skipped (classic never validates programmatic writes).
+      // Also under the DB column of the field, as the cell editor writes an edit
       expect(api.handleRecordChange).toHaveBeenCalledWith(
         rec("1", { amount: 5 }),
-        { amount: 99 },
+        { amount: 99, amount_col: 99 },
         { programmatic: true }
       );
 

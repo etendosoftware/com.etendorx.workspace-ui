@@ -15,61 +15,15 @@
  *************************************************************************
  */
 
-import type { EntityData, Tab } from "@workspaceui/api-client/src/api/types";
-import type { LiveTabValues } from "@/stores/liveTabValuesStore";
+import type { Tab } from "@workspaceui/api-client/src/api/types";
 import type { EvaluationContext, EvaluationContextOptions } from "@/utils/evaluation/buildEvaluationContext";
-import { mergeDefinedValues } from "@/utils/expressions/mergeLiveValues";
 import { compileExpression } from "@/components/Form/FormView/selectors/BaseSelector";
 import { toClassicBoolean } from "@/utils/toClassicBoolean";
 import { getTabDisplayLogic } from "@/utils/tabUtils";
 import { logger } from "@/utils/logger";
+import type { AncestorSnapshot } from "./ancestorSnapshot";
 
-/** What one ancestor tab contributes to the display logic of the tabs below it. */
-export interface AncestorSnapshot {
-  tab: Tab;
-  /** Selected record of the tab, with the unsaved values its form is showing on top. */
-  values?: Record<string, unknown>;
-  /** Auxiliary inputs and session attributes the server computed for that same record. */
-  auxiliaryInputs?: Record<string, unknown>;
-}
-
-/** Values of the entry when it belongs to the given record; values of any other record never leak. */
-const valuesForRecord = (
-  entry: LiveTabValues | undefined,
-  record: EntityData | undefined
-): Record<string, unknown> | undefined => {
-  if (!record || entry?.recordId !== String(record.id)) {
-    return undefined;
-  }
-  return entry.values;
-};
-
-/**
- * Selected record of a tab with the live values its form publishes on top, when they were
- * published for that same record.
- */
-export const overlayLiveValues = (
-  record: EntityData | undefined,
-  liveEntry: LiveTabValues | undefined
-): Record<string, unknown> | undefined => {
-  const liveValues = valuesForRecord(liveEntry, record);
-  if (!liveValues) {
-    return record;
-  }
-  return mergeDefinedValues(record, liveValues);
-};
-
-/** Snapshot of an ancestor tab from its selected record and the entries published for it. */
-export const toAncestorSnapshot = (
-  tab: Tab,
-  record: EntityData | undefined,
-  liveEntry: LiveTabValues | undefined,
-  selectionEntry: LiveTabValues | undefined
-): AncestorSnapshot => ({
-  tab,
-  values: overlayLiveValues(record, liveEntry),
-  auxiliaryInputs: valuesForRecord(selectionEntry, record),
-});
+export { type AncestorSnapshot, overlayLiveValues, toAncestorSnapshot } from "./ancestorSnapshot";
 
 /** One property of every snapshot merged from the root down, so the closest ancestor wins. */
 const mergeFromRoot = <T>(

@@ -26,11 +26,18 @@
  * clearly instead of with a cryptic "undefined is not a function".
  */
 
+import type { GetContextInfo } from "./sourceView";
 import type { FieldValues, UseFormReturn, UseFormSetValue } from "react-hook-form";
-import type { EntityData, ListOption, ProcessParameter } from "@workspaceui/api-client/src/api/types";
-import { isNumericReference } from "@/utils/form/constants";
+import type {
+  EntityData,
+  ListOption,
+  ProcessDefinition,
+  ProcessParameter,
+} from "@workspaceui/api-client/src/api/types";
+import { FIELD_REFERENCE_CODES, isNumericReference } from "@/utils/form/constants";
 import { updateSelectorValue } from "@/utils/form/selectors/utils";
 import { openParameterDialog } from "./parameterDialogStore";
+import { parameterLabel } from "./uniqueParameterNames";
 import type { DynamicParameter } from "./utils";
 import type { SetSelectorValuePayload } from "@/components/ProcessModal/utils/responseActionDispatcher";
 
@@ -42,6 +49,8 @@ import type { SetSelectorValuePayload } from "@/components/ProcessModal/utils/re
 export interface FormHandle {
   getValues: (name?: string) => unknown;
   setValue: (name: string, value: unknown, options?: { shouldDirty?: boolean; shouldValidate?: boolean }) => void;
+  /** The value a field had when the dialog seeded its defaults (backs Classic `item.resetValue()`). */
+  getDefaultValue?: (name: string) => unknown;
 }
 
 /**
@@ -53,6 +62,7 @@ export function createFormHandle(form: UseFormReturn): FormHandle {
   return {
     getValues: (name?: string) => (name === undefined ? form.getValues() : form.getValues(name as never)),
     setValue: (name, value, options) => form.setValue(name as never, value as never, options),
+    getDefaultValue: (name) => (form.formState.defaultValues as Record<string, unknown> | undefined)?.[name],
   };
 }
 
@@ -95,6 +105,14 @@ export interface FieldController {
   addField: (field: DynamicParameter) => void;
   removeField: (target: number | string) => void;
   focusField: (name: string) => void;
+  /** Shows or hides a section (a field group) regardless of its fields (Classic `form.getItem('<group>').show()`). */
+  setSectionDisplayed?: (groupId: string, displayed: boolean) => void;
+  /** Expands or collapses a section (Classic `expandSection()` / `collapseSection()`). */
+  setSectionExpanded?: (groupId: string, expanded: boolean) => void;
+  /** Whether a section is shown. */
+  isSectionDisplayed?: (groupId: string) => boolean;
+  /** Asks a selector for its options again, with the current form values (Classic `item.fetchData`). */
+  fetchOptions?: (name: string) => Promise<Record<string, unknown>[]> | undefined;
 }
 
 /**
@@ -141,6 +159,8 @@ export interface ViewController {
   enableOkButton: () => void;
   /** Launches a nested process modal layered on top of the current one. */
   openProcess: (params: OpenProcessParams) => void;
+  /** Closes the dialog without running the process (Classic `view.parentElement.parentElement.closeClick()`). */
+  close?: () => void;
 }
 
 /** Execute/OK button handle reached through `view.okButton` (classic SmartClient surface). */
@@ -227,6 +247,26 @@ export interface GridController {
   getTotalRows: () => number;
   /** Whether the grid still has records to load; absent means every record is loaded. */
   hasMoreRecords?: () => boolean;
+  /** Asks the grid for its next page of records (they arrive later, through `dataArrived`). */
+  loadMore?: () => void;
+  /** Replaces the grid's criteria and fetches its records again (Classic `grid.setCriteria`). */
+  setCriteria?: (criteria: unknown) => void;
+  /** Disables or enables the grid while a script works on it (Classic `grid.disable()` / `grid.enable()`). */
+  setDisabled?: (disabled: boolean) => void;
+  /** Runs the grid's own behavior of a method a script overrides (Classic `this.Super(name, ...args)`). */
+  callDefault?: (name: string, args: unknown[]) => unknown;
+  /** Holds or releases the grid's requests (Classic `grid.dataSource = null` / `= grid.dataSourceOrig`). */
+  setFetchHeld?: (held: boolean) => void;
+  /** Whether the grid's requests are held. */
+  isFetchHeld?: () => boolean;
+  /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
+  setTransformData?: (transform: ((rows: EntityData[]) => EntityData[]) | undefined) => void;
+  /** The filter editor's values by field name (Classic `filterEditor.getEditForm().getValues()`). */
+  getFilterEditorValues?: () => Record<string, unknown>;
+  /** Puts values in the filter editor without applying them (Classic `setFilterEditorCriteria`). */
+  setFilterEditorValues?: (values: unknown) => void;
+  /** Applies the filter editor's values to the grid (Classic `filterByEditor`). */
+  filterByEditor?: () => void;
   // Edit values (overlay merged into the loaded rows)
   setEditValue: (rowIndex: number, colName: string, value: unknown) => void;
   getEditValues: (rowIndex: number) => Record<string, unknown>;
@@ -240,6 +280,8 @@ export interface GridController {
   addSelectedIDsToCriteria: (criteria: unknown, preserveSelected?: boolean) => unknown;
   // Column metadata
   getFieldByColumnName: (colName: string) => unknown;
+  /** Whether a row has cells a column validator rejected (Classic `grid.rowHasErrors(record)`). */
+  rowHasErrors?: (record: EntityData) => boolean;
   // Per-row component plugin (declarative inline buttons)
   setRowActions: (renderer: RowActionRenderer) => void;
   // Lifecycle callbacks (chained: every subscriber is kept and fired)
@@ -247,8 +289,11 @@ export interface GridController {
   onSelectionChanged: (fn: (selection: EntityData[]) => void) => void;
   /** Per-cell edit callback (classic `realPaymentOnChange` family); fired on every cell edit. */
   onRecordChange: (fn: (record: EntityData, changes: Record<string, unknown>) => void) => void;
-  /** Per-toggle selection delta (classic `selectionChanged(record, state)` shape). */
-  onSelectionToggle: (fn: (record: EntityData, state: boolean) => void) => void;
+  /**
+   * Per-toggle selection delta (classic `selectionChanged(record, state)` shape). `info.bulk` tells a toggle that is
+   * part of a change of several rows (select all, clear all). A row a script selects is notified inside its call.
+   */
+  onSelectionToggle: (fn: (record: EntityData, state: boolean, info?: { bulk: boolean }) => void) => void;
   // Per-column field hooks (classic AD_FIELD `ONCHANGEFUNCTION` / `EM_OBUIAPP_VALIDATOR`)
   setColumnOnChange: (colName: string, fn: ColumnOnChange) => void;
   setColumnValidator: (colName: string, fn: ColumnValidator) => void;
@@ -278,6 +323,28 @@ export interface CallerField extends Record<string, unknown> {
 }
 
 /**
+ * The tab the process was launched from, as the modal reaches it. Scripts see it as Classic's
+ * `view.parentWindow.activeView` / `view.parentWindow.view` / `view.processOwnerView` / `view.sourceView`.
+ */
+export interface LaunchingTab {
+  /** The tab metadata and the Classic context of its record (see `buildSourceView`). */
+  sourceView: object & { getContextInfo: GetContextInfo };
+  /** The records selected in the tab. */
+  getSelectedRecords: () => EntityData[];
+  /** Reloads the tab: its grid and, when it shows one, its form. */
+  refresh: () => void;
+  /** Reloads the tabs above the launching tab (Classic `activeView.parentView`). */
+  refreshParents: () => void;
+  /** Shows a message on the window (Classic `activeView.messageBar.setMessage`). */
+  showMessage: (type: string, title: string | null, text: string) => void;
+  /**
+   * The selected record of the window's root tab, when exactly one is selected (else null): what Classic
+   * `parentWindow.views[0].getParentRecord()` returns (see {@link pickAndExecuteView}).
+   */
+  getRootRecord?: () => Record<string, unknown> | null;
+}
+
+/**
  * Pure read-only data the modal already holds, surfaced on the `view`. These
  * need no controller (they are plain values), so they are present on every
  * `view` regardless of who builds it.
@@ -287,6 +354,8 @@ export interface ViewData {
   callerField?: CallerField;
   parentWindow?: unknown;
   sourceView?: unknown;
+  /** The launching tab with its live actions; when present it backs `sourceView`, `processOwnerView` and `parentWindow`. */
+  launchingTab?: LaunchingTab;
   parentRecord?: Record<string, unknown>;
   activeTabId?: string;
   /**
@@ -300,6 +369,11 @@ export interface ViewData {
    * `getContextInfo()` as Classic does for the process view's grids.
    */
   getGridValues?: () => Record<string, unknown>;
+  /**
+   * The process definition of the dialog, exposed as `view.processDefinition`: the New UI signature passes it as the
+   * first argument of onLoad and onProcess, the Classic one has no such argument.
+   */
+  processDefinition?: ProcessDefinition;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,12 +430,67 @@ export interface FormProxy extends Record<string, unknown> {
  * many are loaded (`cachedRows`) and the total (`totalRows`). While the grid still has records to load the total
  * is not known yet, so `totalRows` is one more than `cachedRows`: `cachedRows < totalRows` tells a partial load,
  * as classic Add Payment checks before distributing an amount.
+ *
+ * It also has the ResultSet reads Classic scripts use: `getLength()` (the total), `get(index)` and
+ * `getRange(start, end)`. A range past the loaded rows asks the grid for its next page, as the ResultSet does; the
+ * rows not loaded yet are left out (Classic returns a loading marker for them) and arrive later, through
+ * `dataArrived`.
  */
 export interface GridProxyData {
   localData: EntityData[];
   allRows: EntityData[];
   cachedRows: number;
   totalRows: number;
+  getLength: () => number;
+  get: (index: number) => EntityData | undefined;
+  getRange: (start: number, end: number) => EntityData[];
+}
+
+/**
+ * Builds `grid.data` over the loaded rows.
+ *
+ * @param rows      - The loaded rows
+ * @param totalRows - The total, or one more than the loaded rows while there are more to load
+ * @param loadMore  - Asks for the next page, when the grid can
+ */
+export function buildGridData(rows: EntityData[], totalRows: number, loadMore?: () => void): GridProxyData {
+  return {
+    localData: withClassicFind(rows),
+    allRows: rows,
+    cachedRows: rows.length,
+    totalRows,
+    getLength: () => totalRows,
+    get: (index) => rows[index],
+    getRange: (start, end) => {
+      if (end > rows.length && rows.length < totalRows) {
+        loadMore?.();
+      }
+      return rows.slice(start, end);
+    },
+  };
+}
+
+/**
+ * A copy of the rows whose `find` also takes the Classic `find(property, value)` form (the record whose `property`
+ * equals `value`), as SmartClient lists do. A function argument runs the native `find`. The overload is not
+ * enumerable, so the rows read, spread and serialize as a plain array.
+ *
+ * @param rows - The loaded rows
+ */
+function withClassicFind(rows: EntityData[]): EntityData[] {
+  const copy = [...rows];
+  Object.defineProperty(copy, "find", {
+    value: (predicate: unknown, value?: unknown) =>
+      Array.prototype.find.call(
+        copy,
+        typeof predicate === "function"
+          ? (predicate as (row: EntityData) => boolean)
+          : (row: EntityData) => (row as Record<string, unknown>)[String(predicate)] === value
+      ),
+    enumerable: false,
+    configurable: true,
+  });
+  return copy;
 }
 
 /**
@@ -370,14 +499,11 @@ export interface GridProxyData {
  * @param controller - Controller of the grid
  */
 export function readGridData(
-  controller: Pick<GridController, "getRows" | "getTotalRows" | "hasMoreRecords">
+  controller: Pick<GridController, "getRows" | "getTotalRows" | "hasMoreRecords" | "loadMore">
 ): GridProxyData {
   const rows = controller.getRows();
-  const cachedRows = rows.length;
-  if (controller.hasMoreRecords?.()) {
-    return { localData: rows, allRows: rows, cachedRows, totalRows: cachedRows + 1 };
-  }
-  return { localData: rows, allRows: rows, cachedRows, totalRows: controller.getTotalRows() };
+  const totalRows = controller.hasMoreRecords?.() ? rows.length + 1 : controller.getTotalRows();
+  return buildGridData(rows, totalRows, controller.loadMore);
 }
 
 export interface GridProxy extends Record<string, unknown> {
@@ -387,10 +513,10 @@ export interface GridProxy extends Record<string, unknown> {
   getRecordIndex: (record: EntityData) => number;
   data: GridProxyData;
   /** Methods below are live only when a `GridController` backs the proxy. */
-  getEditedRecord?: (index: number) => EntityData | undefined;
+  getEditedRecord?: (target: number | EntityData) => EntityData | undefined;
   getTotalRows?: () => number;
-  selectRecord?: (index: number) => void;
-  deselectRecord?: (index: number) => void;
+  selectRecord?: (target: number | EntityData) => void;
+  deselectRecord?: (target: number | EntityData) => void;
   selectSingleRecord?: (record: EntityData) => void;
   deselectAllRecords?: () => void;
   userSelectAllRecords?: () => void;
@@ -408,7 +534,7 @@ export interface GridProxy extends Record<string, unknown> {
   /** Registers a per-cell edit subscriber; live only when a `GridController` backs the proxy. */
   onRecordChange?: (fn: (record: EntityData, changes: Record<string, unknown>) => void) => void;
   /** Registers a per-toggle selection-delta subscriber; live only with a controller. */
-  onSelectionToggle?: (fn: (record: EntityData, state: boolean) => void) => void;
+  onSelectionToggle?: (fn: (record: EntityData, state: boolean, info?: { bulk: boolean }) => void) => void;
   /** Registers a per-column onChange / validator (classic AD_FIELD hooks); live with a controller. */
   setColumnOnChange?: (colName: string, fn: ColumnOnChange) => void;
   setColumnValidator?: (colName: string, fn: ColumnValidator) => void;
@@ -446,7 +572,11 @@ export interface ViewProxy extends Record<string, unknown> {
   callerField?: CallerField;
   parentWindow?: unknown;
   sourceView?: unknown;
+  /** Classic `view.processOwnerView`: the launching tab's view (see `buildLaunchingView`). */
+  processOwnerView?: Record<string, unknown>;
   activeView?: { tabId?: string };
+  /** The process definition of the dialog (see `ViewData.processDefinition`). */
+  processDefinition?: ProcessDefinition;
   getContextInfo: () => Record<string, unknown>;
   getView: (tabId?: string) => unknown;
   /** Lifecycle actions (live only when a `ViewController` is injected). */
@@ -461,7 +591,9 @@ export interface ViewProxy extends Record<string, unknown> {
   /** Execute/OK button handle (live only with a controller). */
   okButton?: OkButtonHandle;
   cancelButton?: { hide: () => void; show: () => void };
-  parentElement?: { parentElement: { closeButton: { hide: () => void; show: () => void } } };
+  parentElement?: {
+    parentElement: { closeButton: { hide: () => void; show: () => void }; closeClick: () => void };
+  };
   /** Nested-process launch (live only with a controller); `standardWindow` is the classic alias. */
   openProcess?: (params: OpenProcessParams) => void;
   standardWindow?: { openProcess: (params: OpenProcessParams) => void };
@@ -484,6 +616,11 @@ export interface ViewProxy extends Record<string, unknown> {
 export interface ItemProxyExtras {
   rowNum?: number;
   columnName?: string;
+  /**
+   * The modal's shared script scope: the properties a script assigns on an item are kept for every later `getItem`
+   * of the same parameter and every hook of the modal, as Classic hands out the same item object.
+   */
+  scriptScope?: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------------
@@ -503,8 +640,10 @@ const DEFERRED_ITEM_METHODS = [
   "fetchData",
   "setValueMap",
   "getValueMap",
-  "getElementValue",
   "redraw",
+  "refreshDisplayValue",
+  "resetValue",
+  "setDateParameterValue",
 ] as const;
 
 const DEFERRED_FORM_METHODS = ["getField", "getFields", "addField", "removeField", "focusInItem", "hideItem"] as const;
@@ -513,9 +652,10 @@ const DEFERRED_FORM_METHODS = ["getField", "getFields", "addField", "removeField
  * Classic methods that become live once a `FieldController` is injected. The
  * remaining names stay deferred even with a controller because later migration
  * steps own them (`item.fetchData` and `item.canvas` belong to the embedded
- * grid; `getElementValue` is outside this surface).
+ * grid).
  */
 const LIVE_ITEM_METHODS: readonly string[] = [
+  "fetchData",
   "setRequired",
   "setDisabled",
   "setTitle",
@@ -528,6 +668,9 @@ const LIVE_ITEM_METHODS: readonly string[] = [
   "setValueProgrammatically",
   "getFirstOptionValue",
   "redraw",
+  "refreshDisplayValue",
+  "resetValue",
+  "setDateParameterValue",
 ];
 const LIVE_FORM_METHODS: readonly string[] = [...DEFERRED_FORM_METHODS];
 
@@ -579,6 +722,10 @@ const DEFERRED_GRID_METHODS = [
   "setColumnOnChange",
   "setColumnValidator",
   "fireOnPause",
+  "refreshGrid",
+  "setCriteria",
+  "disable",
+  "enable",
 ] as const;
 
 /**
@@ -610,6 +757,12 @@ const LIVE_GRID_METHODS: readonly string[] = [
   "setColumnOnChange",
   "setColumnValidator",
   "fireOnPause",
+  "refreshGrid",
+  "setCriteria",
+  "disable",
+  "enable",
+  "filterByEditor",
+  "setFilterEditorCriteria",
 ];
 
 /** Deferred set that remains when a controller IS present (single source of truth). */
@@ -630,9 +783,19 @@ export function notImplemented(api: string): never {
 }
 
 /** Assigns throwing stubs for the given deferred method names onto `target`. */
+/** Flag of the stub of a Classic method the New UI does not implement yet (it throws when called). */
+export const DEFERRED_API = Symbol.for("etendo.deferredApi");
+
+/** Whether a value is the stub of a method not implemented yet. */
+export function isDeferredApi(value: unknown): boolean {
+  return typeof value === "function" && (value as unknown as Record<symbol, unknown>)[DEFERRED_API] === true;
+}
+
 function assignDeferred(target: Record<string, unknown>, prefix: string, methods: readonly string[]): void {
   for (const method of methods) {
-    target[method] = () => notImplemented(`${prefix}.${method}`);
+    const stub = () => notImplemented(`${prefix}.${method}`);
+    Object.defineProperty(stub, DEFERRED_API, { value: true });
+    target[method] = stub;
   }
 }
 
@@ -644,7 +807,10 @@ function assignDeferred(target: Record<string, unknown>, prefix: string, methods
  * functional re-fetch (after a user change) runs later when the controller IS live.
  * Keeping these as no-ops prevents a spurious "not implemented yet" from aborting onLoad.
  */
-const DEFERRED_GRID_NOOP_METHODS = ["fetchData", "invalidateCache"] as const;
+const DEFERRED_GRID_NOOP_METHODS = ["fetchData", "invalidateCache", "refreshGrid"] as const;
+
+/** Properties the platform sets on a grid handle after building it: its view and its `OB.OnChangeRegistry` identity. */
+const GRID_PLATFORM_PROPERTIES = ["view", "ID", "parameterName"] as const;
 
 /** Assigns no-op stubs for the given method names onto `target` (overrides any throwing stub). */
 function assignDeferredNoop(target: Record<string, unknown>, methods: readonly string[]): void {
@@ -674,6 +840,11 @@ function recordId(record: Record<string, unknown> | undefined): unknown {
 const IDENTIFIER_KEY_SUFFIX = "$_identifier";
 /** Form-key suffix holding a selector's injected dropdown options. */
 const ENTRIES_KEY_SUFFIX = "$_entries";
+/** Classic item properties read and written directly (`item.valueMap[id] = label`, `item.title = text`). */
+const VALUE_MAP_PROPERTY = "valueMap";
+const TITLE_PROPERTY = "title";
+/** Key, in an item scope, of the title a script set: a symbol so it never clashes with a script property. */
+const SCRIPT_TITLE = Symbol("scriptTitle");
 
 /** Builds a normalized selector entry from one raw classic map element, or null. */
 function toSelectorEntry(raw: unknown): ListOption | null {
@@ -733,10 +904,27 @@ function syncSelectorIdentifier(form: FormHandle, name: string, value: unknown, 
   form.setValue(`${name}${IDENTIFIER_KEY_SUFFIX}`, match.label, { shouldDirty: true, shouldValidate: true });
 }
 
-/** Sets a form value and keeps the selector's displayed label in sync. */
-function applyValue(form: FormHandle, name: string, value: unknown): void {
+/**
+ * Classic `item.getElementValue()`: the text the field shows. A selector shows the label of its value; any other field
+ * its value as text.
+ */
+function displayedText(form: FormHandle, name: string): string {
+  const label = form.getValues(`${name}${IDENTIFIER_KEY_SUFFIX}`);
+  if (typeof label === "string" && label !== "") {
+    return label;
+  }
+  const value = form.getValues(name);
+  return value === null || value === undefined ? "" : String(value);
+}
+
+/**
+ * Sets a form value and keeps the selector's displayed label in sync. The label comes from the selector's entries
+ * or, with a controller, from the value map a script set (Classic `item.valueMap[id] = label; item.setValue(id)`).
+ */
+function applyValue(form: FormHandle, name: string, value: unknown, controller?: FieldController): void {
   form.setValue(name, value, { shouldDirty: true, shouldValidate: true });
-  syncSelectorIdentifier(form, name, value, readEntries(form, name));
+  const scriptMap = controller ? controller.getValueMap(name) : [];
+  syncSelectorIdentifier(form, name, value, [...readEntries(form, name), ...scriptMap]);
 }
 
 /**
@@ -761,6 +949,93 @@ function readValueMap(form: FormHandle, name: string, controller: FieldControlle
   return controller.getValueMap(name);
 }
 
+/** A key that would read an array index or member (`"0"`, `"length"`, `"map"`): never added as a label lookup. */
+function isArrayKey(options: ListOption[], key: string): boolean {
+  return /^\d+$/.test(key) || Reflect.has(options, key);
+}
+
+/** The keys an option is looked up by in a Classic value map: its value and its id. */
+function optionKeys(option: ListOption): string[] {
+  return [...new Set([option.value, option.id].filter((key): key is string => typeof key === "string"))];
+}
+
+/**
+ * The options of a value map, also readable by key as a Classic `{ id: label }` map (`valueMap[action]`). The keys
+ * are non-enumerable, so iterating, spreading or serializing the options is unchanged. Keys that would read an array
+ * index or member are not added.
+ */
+export function withLabelLookup(options: ListOption[]): ListOption[] {
+  const lookup = [...options];
+  for (const option of options) {
+    for (const key of optionKeys(option)) {
+      if (!isArrayKey(lookup, key)) {
+        Object.defineProperty(lookup, key, { value: option.label, enumerable: false });
+      }
+    }
+  }
+  return lookup;
+}
+
+/** The options with the label of one key changed, or a new option for a key not present yet. */
+function withOptionLabel(options: ListOption[], key: string, label: string): ListOption[] {
+  const index = options.findIndex((option) => optionKeys(option).includes(key));
+  if (index < 0) {
+    return [...options, { id: key, value: key, label }];
+  }
+  return options.map((option, position) => (position === index ? { ...option, label } : option));
+}
+
+/**
+ * Classic `item.valueMap`: the options as an `{ id: label }` object. Writing a key (`item.valueMap[id] = label`)
+ * changes that option's label, or adds it, keeping the rest of each option.
+ */
+function valueMapObject(form: FormHandle, name: string, controller: FieldController): Record<string, string> {
+  const options = readValueMap(form, name, controller);
+  const map = Object.fromEntries(options.map((option) => [option.value ?? option.id, option.label]));
+  return new Proxy(map, {
+    set: (target, key, label) => {
+      if (typeof key !== "string") return false;
+      target[key] = String(label);
+      applyValueMap(form, name, withOptionLabel(readValueMap(form, name, controller), key, String(label)), controller);
+      return true;
+    },
+  });
+}
+
+/** Classic `item.valueMap`, read and written as a property. */
+function assignValueMapProperty(item: ItemProxy, form: FormHandle, name: string, controller: FieldController): void {
+  Object.defineProperty(item, VALUE_MAP_PROPERTY, {
+    get: () => valueMapObject(form, name, controller),
+    set: (map: unknown) => applyValueMap(form, name, map, controller),
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
+ * Classic `item.title`, read and written as a property. Reading returns the last title a script set in this modal
+ * (kept in the item scope), or the parameter label; writing retitles the field like `item.setTitle`.
+ */
+function assignTitleProperty(
+  item: ItemProxy,
+  name: string,
+  scope: Record<string, unknown>,
+  parameter?: ProcessParameter,
+  controller?: FieldController
+): void {
+  const titles = scope as Record<symbol, unknown>;
+  Object.defineProperty(item, TITLE_PROPERTY, {
+    get: () => (titles[SCRIPT_TITLE] as string | undefined) ?? (parameter ? parameterLabel(parameter) : name),
+    set: (title: string) => {
+      if (!controller) notImplemented("item.title");
+      titles[SCRIPT_TITLE] = title;
+      controller.setTitle(name, title);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 /**
  * Assigns the live `item` mutation methods, delegating each to the injected
  * controller (or the form handle for value-only operations). One statement per
@@ -779,18 +1054,79 @@ function assignLiveItemMethods(
   item.hide = () => controller.setDisplayed(paramName, false);
   item.isVisible = () => controller.isDisplayed(paramName);
   item.setValueMap = (map: unknown) => applyValueMap(form, paramName, map, controller);
-  item.getValueMap = () => readValueMap(form, paramName, controller);
+  item.getValueMap = () => withLabelLookup(readValueMap(form, paramName, controller));
   item.clearValue = () => form.setValue(paramName, null, { shouldDirty: true, shouldValidate: true });
   item.setValueFromRecord = (record: Record<string, unknown> | undefined) =>
     updateSelectorValue(form.setValue as unknown as UseFormSetValue<FieldValues>, paramName, recordId(record), record);
   // Classic `setValueProgrammatically` selects an existing option (value + label).
   // The new UI has no user `onChange` to suppress on the migrated-hook path, so
   // this maps to the same value+identifier set as `setValue`.
-  item.setValueProgrammatically = (value: unknown) => applyValue(form, paramName, value);
+  item.setValueProgrammatically = (value: unknown) => applyValue(form, paramName, value, controller);
   item.getFirstOptionValue = () => readValueMap(form, paramName, controller)[0]?.value;
   item.redraw = () => {
     // No-op: react-hook-form re-renders reactively on value changes.
   };
+  // Classic `refreshDisplayValue()` redraws the label of the value: the New UI keeps it in sync on every write.
+  item.refreshDisplayValue = item.redraw;
+  // Classic `resetValue()`: back to the value the field had when the dialog opened.
+  item.resetValue = () => applyValue(form, paramName, form.getDefaultValue?.(paramName) ?? null, controller);
+  item.setDateParameterValue = (date: unknown) => applyValue(form, paramName, toIsoDate(date), controller);
+  assignVisibleProperty(item, paramName, controller);
+  item.fetchData = (callback?: unknown) => fetchSelectorData(item, form, paramName, controller, callback);
+  // Classic `textBoxStyle` (a CSS class name scripts append to): kept as a plain value, the New UI styles its fields.
+  item.textBoxStyle = TEXT_BOX_STYLE;
+}
+
+/**
+ * Classic `item.fetchData(callback)` on a selector: asks it for its options again and calls
+ * `callback(item, dsResponse, data, dsRequest)` with them (`dsResponse.totalRows` is how many there are). A field
+ * whose options no selector requests calls back with its current options.
+ */
+function fetchSelectorData(
+  item: ItemProxy,
+  form: FormHandle,
+  paramName: string,
+  controller: FieldController,
+  callback: unknown
+): void {
+  const respond = (data: Record<string, unknown>[]) => {
+    if (typeof callback === "function") callback(item, { status: 0, totalRows: data.length }, data, {});
+  };
+  const request = controller.fetchOptions?.(paramName);
+  if (!request) {
+    // A field whose options are not requested by a selector (a list, or a selector not drawn yet): its current options.
+    respond(
+      readValueMap(form, paramName, controller).map((option) => ({
+        id: option.value ?? option.id,
+        _identifier: option.label,
+      }))
+    );
+    return;
+  }
+  request.then(respond).catch(() => {
+    if (typeof callback === "function") callback(item, { status: -1, totalRows: 0 }, [], {});
+  });
+}
+
+/** The class name Classic gives a form text box, read by scripts that append a style to it. */
+const TEXT_BOX_STYLE = "OBFormFieldInput";
+
+/** A date as the form keeps it (`yyyy-MM-dd`, local), or the value unchanged when it is not a `Date`. */
+function toIsoDate(date: unknown): unknown {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return date;
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Classic `item.visible`, read and written as a property: writing it shows or hides the field. */
+function assignVisibleProperty(item: ItemProxy, paramName: string, controller: FieldController): void {
+  Object.defineProperty(item, "visible", {
+    get: () => controller.isDisplayed(paramName),
+    set: (visible: unknown) => controller.setDisplayed(paramName, Boolean(visible)),
+    enumerable: true,
+    configurable: true,
+  });
 }
 
 /**
@@ -803,23 +1139,28 @@ function assignLiveFormMethods(
   form: FormHandle,
   parameters: ParametersMap | undefined,
   controller: FieldController,
-  gridResolver?: GridResolver
+  gridResolver?: GridResolver,
+  scriptScope?: Record<string, unknown>
 ): void {
   const getFields = () =>
     Object.values(parameters ?? {}).map((parameter) =>
-      createItemProxy(form, parameter.name, {}, controller, gridResolver, parameter)
+      createItemProxy(form, parameter.name, { scriptScope }, controller, gridResolver, parameter)
     );
   formProxy.getFields = getFields;
-  formProxy.getField = (index: number) => getFields()[index];
+  // Classic `form.getField(nameOrIndex)`: a name finds the item as `getItem` does, a number the item at that position.
+  formProxy.getField = (target: number | string) =>
+    typeof target === "string" ? formProxy.getItem(target) : getFields()[target];
   formProxy.hideItem = (name: string) => controller.setDisplayed(resolveFormKey(name, parameters), false);
   formProxy.addField = (field: DynamicParameter) => controller.addField(field);
   formProxy.removeField = (target: number | string) => controller.removeField(target);
-  formProxy.focusInItem = (name: string) => controller.focusField(resolveFormKey(name, parameters));
+  // Classic `focusInItem` takes the item or its name.
+  formProxy.focusInItem = (target: string | ItemProxy) =>
+    controller.focusField(resolveFormKey(typeof target === "string" ? target : target.name, parameters));
   formProxy.markForRedraw = () => {
     // No-op: react-hook-form re-renders reactively on value changes.
   };
   Object.defineProperty(formProxy, "values", {
-    get: () => form.getValues(),
+    get: () => valuesWithColumnNames(form.getValues() as Record<string, unknown>, parameters),
     enumerable: true,
     configurable: true,
   });
@@ -874,7 +1215,8 @@ function assignItemCanvas(
   item: ItemProxy,
   paramName: string,
   gridResolver?: GridResolver,
-  controller?: FieldController
+  controller?: FieldController,
+  scriptScope?: Record<string, unknown>
 ): void {
   if (!gridResolver) {
     Object.defineProperty(item, "canvas", {
@@ -886,11 +1228,29 @@ function assignItemCanvas(
   }
   const visibility = controller ? buildGridVisibility(controller, paramName) : undefined;
   item.canvas = {
-    viewGrid: createGridProxy(EMPTY_GRID_STATE, gridResolver(paramName), visibility),
+    viewGrid: createGridProxy(
+      EMPTY_GRID_STATE,
+      gridResolver(paramName),
+      visibility,
+      gridScopeOf(scriptScope, paramName)
+    ),
     markForRedraw: () => {
       // No-op: the grid re-renders reactively from the modal's state.
     },
   };
+}
+
+/**
+ * Classic `OBMultiSelectorItem.getValue()`: the selected ids as an array (`[]` when empty). The form keeps them as a
+ * comma-separated text.
+ */
+function multiSelectorIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (typeof raw !== "string") return [];
+  return raw
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
 }
 
 /**
@@ -900,6 +1260,7 @@ function assignItemCanvas(
  * returned unchanged, so truthiness checks (`allSet`) keep their classic meaning.
  */
 function coerceParamValue(raw: unknown, parameter?: ProcessParameter): unknown {
+  if (parameter?.reference === FIELD_REFERENCE_CODES.MULTI_SELECTOR.id) return multiSelectorIds(raw);
   if (!parameter || !isNumericReference(parameter.reference)) return raw;
   if (typeof raw !== "string" || raw.trim() === "") return raw;
   const asNumber = Number(raw);
@@ -916,21 +1277,27 @@ export function createItemProxy(
   parameter?: ProcessParameter
 ): ItemProxy {
   const item: ItemProxy = {
-    name: paramName,
+    // Classic `item.name` is the column name (`dBColumnName`), as Classic names the form items: scripts compare it
+    // with column names and it does not change with the language. `paramName` stays the form key behind the item.
+    name: parameter?.dBColumnName || paramName,
     getValue: () => coerceParamValue(form.getValues(paramName), parameter),
-    setValue: (value: unknown) => applyValue(form, paramName, value),
+    setValue: (value: unknown) => applyValue(form, paramName, value, controller),
+    getElementValue: () => displayedText(form, paramName),
   };
   if (parameter?.id) item.paramId = parameter.id;
   if (extras.rowNum !== undefined) item.rowNum = extras.rowNum;
   if (extras.columnName !== undefined) item.columnName = extras.columnName;
+  const scope = itemScopeOf(extras.scriptScope, paramName);
   if (controller) {
     assignLiveItemMethods(item, form, paramName, controller);
+    assignValueMapProperty(item, form, paramName, controller);
     assignDeferred(item, "item", DEFERRED_ITEM_METHODS_WITH_CONTROLLER);
   } else {
     assignDeferred(item, "item", DEFERRED_ITEM_METHODS);
   }
-  assignItemCanvas(item, paramName, gridResolver, controller);
-  return item;
+  assignTitleProperty(item, paramName, scope ?? {}, parameter, controller);
+  assignItemCanvas(item, paramName, gridResolver, controller, extras.scriptScope);
+  return withScriptScope(item, scope);
 }
 
 /**
@@ -939,25 +1306,67 @@ export function createItemProxy(
  * `hideItem`, `getField` / `getFields`, `addField` / `removeField`,
  * `focusInItem`, `markForRedraw`, `values`) become live; otherwise they defer.
  */
+/** Whether a name is the id of a field group (a section) of the parameters, and no parameter's name. */
+function isFieldGroupId(name: string, parameters: ParametersMap | undefined): boolean {
+  return Object.values(parameters ?? {}).some((parameter) => parameter.fieldGroup === name);
+}
+
+/**
+ * The Classic section item of a field group (`form.getItem('<fieldGroupId>')`): it shows, hides, expands and
+ * collapses the section. It has no value.
+ */
+export function createSectionProxy(groupId: string, controller: FieldController): ItemProxy {
+  return {
+    name: groupId,
+    getValue: () => undefined,
+    setValue: () => undefined,
+    show: () => controller.setSectionDisplayed?.(groupId, true),
+    hide: () => controller.setSectionDisplayed?.(groupId, false),
+    isVisible: () => controller.isSectionDisplayed?.(groupId) ?? true,
+    expandSection: () => controller.setSectionExpanded?.(groupId, true),
+    collapseSection: () => controller.setSectionExpanded?.(groupId, false),
+  };
+}
+
+/**
+ * Classic `item.canvas.viewGrid.view`: the grid of a form item knows the view of its form (the parameter window),
+ * as the grid `onGridLoad` receives does. `item.canvas` is only read when it is a plain value: without a grid
+ * resolver it is a getter that throws.
+ */
+function linkGridToView(item: ItemProxy, view: unknown): void {
+  if (!view) return;
+  const canvas = Object.getOwnPropertyDescriptor(item, "canvas")?.value as CanvasProxy | undefined;
+  const grid = canvas?.viewGrid;
+  if (grid && !grid.view) grid.view = view;
+}
+
 export function createFormProxy(
   form: FormHandle,
   parameters: ParametersMap | undefined,
   controller?: FieldController,
-  gridResolver?: GridResolver
+  gridResolver?: GridResolver,
+  scriptScope?: Record<string, unknown>
 ): FormProxy {
   const formProxy: FormProxy = {
     getItem: (name: string) => {
       const parameter = findParameter(name, parameters);
+      if (!parameter && controller && isFieldGroupId(name, parameters)) {
+        return createSectionProxy(name, controller);
+      }
       const key = parameter?.name ?? name;
-      return createItemProxy(form, key, {}, controller, gridResolver, parameter);
+      const item = createItemProxy(form, key, { scriptScope }, controller, gridResolver, parameter);
+      linkGridToView(item, formProxy.paramWindow);
+      return item;
     },
-    getValues: () => form.getValues(),
+    getValues: () => valuesWithColumnNames(form.getValues() as Record<string, unknown>, parameters),
     redraw: () => {
       // No-op: react-hook-form re-renders reactively on value changes.
     },
   };
+  // Classic `form.getValue(name)`: the value of one field, read like `form.getItem(name).getValue()`.
+  formProxy.getValue = (name: string) => formProxy.getItem(name).getValue();
   if (controller) {
-    assignLiveFormMethods(formProxy, form, parameters, controller, gridResolver);
+    assignLiveFormMethods(formProxy, form, parameters, controller, gridResolver, scriptScope);
     assignDeferred(formProxy, "form", DEFERRED_FORM_METHODS_WITH_CONTROLLER);
   } else {
     assignDeferred(formProxy, "form", DEFERRED_FORM_METHODS);
@@ -971,14 +1380,30 @@ export function createFormProxy(
  * current grid state. One statement per method keeps the complexity flat.
  */
 function assignLiveGridMethods(grid: GridProxy, controller: GridController): void {
+  grid.refreshGrid = () => controller.invalidateCache();
+  grid.setCriteria = (criteria: unknown) => controller.setCriteria?.(criteria);
+  grid.disable = () => controller.setDisabled?.(true);
+  grid.enable = () => controller.setDisabled?.(false);
+  grid.setFilterEditorCriteria = (values: unknown) => controller.setFilterEditorValues?.(values);
+  grid.filterByEditor = () => controller.filterByEditor?.();
+  grid.filterEditor = { getEditForm: () => ({ getValues: () => controller.getFilterEditorValues?.() ?? {} }) };
+  grid.dataProperties = buildDataProperties(grid, controller, scriptScopeOf(grid));
+  // Classic `this.Super(name, ...)` inside a method a script assigned to the grid (e.g. `removeRecordClick`): the
+  // grid's own behavior. It takes the arguments spread or as the caller's `arguments`.
+  grid.Super = (name: string, ...args: unknown[]) => controller.callDefault?.(name, superArguments(args));
+  assignDataSourceProperty(grid, controller);
   grid.getData = () => ({ getLength: () => controller.getRows().length });
   grid.getSelectedRecords = () => controller.getSelectedRecords();
   grid.getRecord = (index) => controller.getRecord(index);
   grid.getRecordIndex = (record) => controller.getRecordIndex(record);
-  grid.getEditedRecord = (index) => controller.getEditedRecord(index);
+  // Classic takes a row index or a record.
+  grid.getEditedRecord = (target: number | EntityData) => controller.getEditedRecord(rowIndexOf(controller, target));
   grid.getTotalRows = () => controller.getTotalRows();
-  grid.selectRecord = (index) => controller.selectRecord(index);
-  grid.deselectRecord = (index) => controller.deselectRecord(index);
+  // Classic takes a row index or the record itself.
+  grid.selectRecord = (target) => controller.selectRecord(rowIndexOf(controller, target));
+  grid.deselectRecord = (target) => controller.deselectRecord(rowIndexOf(controller, target));
+  grid.selectAllRecords = () => controller.userSelectAllRecords();
+  grid.getSelection = () => controller.getSelectedRecords();
   grid.selectSingleRecord = (record) => controller.selectSingleRecord(record);
   grid.deselectAllRecords = () => controller.deselectAllRecords();
   grid.userSelectAllRecords = () => controller.userSelectAllRecords();
@@ -991,6 +1416,7 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
   grid.addSelectedIDsToCriteria = (criteria, preserveSelected) =>
     controller.addSelectedIDsToCriteria(criteria, preserveSelected);
   grid.getFieldByColumnName = (colName) => controller.getFieldByColumnName(colName);
+  grid.rowHasErrors = (record: EntityData) => controller.rowHasErrors?.(record) ?? false;
   grid.setRowActions = (renderer) => controller.setRowActions(renderer);
   grid.setRecordComponent = (renderer) => controller.setRowActions(renderer);
   grid.onRecordChange = (fn) => controller.onRecordChange(fn);
@@ -1002,6 +1428,98 @@ function assignLiveGridMethods(grid: GridProxy, controller: GridController): voi
     enumerable: true,
     configurable: true,
   });
+}
+
+/**
+ * Classic `grid.dataProperties`: assigning its `transformData` makes every delivery of rows go through the script's
+ * function before the grid shows them. The function is called as Classic calls it on the ResultSet: `this` reaches
+ * the grid (`this.dataSource.view.viewGrid`, `parameterName`) and `this.Super(...)` returns nothing, so the usual
+ * `this.Super('transformData', arguments) || newData` keeps the rows.
+ */
+function buildDataProperties(
+  grid: GridProxy,
+  controller?: GridController,
+  scope?: Record<string, unknown>
+): Record<string, unknown> {
+  let transformData: unknown;
+  const dataProperties: Record<string, unknown> = {};
+  const keep = (transform: ((rows: EntityData[]) => EntityData[]) | undefined) => {
+    // Kept in the grid's script scope too, so a grid that does not exist yet (onLoad) or is mounted again applies it
+    // from its first delivery, as Classic does with a transform set in onLoad.
+    if (scope) (scope as Record<symbol, unknown>)[ROWS_TRANSFORM] = transform;
+    controller?.setTransformData?.(transform);
+  };
+  Object.defineProperty(dataProperties, "transformData", {
+    get: () => transformData,
+    set: (fn: unknown) => {
+      transformData = fn;
+      if (typeof fn !== "function") {
+        keep(undefined);
+        return;
+      }
+      // Read when the rows arrive: the platform names the grid after building it. The grid is the one of the
+      // script scope, so the properties the script set on it elsewhere (e.g. Add Payment's `changedTrxType`, set by
+      // a change function) are read here too, as Classic hands out one grid object.
+      const viewGrid = withScriptScope(grid, scope);
+      const resultSet = {
+        dataSource: {
+          view: {
+            get parameterName() {
+              return grid.parameterName;
+            },
+            viewGrid,
+          },
+        },
+        Super: () => undefined,
+      };
+      keep((rows) => fn.call(resultSet, rows, {}) ?? rows);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  return dataProperties;
+}
+
+/** The arguments of a Classic `Super` call: given spread, or as one `arguments` object. */
+function superArguments(args: unknown[]): unknown[] {
+  const [first] = args;
+  const isArgumentsObject =
+    args.length === 1 && !!first && typeof first === "object" && !Array.isArray(first) && "length" in first;
+  return isArgumentsObject ? Array.from(first as ArrayLike<unknown>) : args;
+}
+
+/** Key, in a grid's script scope, of the transform of its delivered rows (see `buildDataProperties`). */
+export const ROWS_TRANSFORM = Symbol.for("etendo.rowsTransform");
+
+/** The script scope a grid handle was built with, if any. */
+const gridScopeByHandle = new WeakMap<object, Record<string, unknown>>();
+function scriptScopeOf(grid: GridProxy): Record<string, unknown> | undefined {
+  return gridScopeByHandle.get(grid);
+}
+
+/** Classic grid property scripts null to hold the grid's requests. */
+export const DATA_SOURCE_PROPERTY = "dataSource";
+
+/** What `grid.dataSource` reads while the grid requests its data: a handle scripts keep to restore it later. */
+const LIVE_DATA_SOURCE = Object.freeze({ live: true });
+
+/**
+ * Classic `grid.dataSource`: assigning `null` holds the grid's requests (Match Statement waits for its matching
+ * algorithm so), and assigning it back (`grid.dataSource = grid.dataSourceOrig`) releases them, the grid requesting
+ * its data then.
+ */
+function assignDataSourceProperty(grid: GridProxy, controller: GridController): void {
+  Object.defineProperty(grid, DATA_SOURCE_PROPERTY, {
+    get: () => (controller.isFetchHeld?.() ? null : LIVE_DATA_SOURCE),
+    set: (dataSource: unknown) => controller.setFetchHeld?.(dataSource === null),
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/** The row index of a Classic grid argument: an index as is, a record by its position. */
+function rowIndexOf(controller: GridController, target: number | EntityData): number {
+  return typeof target === "number" ? target : controller.getRecordIndex(target);
 }
 
 /** Defines a chained callback property (`grid.dataArrived = fn`) routed to the controller. */
@@ -1089,14 +1607,58 @@ function assignGridVisibility(grid: GridProxy, visibility?: GridVisibility): voi
  * from the modal's current grid state, and the lifecycle callbacks are wired.
  * `visibility`, when supplied, makes `show()`/`hide()` toggle the grid parameter.
  */
-export function createGridProxy(state: GridState, controller?: GridController, visibility?: GridVisibility): GridProxy {
+/**
+ * Classic reads of the grid that need nothing but its selection: `grid.selectedIds`, `grid.getSelectedRecord()`, and
+ * the column width fitting, which the New UI grid does by itself (so it does nothing).
+ */
+function assignClassicGridReads(grid: GridProxy): void {
+  grid.getSelectedRecord = () => grid.getSelectedRecords()[0] ?? null;
+  // Classic Pick & Execute `pneSelectedRecords`: the selected records with the values edited in them.
+  Object.defineProperty(grid, "pneSelectedRecords", {
+    get: () =>
+      grid.getSelectedRecords().map((record) => {
+        const index = grid.getRecordIndex(record);
+        const readEdits = grid.getEditValues;
+        const edits = readEdits && !isDeferredApi(readEdits) && index >= 0 ? readEdits(index) : {};
+        return { ...record, ...edits };
+      }),
+    enumerable: true,
+    configurable: true,
+  });
+  // Classic `grid.parentElement.messageBar`: the message bar of the dialog the grid belongs to.
+  Object.defineProperty(grid, "parentElement", {
+    get: () => ({ messageBar: (grid.view as ViewProxy | undefined)?.messageBar }),
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(grid, "selectedIds", {
+    get: () => grid.getSelectedRecords().map((record) => record.id),
+    enumerable: true,
+    configurable: true,
+  });
+  grid.setAutoFitFieldWidths = () => undefined;
+  grid.autoFitFieldWidths = () => undefined;
+}
+
+/**
+ * Builds the grid handle of the scripts. With the modal's `scriptScope` (see {@link gridScopeOf}), the properties a
+ * script assigns on the grid are kept for every later handle of the same grid parameter, as Classic hands out the
+ * same grid object.
+ */
+export function createGridProxy(
+  state: GridState,
+  controller?: GridController,
+  visibility?: GridVisibility,
+  scriptScope?: Record<string, unknown>
+): GridProxy {
   const gridProxy: GridProxy = {
     getData: () => ({ getLength: () => state.rows.length }),
     getSelectedRecords: () => state.selectedRecords,
     getRecord: (index: number) => state.rows[index],
     getRecordIndex: (record: EntityData) => state.rows.findIndex((row) => row.id === record?.id),
-    data: { localData: state.rows, allRows: state.rows, cachedRows: state.rows.length, totalRows: state.rows.length },
+    data: buildGridData(state.rows, state.rows.length),
   };
+  if (scriptScope) gridScopeByHandle.set(gridProxy, scriptScope);
   if (controller) {
     assignLiveGridMethods(gridProxy, controller);
     assignGridCallbacks(gridProxy, controller);
@@ -1107,26 +1669,100 @@ export function createGridProxy(state: GridState, controller?: GridController, v
     // Pre-registration fetch/invalidate are redundant (the grid fetches on mount),
     // so make them safe no-ops instead of throwing — see DEFERRED_GRID_NOOP_METHODS.
     assignDeferredNoop(gridProxy, DEFERRED_GRID_NOOP_METHODS);
+    // A transform set before the grid exists waits in its script scope.
+    gridProxy.dataProperties = buildDataProperties(gridProxy, undefined, scriptScope);
   }
   assignGridVisibility(gridProxy, visibility);
-  return gridProxy;
+  assignClassicGridReads(gridProxy);
+  // Declared as own properties so the platform's later writes (`grid.view = view`, the registry identity) stay on
+  // this handle: in the script scope they would be shared by every handle and invisible to `grid.fireOnPause`.
+  for (const property of GRID_PLATFORM_PROPERTIES) {
+    gridProxy[property] = undefined;
+  }
+  return withScriptScope(gridProxy, scriptScope);
 }
 
 /**
- * Builds the classic `view.parentWindow.view` handle a migrated script reaches through the
- * SmartClient idiom `view.parentWindow.view.getContextInfo()`. The new UI keeps a single `view`,
- * so the parent handle aliases the same context accessors. The original `parentWindow` data (the
- * Tab) is preserved so scripts reading tab fields off `parentWindow` keep working.
+ * Builds the Classic view of the launching tab (`view.parentWindow.activeView`, `view.processOwnerView`): the tab
+ * metadata, the context of its record, its selection (`viewGrid.getSelectedRecords()`, `lastRecordSelected`), its
+ * message bar and its reload (`refresh()`, `viewGrid.refreshGrid()`, `viewForm.refresh()`). `parentView` reloads the
+ * tabs above it and reads the same context.
+ */
+export function buildLaunchingView(tab: LaunchingTab): Record<string, unknown> {
+  const selected = () => tab.getSelectedRecords();
+  const handle: Record<string, unknown> = {
+    ...tab.sourceView,
+    // Classic `view.tabId`: the launching tab's id.
+    tabId: (tab.sourceView as { id?: unknown }).id,
+    getContextInfo: tab.sourceView.getContextInfo,
+    viewGrid: {
+      getSelectedRecords: selected,
+      getSelectedRecord: () => selected()[0] ?? null,
+      refreshGrid: tab.refresh,
+      invalidateCache: tab.refresh,
+    },
+    viewForm: { refresh: tab.refresh },
+    messageBar: {
+      setMessage: (type: string, title: string | null | undefined, text: string) =>
+        tab.showMessage(type, title ?? null, text),
+      hide: () => undefined,
+    },
+    refresh: tab.refresh,
+    refreshCurrentRecord: tab.refresh,
+    // The New UI reloads the grid and the form of the tab together, so a script needs no form/grid branch.
+    isShowingForm: false,
+  };
+  Object.defineProperty(handle, "lastRecordSelected", { get: () => selected()[0], enumerable: false });
+  handle.parentView = {
+    getContextInfo: tab.sourceView.getContextInfo,
+    refresh: tab.refreshParents,
+    refreshCurrentRecord: tab.refreshParents,
+    viewForm: { refresh: tab.refreshParents },
+    viewGrid: { refreshGrid: tab.refreshParents, invalidateCache: tab.refreshParents },
+    isShowingForm: false,
+  };
+  return handle;
+}
+
+/**
+ * Classic `view.parentWindow.views[0]` of a process dialog. `parentWindow` is the standard window and its first view
+ * is a direct child of the root tab (Classic registers a view after its child views), so `getParentRecord()` is the
+ * record selected in the root tab: the invoice for a process of its Payment Plan (APRM `addNew` reads the invoice's
+ * `invoiceDate` and `paymentMethod`). Without the root record, the record the process was opened from.
+ */
+function pickAndExecuteView(launchingView: Record<string, unknown>, tab: LaunchingTab): Record<string, unknown> {
+  const viewGrid = launchingView.viewGrid as { getSelectedRecords: () => EntityData[] };
+  return {
+    parentView: launchingView,
+    getParentRecord: () => {
+      if (tab.getRootRecord) return tab.getRootRecord();
+      const selected = viewGrid.getSelectedRecords();
+      return selected.length === 1 ? selected[0] : null;
+    },
+  };
+}
+
+/**
+ * Builds the classic `view.parentWindow` handle. With the launching tab, `view` and `activeView` are that tab's
+ * Classic view ({@link buildLaunchingView}): its context, selection, messages and reload. Without it (plain tests),
+ * they alias the process view's context accessors, the New UI keeping a single context. The original `parentWindow`
+ * data (the Tab) is preserved so scripts reading tab fields off `parentWindow` keep working.
  */
 function buildParentWindow(
   parentWindow: unknown,
-  parentView: Pick<ViewProxy, "getContextInfo" | "getView">
+  parentView: Pick<ViewProxy, "getContextInfo" | "getView">,
+  launchingView?: Record<string, unknown>,
+  launchingTab?: LaunchingTab
 ): Record<string, unknown> {
+  const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
+  if (launchingView && launchingTab) {
+    const views = [pickAndExecuteView(launchingView, launchingTab)];
+    return { ...base, view: launchingView, activeView: launchingView, views };
+  }
   const accessors = { getContextInfo: parentView.getContextInfo, getView: parentView.getView };
   // Classic two-tier fallback `parentWindow.activeView[.parentView].getContextInfo(...)`. The new UI
   // keeps a single context, so activeView and its parentView alias the same accessors.
   const activeView = { ...accessors, parentView: { ...accessors } };
-  const base = parentWindow && typeof parentWindow === "object" ? (parentWindow as Record<string, unknown>) : {};
   return { ...base, view: accessors, activeView };
 }
 
@@ -1147,6 +1783,17 @@ export function valuesByColumnName(
   return byColumn;
 }
 
+/**
+ * The form values keyed both by form key and by column name (`dBColumnName`), as Classic `form.getValues()` returns
+ * them by column name. The column name wins when it equals another parameter's form key.
+ */
+export function valuesWithColumnNames(
+  values: Record<string, unknown>,
+  parameters: ParametersMap | undefined
+): Record<string, unknown> {
+  return { ...values, ...valuesByColumnName(values, parameters) };
+}
+
 /** Read-only environment data and the always-live context accessors. */
 function assignViewData(
   view: ViewProxy,
@@ -1157,8 +1804,11 @@ function assignViewData(
 ): void {
   view.windowId = data.windowId;
   view.callerField = data.callerField;
-  view.sourceView = data.sourceView;
+  const launchingView = data.launchingTab ? buildLaunchingView(data.launchingTab) : undefined;
+  view.sourceView = launchingView ?? data.sourceView;
+  if (launchingView) view.processOwnerView = launchingView;
   view.activeView = { tabId: data.activeTabId };
+  view.processDefinition = data.processDefinition;
   // Context map = the launching tab id (so classic `contextInfo.inpTabId` resolves), overlaid with
   // the parent record fields and the current parameter values (real values win over the default).
   // The parameter values are also keyed by column name, as Classic does.
@@ -1167,16 +1817,19 @@ function assignViewData(
     return {
       inpTabId: data.activeTabId,
       ...(data.parentRecord ?? {}),
-      ...values,
-      ...valuesByColumnName(values, parameters),
+      ...valuesWithColumnNames(values, parameters),
       ...(data.getGridValues?.() ?? {}),
     };
   };
   // Best-effort: only the current view is reachable from the modal. A matching
   // tabId returns this view; any other id returns a minimal read-only handle.
   view.getView = (tabId?: string) => (tabId === undefined || tabId === data.activeTabId ? self : { tabId });
-  // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above).
-  view.parentWindow = buildParentWindow(data.parentWindow, view);
+  // Classic `view.parentWindow.view.getContextInfo()` idiom (built after the accessors above), with the Classic
+  // `parentWindow.windowId` of the launching window.
+  view.parentWindow = {
+    windowId: data.windowId,
+    ...buildParentWindow(data.parentWindow, view, launchingView, data.launchingTab),
+  };
 }
 
 /** Lifecycle action methods, each delegating to the injected controller. */
@@ -1193,6 +1846,11 @@ function assignViewActions(view: ViewProxy, controller: ViewController): void {
 function assignNestedViewActions(view: ViewProxy, controller: ViewController): void {
   view.openProcess = (params) => controller.openProcess(params);
   view.standardWindow = { openProcess: (params) => controller.openProcess(params) };
+  // Classic `view.parentWindow.view.standardWindow.openProcess(...)`, from the launching tab's view.
+  const parentView = (view.parentWindow as Record<string, unknown> | undefined)?.view as
+    | Record<string, unknown>
+    | undefined;
+  if (parentView) parentView.standardWindow = view.standardWindow;
 }
 
 /**
@@ -1216,7 +1874,12 @@ function assignOkButton(view: ViewProxy, controller?: ViewController): void {
 
 /** Footer chrome handles (`popupButtons` / `cancelButton` / the close `X`). */
 function assignFooterChrome(view: ViewProxy, controller: ViewController): void {
-  view.popupButtons = { members: controller.getFooterButtons() };
+  const buttons = controller.getFooterButtons();
+  // Classic keeps the buttons in a layout: `popupButtons.members[0].members`. The New UI list is flat, so its first
+  // button also answers `members` with the whole list (not enumerable, so the flat list reads the same).
+  if (buttons[0])
+    Object.defineProperty(buttons[0], "members", { value: buttons, enumerable: false, configurable: true });
+  view.popupButtons = { members: buttons };
   view.cancelButton = {
     hide: () => controller.setCancelHidden(true),
     show: () => controller.setCancelHidden(false),
@@ -1227,6 +1890,7 @@ function assignFooterChrome(view: ViewProxy, controller: ViewController): void {
         hide: () => controller.setCloseHidden(true),
         show: () => controller.setCloseHidden(false),
       },
+      closeClick: () => controller.close?.(),
     },
   };
 }
@@ -1271,6 +1935,14 @@ export function withScriptScope<T extends object>(view: T, scope?: Record<string
       return true;
     },
     has: (target, key) => Reflect.has(target, key) || (typeof key === "string" && key in scope),
+    // `delete view.flag` removes a property the script assigned (kept in the scope), as on a Classic object.
+    deleteProperty: (target, key) => {
+      if (typeof key !== "string" || Object.prototype.hasOwnProperty.call(target, key)) {
+        return Reflect.deleteProperty(target, key);
+      }
+      delete scope[key];
+      return true;
+    },
   });
 }
 
@@ -1291,17 +1963,60 @@ function formScopeOf(scope?: Record<string, unknown>): Record<string, unknown> |
   return formScope;
 }
 
+/**
+ * The scopes of the items of each modal, keyed by the modal's view scope and then by the item's form key: Classic
+ * hands out the same item object, so a property a script adds to an item is kept for the rest of the modal.
+ */
+const itemScopes = new WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>();
+
+/** The scope under `name` of a modal scope, in one of the nested scope maps (items, grids). */
+function nestedScopeOf(
+  scopes: WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>,
+  scope: Record<string, unknown> | undefined,
+  name: string
+): Record<string, unknown> | undefined {
+  if (!scope) return undefined;
+  let named = scopes.get(scope);
+  if (!named) {
+    named = new Map();
+    scopes.set(scope, named);
+  }
+  let nested = named.get(name);
+  if (!nested) {
+    nested = {};
+    named.set(name, nested);
+  }
+  return nested;
+}
+
+function itemScopeOf(scope: Record<string, unknown> | undefined, name: string): Record<string, unknown> | undefined {
+  return nestedScopeOf(itemScopes, scope, name);
+}
+
+/** The scopes of the grids of each modal, keyed by the modal's view scope and then by the grid parameter. */
+const gridScopes = new WeakMap<Record<string, unknown>, Map<string, Record<string, unknown>>>();
+
+/** The script scope of a grid parameter in a modal, or undefined without a modal scope. */
+export function gridScopeOf(
+  scope: Record<string, unknown> | undefined,
+  name: string
+): Record<string, unknown> | undefined {
+  return nestedScopeOf(gridScopes, scope, name);
+}
+
 function emptyScope(scope: Record<string, unknown>): void {
   for (const key of Object.keys(scope)) {
     delete scope[key];
   }
 }
 
-/** Empties a modal's shared script scope, and its form's, in place (their identity stays stable). */
+/** Empties a modal's shared script scope, its form's, items' and grids', in place (their identity stays stable). */
 export function clearScriptScope(scope: Record<string, unknown>): void {
   emptyScope(scope);
   const formScope = formScopes.get(scope);
   if (formScope) emptyScope(formScope);
+  itemScopes.get(scope)?.clear();
+  gridScopes.get(scope)?.clear();
 }
 
 export function createViewProxy(
@@ -1319,7 +2034,7 @@ export function createViewProxy(
     executeProcess?: (actionValue?: string) => Promise<unknown>;
   }
 ): ViewProxy {
-  const formProxy = createFormProxy(form, parameters, deps.controller, deps.gridResolver);
+  const formProxy = createFormProxy(form, parameters, deps.controller, deps.gridResolver, deps.data?.scriptScope);
   const view = {
     ...(deps.hookData ?? {}),
     // Declared after the spread so a stray `hookData` key inside the data can

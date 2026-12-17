@@ -14,7 +14,7 @@
  *************************************************************************
  */
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import ChevronDownIcon from "../../../../ComponentLibrary/src/assets/icons/chevron-down.svg";
 
 export interface CollapsibleSectionProps {
@@ -25,6 +25,11 @@ export interface CollapsibleSectionProps {
    * Pass `false` to start the section collapsed.
    */
   initiallyExpanded?: boolean;
+  /**
+   * Expanded state a script asked for (Classic `expandSection()` / `collapseSection()`). Each change is applied; the
+   * user can still toggle the section afterwards.
+   */
+  expanded?: boolean;
   children: ReactNode;
   "data-testid"?: string;
 }
@@ -38,14 +43,21 @@ export interface CollapsibleSectionProps {
 export const CollapsibleSection = ({
   title,
   initiallyExpanded = true,
+  expanded: requestedExpanded,
   children,
   "data-testid": dataTestId,
 }: CollapsibleSectionProps) => {
-  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [expanded, setExpanded] = useState(requestedExpanded ?? initiallyExpanded);
+  const contentId = useId();
+  useEffect(() => {
+    if (requestedExpanded !== undefined) setExpanded(requestedExpanded);
+  }, [requestedExpanded]);
   return (
     <div className="w-full" data-testid={dataTestId}>
       <button
         type="button"
+        aria-expanded={expanded}
+        aria-controls={contentId}
         onClick={() => setExpanded((prev) => !prev)}
         className="w-full flex items-center gap-2 px-3 py-1.5 text-left cursor-pointer select-none">
         <ChevronDownIcon
@@ -54,7 +66,9 @@ export const CollapsibleSection = ({
         />
         <span className="text-sm font-medium text-gray-700">{title}</span>
       </button>
-      <div style={{ display: expanded ? "block" : "none" }}>{children}</div>
+      <div id={contentId} style={{ display: expanded ? "block" : "none" }}>
+        {children}
+      </div>
     </div>
   );
 };

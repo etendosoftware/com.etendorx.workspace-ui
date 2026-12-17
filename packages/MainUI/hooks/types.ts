@@ -43,6 +43,11 @@ export enum FieldName {
 export interface ProcessSelectorContext {
   processId: string;
   values: Record<string, EntityValue>;
+  /**
+   * The parameter values as they are when a request is built. `values` is the snapshot of the last render; a script
+   * that asks for the options right after setting values (Classic `item.fetchData()` in `onLoad`) must send those.
+   */
+  getValues?: () => Record<string, EntityValue>;
 }
 
 export interface UseTableDirDatasourceParams {

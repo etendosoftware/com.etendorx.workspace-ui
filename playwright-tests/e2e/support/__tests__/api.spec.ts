@@ -8,6 +8,7 @@ import {
   fetchedRecordsFrom,
   gridConfigurationBody,
   gridConfigurationResetBody,
+  processActionUrl,
   recentDocumentRemoveUrl,
   savedRecordFrom,
   treeNodeMoveBody,
@@ -185,6 +186,16 @@ test.describe("recentDocumentRemoveUrl", () => {
     const query = queryOf(url);
     expect(query.get("tabId")).toBe(TARGET.tabId);
     expect(query.get("recordId")).toBe(RECORD_ID);
+  });
+});
+
+test.describe("processActionUrl", () => {
+  test("posts to the kernel with the process and its action handler", () => {
+    const url = processActionUrl(RECORD_ID, "com.smf.jobs.defaults.ProcessInvoices");
+    expect(url.startsWith("/api/erp/org.openbravo.client.kernel?")).toBe(true);
+    const query = queryOf(url);
+    expect(query.get("processId")).toBe(RECORD_ID);
+    expect(query.get("_action")).toBe("com.smf.jobs.defaults.ProcessInvoices");
   });
 });
 

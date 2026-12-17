@@ -15,22 +15,28 @@
  *************************************************************************
  */
 
-import { IDENTIFIER_KEY } from "@/utils/columnsConstants";
 import { MESSAGE_BAR_TYPES } from "@/utils/processes/definition/messageBarStore";
+import {
+  markNewUiSignature,
+  NEW_UI_REGISTRY,
+  NEW_UI_SIGNATURE_MARKER,
+} from "@/utils/processes/definition/registryNames";
 import { buildPreferenceKey, getStoredPreference, setStoredPreference } from "@/utils/propertyStore";
 import { persistPreference } from "@/utils/preferences/persistPreference";
+import { createModuleComponentRegistry } from "@/utils/processes/definition/moduleComponentStore";
 import { createAction } from "./action";
 import { createDatasourceManager } from "./datasource";
 import { createFormat } from "./format";
 import { createI18N } from "./i18n";
+import { OB_CONSTANTS } from "./constants";
+import { createOnChangeRegistry } from "./onChangeRegistry";
 import { JSToOBMasked } from "./number";
 import { createRemoteCallManager } from "./remoteCallManager";
 import { createStyles } from "./styles";
 import type { OBPropertyStore, OBShim, OBShimDeps, OBUser } from "./types";
-import { generateRandomString } from "./utilities";
+import { classicContextUrl, encodeXMLEscape, generateRandomString } from "./utilities";
 
 /** SmartClient compound-field separator backing `OB.Constants.FIELDSEPARATOR`. */
-const FIELD_SEPARATOR = "$";
 
 /**
  * Builds the `OB.PropertyStore` namespace. `get` reads a preference the way classic
@@ -91,17 +97,27 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
       Number: { JSToOBMasked },
       Action: createAction({ dispatchBuiltinAction: deps.dispatchBuiltinAction }),
       generateRandomString,
+      encodeXMLEscape,
+      getLocationUrlWithoutFragment: () => classicContextUrl(deps.classicHost),
     },
+    Application: { contextUrl: classicContextUrl(deps.classicHost) },
     Styles: createStyles(),
-    Constants: { FIELDSEPARATOR: FIELD_SEPARATOR, IDENTIFIER: IDENTIFIER_KEY },
+    Constants: OB_CONSTANTS,
     MessageBar: MESSAGE_BAR_TYPES,
     TestRegistry: {
       register: () => {
         /* no-op: test infrastructure is not migrated */
       },
+      // Classic scripts skip their confirmations when it has entries (test runs only): always empty here.
+      registry: {},
     },
-    RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall }),
+    RemoteCallManager: createRemoteCallManager({ remoteCall: deps.remoteCall, warn: deps.warn }),
     Datasource: createDatasourceManager({ fetchDatasource: deps.fetchDatasource }),
     User: createUser(deps.user),
+    OnChangeRegistry: createOnChangeRegistry(),
+    [NEW_UI_REGISTRY]: {
+      [NEW_UI_SIGNATURE_MARKER]: markNewUiSignature,
+      components: createModuleComponentRegistry(),
+    },
   };
 }

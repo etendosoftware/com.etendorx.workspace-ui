@@ -15,7 +15,12 @@
  *************************************************************************
  */
 
-import { createRemoteCallManager, encodeRequestParams } from "../remoteCallManager";
+import {
+  createRemoteCallManager,
+  encodeRequestParams,
+  systemExceptionMessage,
+  withNullsForUndefined,
+} from "../remoteCallManager";
 
 const HANDLER = "org.openbravo.test.SomeActionHandler";
 
@@ -55,6 +60,61 @@ describe("createRemoteCallManager", () => {
 
     expect(callback).not.toHaveBeenCalled();
     expect(errorCallback).toHaveBeenCalledWith({ status: -1 }, null, { clientContext: undefined });
+  });
+
+  describe("kernel error script (an action handler threw)", () => {
+    /** The rejection of the kernel call when the ERP proxy received `handleSystemException('<escaped>')`. */
+    const kernelError = (escaped: string) => new Error(JSON.stringify({ error: `Backend error: ${escaped}` }));
+
+    it("shows the Classic warning and then calls callback with status 0 and no data", async () => {
+      const order: string[] = [];
+      let closeWarning: () => void = () => undefined;
+      const warn = jest.fn(
+        (message: string) =>
+          new Promise<void>((resolve) => {
+            order.push(`warn:${message}`);
+            closeWarning = resolve;
+          })
+      );
+      const callback = jest.fn(() => order.push("callback"));
+      const errorCallback = jest.fn();
+      const remoteCall = jest.fn().mockRejectedValue(kernelError("java.lang.IndexOutOfBoundsException: Index 0"));
+
+      createRemoteCallManager({ remoteCall, warn }).call(HANDLER, {}, {}, callback, "ctx", errorCallback);
+      await flush();
+
+      expect(warn).toHaveBeenCalledWith("Error occured: java.lang.IndexOutOfBoundsException: Index 0");
+      expect(callback).not.toHaveBeenCalled();
+
+      closeWarning();
+      await flush();
+
+      expect(callback).toHaveBeenCalledWith({ status: 0 }, null, { clientContext: "ctx" });
+      expect(errorCallback).not.toHaveBeenCalled();
+      expect(order).toEqual(["warn:Error occured: java.lang.IndexOutOfBoundsException: Index 0", "callback"]);
+    });
+
+    it("still calls callback when no warning dialog is wired", async () => {
+      const callback = jest.fn();
+      const remoteCall = jest.fn().mockRejectedValue(kernelError("boom"));
+
+      createRemoteCallManager({ remoteCall }).call(HANDLER, {}, {}, callback);
+      await flush();
+
+      expect(callback).toHaveBeenCalledWith({ status: 0 }, null, { clientContext: undefined });
+    });
+
+    it("keeps the negative status for other failures and does not warn", async () => {
+      const warn = jest.fn().mockResolvedValue(undefined);
+      const callback = jest.fn();
+      const remoteCall = jest.fn().mockRejectedValue(new Error(JSON.stringify({ error: "ERP request failed: 500" })));
+
+      createRemoteCallManager({ remoteCall, warn }).call(HANDLER, {}, {}, callback);
+      await flush();
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(callback).toHaveBeenCalledWith({ status: -1 }, null, { clientContext: undefined });
+    });
   });
 
   it("sends an empty object to remoteCall when data is omitted", async () => {
@@ -99,5 +159,74 @@ describe("encodeRequestParams", () => {
 
   it.each([undefined, null, "text", 3, ["a"]])("returns no parameters for a non-object (%p)", (value) => {
     expect(encodeRequestParams(value)).toEqual({});
+  });
+});
+
+describe("withNullsForUndefined", () => {
+  it("sends every undefined value of plain objects and arrays as null, leaving the rest", () => {
+    const date = new Date(0);
+    expect(withNullsForUndefined({ a: undefined, b: [1, undefined], c: { d: undefined }, e: date, f: 0 })).toEqual({
+      a: null,
+      b: [1, null],
+      c: { d: null },
+      e: date,
+      f: 0,
+    });
+  });
+
+  it("is applied to the data of a call", async () => {
+    const remoteCall = jest.fn().mockResolvedValue({ data: {} });
+    createRemoteCallManager({ remoteCall }).call("com.acme.Handler", { strDescription: undefined });
+    expect(remoteCall).toHaveBeenCalledWith("com.acme.Handler", { strDescription: null }, expect.anything());
+  });
+
+  it("sends a value that contains itself once, its inner occurrences as a back reference", () => {
+    const view: Record<string, unknown> = { id: "V-1" };
+    view.theForm = { view };
+    const rows = [{ id: "R-1" }];
+
+    expect(withNullsForUndefined({ _params: { id: "E-1", _processView: view }, rows, again: rows })).toEqual({
+      _params: { id: "E-1", _processView: { id: "V-1", theForm: { view: "$$BACKREF$$:$._params._processView" } } },
+      rows: [{ id: "R-1" }],
+      again: [{ id: "R-1" }],
+    });
+  });
+
+  it("leaves out a member whose getter throws", () => {
+    const view = {
+      id: "V-1",
+      get notOffered(): unknown {
+        throw new Error("notOffered is not implemented yet");
+      },
+    };
+    expect(withNullsForUndefined({ view })).toEqual({ view: { id: "V-1" } });
+  });
+
+  it("sends the call when its data carries a view that refers to itself", () => {
+    const remoteCall = jest.fn().mockResolvedValue({ data: {} });
+    const view: Record<string, unknown> = { id: "V-1" };
+    view.parentElement = { view };
+    createRemoteCallManager({ remoteCall }).call("com.acme.Handler", { _params: { _processView: view } });
+    expect(remoteCall).toHaveBeenCalledWith(
+      "com.acme.Handler",
+      { _params: { _processView: { id: "V-1", parentElement: { view: "$$BACKREF$$:$._params._processView" } } } },
+      expect.anything()
+    );
+  });
+});
+
+describe("systemExceptionMessage", () => {
+  it("undoes the escaping of the kernel error script", () => {
+    const escaped = "The \\'In SII\\' date\\nis empty \\u00E1 \\\\ \\/";
+    const error = new Error(JSON.stringify({ error: `Backend error: ${escaped}` }));
+
+    expect(systemExceptionMessage(error)).toBe("The 'In SII' date\nis empty \u00E1 \\ /");
+  });
+
+  it("returns null for anything that is not the kernel error script", () => {
+    expect(systemExceptionMessage(new Error("network"))).toBeNull();
+    expect(systemExceptionMessage(new Error(JSON.stringify({ error: "Unauthorized" })))).toBeNull();
+    expect(systemExceptionMessage(new Error(JSON.stringify([1])))).toBeNull();
+    expect(systemExceptionMessage("Backend error: x")).toBeNull();
   });
 });

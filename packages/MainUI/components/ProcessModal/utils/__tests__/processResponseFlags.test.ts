@@ -14,13 +14,7 @@
  *************************************************************************
  */
 
-import {
-  PROCESS_RESPONSE_FIELDS,
-  readProcessResponseFlag,
-  shouldRefreshAfterProcess,
-  shouldKeepModalOpen,
-  shouldRetryAfterProcess,
-} from "../processResponseFlags";
+import { PROCESS_RESPONSE_FIELDS, readProcessResponseFlag, shouldRetryAfterProcess } from "../processResponseFlags";
 
 describe("processResponseFlags", () => {
   describe("readProcessResponseFlag", () => {
@@ -65,28 +59,6 @@ describe("processResponseFlags", () => {
     });
   });
 
-  describe("shouldRefreshAfterProcess", () => {
-    it("defaults to true when refreshParent is absent", () => {
-      expect(shouldRefreshAfterProcess({})).toBe(true);
-    });
-
-    it("returns false when refreshParent is explicitly false", () => {
-      expect(shouldRefreshAfterProcess({ [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: false })).toBe(false);
-    });
-
-    it("returns true when refreshParent is explicitly true", () => {
-      expect(shouldRefreshAfterProcess({ [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: true })).toBe(true);
-    });
-
-    it("reads refreshParent under response.data", () => {
-      expect(
-        shouldRefreshAfterProcess({
-          response: { data: { [PROCESS_RESPONSE_FIELDS.REFRESH_PARENT]: false } },
-        })
-      ).toBe(false);
-    });
-  });
-
   describe("shouldRetryAfterProcess", () => {
     it("defaults to false when retryExecution is absent", () => {
       expect(shouldRetryAfterProcess({})).toBe(false);
@@ -106,19 +78,6 @@ describe("processResponseFlags", () => {
           response: { data: { [PROCESS_RESPONSE_FIELDS.RETRY_EXECUTION]: true } },
         })
       ).toBe(true);
-    });
-  });
-
-  describe("shouldKeepModalOpen", () => {
-    const RETRY = { [PROCESS_RESPONSE_FIELDS.RETRY_EXECUTION]: true };
-
-    it.each([
-      ["no retryExecution", {}, false, true, false],
-      ["retry without an explicit success message", RETRY, false, false, true],
-      ["retry with an explicit success message (non-report)", RETRY, true, false, false],
-      ["retry with an explicit success message (report)", RETRY, true, true, true],
-    ])("%s", (_label, data, isExplicitSuccess, isReport, expected) => {
-      expect(shouldKeepModalOpen(data, isExplicitSuccess, isReport)).toBe(expected);
     });
   });
 });

@@ -2,7 +2,7 @@
 
 > **Scope of this document.** This is an exhaustive, natural-language inventory of every behavior implemented by the classic SmartClient "Add Payment" Process Definition (file [`erp/WebContent/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js`](../../../../../erp/WebContent/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js), 1935 lines) plus a per-feature checklist that QA must run to confirm the new React-based UI reaches feature parity. The document is the **single source of truth for the migration**: no PR should be opened against the new UI without explicit human authorization, and every behavior listed below must be validated before that authorization is requested.
 >
-> **Out of scope (deliberate).** Mapping each behavior to a target Process Definition layer (`etmetaOnload` / `etmetaPayscriptLogic` / `etmetaOnprocess`) and gap analysis against the partial conversions under [`add-payment-js/`](../../../../../add-payment-js/) are tracked in follow-up iterations. This file only describes what the legacy does and how to test that the new UI reproduces it.
+> **Out of scope (deliberate).** Mapping each behavior to a target Process Definition layer and gap analysis against the partial conversions under [`add-payment-js/`](../../../../../add-payment-js/) are tracked in follow-up iterations. This file only describes what the legacy does and how to test that the new UI reproduces it.
 >
 > **Audience.** Frontend developers porting the logic to the three Process Definition fields, and QA engineers running the parity checklist.
 

@@ -22,13 +22,24 @@ files. That logic:
 Therefore this logic **cannot be reused** and must be rewritten. Before planning that rewrite we
 need to know **how many** processes carry it and **where** each file lives.
 
-The migration target (detailed in §4) is six columns the `com.etendoerp.metadata` module added
-to the metadata tables: four on `obuiapp_process` (`em_etmeta_onload`, `em_etmeta_onprocess`,
-`em_etmeta_on_refresh`, `em_etmeta_payscript_logic`) and two on `obuiapp_parameter`
-(`em_etmeta_on_parameter_change`, `em_etmeta_on_grid_load`).
+> **Where the code lives (since ETC-86).** Each Classic file has a New UI counterpart in its own module,
+> `web/<javaPackage>/newui/`, bound by the same Classic function names ([module-scripts.md](./module-scripts.md)).
+> Before that, the code was pasted into fields that `com.etendoerp.metadata` added to the dictionary. **Those fields
+> and the code that read them were removed.** The notes of §6, §6bis and the dated entries of *Updates* are a
+> history and still name them; read each one as the hook it stood for:
+>
+> | Former field | Hook |
+> |---|---|
+> | `em_etmeta_onload` | On Load Function |
+> | `em_etmeta_onprocess` | Client Side Validation |
+> | `em_etmeta_on_refresh` | On Refresh Function |
+> | `em_etmeta_on_parameter_change` | On Change Function (parameter) |
+> | `em_etmeta_on_grid_load` | On Grid Load Function (parameter) |
+> | `em_etmeta_payscript_logic` | Helpers and constants, now in the module file |
+> | `em_etmeta_custom_component` | Module components ([module-components.md](./module-components.md)) |
 
 > **Migration architecture & playbook:** the platform capabilities, the classic→new equivalence
-> table, and the bare-arrow-function contract used to migrate each process live in
+> table, and the rules used to migrate each process live in
 > [`new-javascript-code.md`](./new-javascript-code.md). This document remains the inventory and the
 > authority on *what* to migrate and test; the `status` column in §6 tracks each process through the
 > `pending → migrated → qa-passed` lifecycle.
@@ -81,10 +92,8 @@ The classic UI resolves that namespace at runtime against the global `OB.*` obje
 files registered by `ComponentProvider`. The function is then invoked with a well-defined argument
 list that depends on the hook (see below).
 
-The new-UI counterpart is **six fields** added by the `com.etendoerp.metadata` module: one
-direct migration target per classic hook (§4.1–4.2) plus a sixth field on the process
-(`em_etmeta_payscript_logic`) for the **shared module body** — helpers, constants and state
-that all hooks reference (§4.3).
+The new-UI counterpart keeps the same names: a file of the module defines the same functions, and the New UI resolves
+them on its own `OB`. Helpers, constants and state that several hooks share stay in that file (§4.3).
 
 ### 4.1 Process level — `obuiapp_process`
 
@@ -100,8 +109,6 @@ Typical signature: `OB.<Module>.<Process>.onLoad(view)`, where `view` is the pro
 performed against `view` (e.g. `view.theForm.getItem('<param>').setValue(...)`). Return value is
 not used to gate anything; the dialog opens regardless.
 
-Migration target: **`em_etmeta_onload`**.
-
 #### `clientsidevalidation` — pre-submit validation
 Runs **when the user clicks "Done"/"OK"** to submit the process, **before** the server call.
 Its job is to **decide whether the submission proceeds**: validate cross-parameter business rules
@@ -113,8 +120,6 @@ The function returns `false` (or invokes a "stop" callback) to cancel; `true`/no
 "proceed and call the server-side process". This is the last hook before the request leaves the
 browser, so it is also used for last-mile transformations of the payload.
 
-Migration target: **`em_etmeta_onprocess`**.
-
 #### `on_refresh_function` — re-render / re-evaluation
 Runs when the process view is **re-evaluated** after its initial load — typically after a
 significant change that forces a recomputation of derived state across multiple parameters at
@@ -123,11 +128,6 @@ used much less than the other two hooks and many processes leave it empty.
 
 Typical signature: `OB.<Module>.<Process>.onRefresh(view)`. Side effects on `view`; return value
 not used to gate.
-
-Migration target: **`em_etmeta_on_refresh`** — a process-level field added to `obuiapp_process`
-by the `com.etendoerp.metadata` module, sibling of `em_etmeta_onload` and `em_etmeta_onprocess`.
-A dedicated column is preferred over collapsing this hook into the shared body, both for symmetry
-with the classic schema and to keep the migration mapping mechanically 1:1.
 
 ### 4.2 Parameter level — `obuiapp_parameter`
 
@@ -149,10 +149,6 @@ to read other parameters and write to them.
 This is **where most of the per-parameter business logic lives**, and is the reason the
 parameter-level columns dominate by count (23 out of the 31 column-signal processes).
 
-Migration target: **`em_etmeta_on_parameter_change`** — a parameter-level field already added to
-`obuiapp_parameter` by the `com.etendoerp.metadata` module. Each parameter carries its own
-script; shared helpers continue to live in the process-level `em_etmeta_payscript_logic`.
-
 #### `ongridloadfunction` — grid rows loaded
 Applies to parameters whose UI is a **grid** (a tabular selector with multiple rows, as in
 "select invoices to pay"). Runs **each time the grid loads (or reloads) its rows**, before
@@ -165,11 +161,7 @@ row-level visual state (read-only, highlighted), or pre-select rows according to
 Typical signature: `OB.<Module>.<Process>.<paramHandler>(grid, view, parameters)` where `grid`
 is the SmartClient grid widget.
 
-Migration target: **`em_etmeta_on_grid_load`** — a parameter-level field already added to
-`obuiapp_parameter` by the `com.etendoerp.metadata` module (sibling of
-`em_etmeta_on_parameter_change`).
-
-### 4.3 The shared module body — `em_etmeta_payscript_logic`
+### 4.3 The shared module body
 
 The five hooks above are **entry points**, not the whole logic. In the classic UI, every process
 file mixes those entry points with **internal helpers, constants, and module-level state** that
@@ -179,27 +171,9 @@ entry points; the remaining ~35 are helpers such as `updateTotal`, `distributeAm
 `getConvertedAmount`, `tryToUpdateActualExpected`, `applyBankAmountToConverted`, each invoked from
 several hooks. None of them fits inside any one hook field.
 
-**`em_etmeta_payscript_logic`** (process-level, on `obuiapp_process`) is the home for that
-**shared module body**. Its concrete role on the new UI is:
-
-- **Shared helpers** invoked by multiple hooks of the same process (e.g. `updateTotal` called by
-  three different `onChange` handlers).
-- **Module-level constants and lookups** (status codes, conversion tables) loaded once and read
-  by many hooks.
-- **Closure-scoped state** that must persist across hook invocations within the same dialog
-  session (caches, "already-warned" flags, debouncers).
-- **Type-like definitions** the hooks rely on (small classes/objects encapsulating computations).
-
-What it is **not**: it is not "all the process code". The five hook fields carry the entry
-points; `payscript_logic` carries the shared infrastructure they reference. For trivial processes
-with a single hook and no internal helpers (most of the **9 easy** processes in §6) this field
-can stay **NULL**. For the **4 hard** and most of the **medium** processes — where 50%+ of the
-file's lines are shared helpers — populating this field is essential; otherwise the helpers
-would have to be duplicated across every hook that uses them, defeating the migration.
-
-The runtime contract is straightforward: the new-UI process runner evaluates `payscript_logic`
-once into a module scope, then compiles each hook field as a function within that same scope,
-so hooks can reference helpers by bare name (no global pollution, no duplication).
+The New UI module file holds them next to the entry points, exactly as the Classic file does: functions call helpers
+by bare name, and closure state lasts as long as the dialog is open
+([new-javascript-code.md › 5.6](./new-javascript-code.md#56-shared-helpers-constants-and-state)).
 
 ### 4.4 Why two levels exist
 
@@ -213,20 +187,8 @@ In the classic UI, all hooks of a given process typically point into the **same 
 (a shared namespace like `OB.APRM.AddPayment.*`), which acts as a module of related handlers
 sharing helpers and local state. That file-level cohesion is what the migration must preserve:
 splitting one process across many disconnected scripts in the new UI would break the shared
-helpers and make the logic much harder to read. The full migration target reproduces this layout
-faithfully:
-
-| Classic column | New-UI field | Table | Role |
-|---|---|---|---|
-| `on_load_function` | `em_etmeta_onload` | `obuiapp_process` | Lifecycle: open |
-| `clientsidevalidation` | `em_etmeta_onprocess` | `obuiapp_process` | Lifecycle: submit |
-| `on_refresh_function` | `em_etmeta_on_refresh` | `obuiapp_process` | Lifecycle: re-evaluate |
-| `onchangefunction` | `em_etmeta_on_parameter_change` | `obuiapp_parameter` | Reactive: value changed |
-| `ongridloadfunction` | `em_etmeta_on_grid_load` | `obuiapp_parameter` | Reactive: grid rows loaded |
-| *(no classic counterpart — shared body)* | `em_etmeta_payscript_logic` | `obuiapp_process` | Shared helpers / constants / module state |
-
-Five hook fields for entry points + one body field for shared infrastructure: the same shape as
-the classic single-file module, expressed declaratively in metadata.
+helpers and make the logic much harder to read. One New UI file per Classic file
+keeps it.
 
 ---
 
@@ -245,6 +207,7 @@ the classic single-file module, expressed declaratively in metadata.
 | Total legacy JS to migrate (distinct files) | **~7,600 lines · ~250 KB** |
 | Largest files | `ob-aprm-addPayment.js` (1,935 lines), `OBWPACK_PackingComponent.js` (1,033), `OBWPL_ValidateComponent.js` (714) |
 | Difficulty distribution (by lines) | **8 easy** (<100) · **25 medium** (100–500) · **4 hard** (>500) |
+| Status of the §6 rows (2026-12-09) | **31 qa-passed** · 4 component · 1 blocked · 1 invalid (see Updates, 2026-12-09) |
 
 `uipattern` distribution (re-counted 2026-08-10 against `etendodev`, active rows only):
 `OBUIAPP_PickAndExecute` 115 · `A` 96 · **`M` 26** · `OBUIAPP_Report` 11 · `ETRX_RxAction` 1.
@@ -276,43 +239,43 @@ Distribution: **8 easy · 25 medium · 4 hard.**
 
 | # | id | name | signal | mechanisms (signal 1) | difficulty | size (lines · KB) | `.js` file(s) | status |
 |---|---|---|---|---|---|---|---|---|
-| 1 | C044DDAA929E40D780C36154FBB968F7 | Create Invoices from Orders | 1 | `onchangefunction` ×1 | easy | 15 · 0.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/createFromOrders.js` | migrated |
+| 1 | C044DDAA929E40D780C36154FBB968F7 | Create Invoices from Orders | 1 | `onchangefunction` ×1 | easy | 15 · 0.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/createFromOrders.js` | qa-passed |
 | 2 | 31ED9333E46C419D92E9F1B10F821B91 | Clone | 3 |  | easy | 25 · 1.2 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/ob-clone-record.js` | invalid |
-| 3 | 71E00A0E964E43AE81C5AFBCDCA5F87C | Valued Stock Report | 1 | `onchangefunction` ×1 | easy | 27 · 0.7 KB | `modules_core/com.etendoerp.reportvaluationstock/web/com.etendoerp.reportvaluationstock/js/etrvs-onchange.js` | migrated |
-| 4 | B57A0126F38B428F936FA2B52186EB97 | Consulta de Facturas en Verifactu | 1 | `onchangefunction` ×2 | easy | 41 · 1.0 KB | `WebContent/web/com.etendoerp.verifactu/js/etvfac-organization-info.js` ⚠ deploy | migrated |
-| 5 | 45ED6D0400FD42BEA9771C549A9AE8AB | Validate Costing Rule | 1 | `on_load_function`, `clientsidevalidation` | easy | 47 · 1.9 KB | `web/js/validateCostingRuleProcess.js` | migrated |
-| 6 | CC73C4845CDC487395804946EACB225F | Funds Transfer | 1 | `on_load_function`, `onchangefunction` ×1 | easy | 49 · 1.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-fundsTransfer.js` | migrated |
-| 7 | 20D69FFD251A481BA75F33538EDFCF76 | VAT Regularization | 1 | `on_load_function`, `ongridloadfunction` ×1 | easy | 57 · 2.0 KB | `WebContent/web/com.etendoerp.vat.regularization/js/etvatr_regularization_utilities.js` ⚠ deploy | migrated |
-| 8 | B5C942145F354ABEBC9F16235D80D776 | Set New Currency | 1 | `on_load_function`, `clientsidevalidation` | easy | 64 · 2.8 KB | `web/js/checkAvailableCredit.js` | migrated |
-| 9 | 154CB4F9274A479CB38A285E16984539 | Find Transactions to Match | 1,3 | `clientsidevalidation` | medium | 106 · 3.6 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-findTransaction.js` | migrated |
-| 10 | C88AB6CBA1694000AFF5706A31B08AE1 | Select Payments Pick and Edit | 1 | `ongridloadfunction` ×1 | medium | 112 · 3.9 KB ³ | `WebContent/web/org.openbravo.module.remittance/js/ob-rem-utilities.js` ⚠ deploy ³ | migrated |
-| 11 | EB4C4053F3B94A17A08D1DD7E89CEB7E | Aging Balance Process Definition for Payables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `modules_core/org.openbravo.client.application/web/…/js/utilities/ob-onchange-functions.js` ¹ | migrated |
-| 12 | 0D37A9F6109549DEB058373EF2DAEB6A | Aging Balance Process Definition for Receivables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `…/js/utilities/ob-onchange-functions.js` ¹ | migrated |
-| 13 | AB2EFCAABB7B4EC0A9B30CFB82963FB6 | Create Lines From Order | 1 | `on_load_function` | medium | 119 · 3.7 KB | `modules_core/org.openbravo.client.application/web/…/js/procurement/ob-procurement.js` | migrated |
-| 14 | D37588FFC6264BED91FA7611DBFFC679 | Balance Sheet and P&L Structure advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `WebContent/web/com.etendoerp.financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 15 | 56E951BB13A44AFBB642291081613E46 | General Ledger Report Advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 16 | 636EF6F0F8B64E94A8247930569B98CA | Journal Entries Report Advanced | 1 | `onchangefunction` ×2 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 17 | D8E8015B1478473799E47F84796C481C | Trial Balance | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | migrated |
-| 18 | 99E532BA0306450A839F5DE238375238 | Select Invoices and Orders | 1 | `ongridloadfunction` ×1 | medium | 163 · 5.6 KB (2 files) | `WebContent/web/org.openbravo.module.remittance/js/rem_addinvandord_utilities.js` · `ob-rem-utilities.js` ⚠ deploy | migrated |
+| 3 | 71E00A0E964E43AE81C5AFBCDCA5F87C | Valued Stock Report | 1 | `onchangefunction` ×1 | easy | 27 · 0.7 KB | `modules_core/com.etendoerp.reportvaluationstock/web/com.etendoerp.reportvaluationstock/js/etrvs-onchange.js` | qa-passed |
+| 4 | B57A0126F38B428F936FA2B52186EB97 | Consulta de Facturas en Verifactu | 1 | `onchangefunction` ×2 | easy | 41 · 1.0 KB | `WebContent/web/com.etendoerp.verifactu/js/etvfac-organization-info.js` ⚠ deploy | qa-passed |
+| 5 | 45ED6D0400FD42BEA9771C549A9AE8AB | Validate Costing Rule | 1 | `on_load_function`, `clientsidevalidation` | easy | 47 · 1.9 KB | `web/js/validateCostingRuleProcess.js` | qa-passed |
+| 6 | CC73C4845CDC487395804946EACB225F | Funds Transfer | 1 | `on_load_function`, `onchangefunction` ×1 | easy | 49 · 1.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-fundsTransfer.js` | qa-passed |
+| 7 | 20D69FFD251A481BA75F33538EDFCF76 | VAT Regularization | 1 | `on_load_function`, `ongridloadfunction` ×1 | easy | 57 · 2.0 KB | `WebContent/web/com.etendoerp.vat.regularization/js/etvatr_regularization_utilities.js` ⚠ deploy | qa-passed |
+| 8 | B5C942145F354ABEBC9F16235D80D776 | Set New Currency | 1 | `on_load_function`, `clientsidevalidation` | easy | 64 · 2.8 KB | `web/js/checkAvailableCredit.js` | qa-passed |
+| 9 | 154CB4F9274A479CB38A285E16984539 | Find Transactions to Match | 1,3 | `clientsidevalidation` | medium | 106 · 3.6 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-findTransaction.js` | qa-passed |
+| 10 | C88AB6CBA1694000AFF5706A31B08AE1 | Select Payments Pick and Edit | 1 | `ongridloadfunction` ×1 | medium | 112 · 3.9 KB ³ | `WebContent/web/org.openbravo.module.remittance/js/ob-rem-utilities.js` ⚠ deploy ³ | qa-passed |
+| 11 | EB4C4053F3B94A17A08D1DD7E89CEB7E | Aging Balance Process Definition for Payables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `modules_core/org.openbravo.client.application/web/…/js/utilities/ob-onchange-functions.js` ¹ | qa-passed |
+| 12 | 0D37A9F6109549DEB058373EF2DAEB6A | Aging Balance Process Definition for Receivables | 1 | `onchangefunction` ×5 | medium | 117 · 4.3 KB | `…/js/utilities/ob-onchange-functions.js` ¹ | qa-passed |
+| 13 | AB2EFCAABB7B4EC0A9B30CFB82963FB6 | Create Lines From Order | 1 | `on_load_function` | medium | 119 · 3.7 KB | `modules_core/org.openbravo.client.application/web/…/js/procurement/ob-procurement.js` | qa-passed |
+| 14 | D37588FFC6264BED91FA7611DBFFC679 | Balance Sheet and P&L Structure advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `WebContent/web/com.etendoerp.financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 15 | 56E951BB13A44AFBB642291081613E46 | General Ledger Report Advanced | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 16 | 636EF6F0F8B64E94A8247930569B98CA | Journal Entries Report Advanced | 1 | `onchangefunction` ×2 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 17 | D8E8015B1478473799E47F84796C481C | Trial Balance | 1 | `onchangefunction` ×1 | medium | 124 · 4.2 KB (4 files) | `…/financial.reports.advanced/js/etfra-*.js` ⚠ deploy ² | qa-passed |
+| 18 | 99E532BA0306450A839F5DE238375238 | Select Invoices and Orders | 1 | `ongridloadfunction` ×1 | medium | 163 · 5.6 KB (2 files) | `WebContent/web/org.openbravo.module.remittance/js/rem_addinvandord_utilities.js` · `ob-rem-utilities.js` ⚠ deploy | qa-passed |
 | 19 | B7B1D4F53D4249C5A10D3AD0865D909F | Manage PickingList Action | 3 |  | medium | 173 · 5.6 KB | `WebContent/web/org.openbravo.warehouse.pickinglist/js/OBWPL_Process.js` ⚠ deploy ⁴ | blocked |
-| 20 | 60F1E2DEB1B544908CDD4CF99ACA80EB | Etendo Payment Execution | 1,2 | `onchangefunction` ×2 | medium | 178 · 5.1 KB (2 files) | `modules_core/com.etendoerp.advpaymentmngt/web/com.etendoerp.advpaymentmngt/js/received_in-paid_out-onchange.js` · `…/js/payment-action-popup.js` (signal 2: `EAPM_Popup`) | migrated |
-| 21 | A5A9B914DEAF4C16B028C9D8A4F39A6F | Create Inverse document for Invoice | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/processRecords.js` | migrated |
-| 22 | B4A21A617AD64137BF8C9A6770F65AD2 | Create Inverse document for Order | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁵ |
-| 23 | 8DF818E471394C01A6546A4AB7F5E529 | Process Orders | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁵ |
-| 24 | 33338B1F2C4F499EBA4F5547BE0B2A4E | Process Shipment | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁶ |
-| 25 | 272C8D38EF3245BF882E623CE92AB4E7 | Process Invoices | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | migrated ⁷ |
-| 26 | DF7F70B82C514F639F06495E0B818A53 | Add Credit Payments | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 205 · 6.3 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addpayments.js` ⚠ deploy | migrated |
-| 27 | C4265E27C8134096B49DFBF69369DFC6 | Service Order Line Relation Pick and Edit | 1 | `on_load_function`, `ongridloadfunction` ×1 | medium | 206 · 10.7 KB | `web/js/productServices.js` | migrated ⁸ |
-| 28 | 9C260D0E9C054A6F88AFC8E3B23A0E9A | Add Invoices | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 215 · 6.5 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addinvoices.js` ⚠ deploy | migrated |
-| 29 | E68790A7B65F4D45AB35E2BAE34C1F39 | Add Transaction | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×7 | medium | 216 · 6.2 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-addTransaction.js` | migrated ¹¹ |
+| 20 | 60F1E2DEB1B544908CDD4CF99ACA80EB | Etendo Payment Execution | 1,2 | `onchangefunction` ×2 | medium | 178 · 5.1 KB (2 files) | `modules_core/com.etendoerp.advpaymentmngt/web/com.etendoerp.advpaymentmngt/js/received_in-paid_out-onchange.js` · `…/js/payment-action-popup.js` (signal 2: `EAPM_Popup`) | qa-passed |
+| 21 | A5A9B914DEAF4C16B028C9D8A4F39A6F | Create Inverse document for Invoice | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `modules_core/com.smf.jobs.defaults/web/com.smf.jobs.defaults/processRecords.js` | qa-passed |
+| 22 | B4A21A617AD64137BF8C9A6770F65AD2 | Create Inverse document for Order | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁵ |
+| 23 | 8DF818E471394C01A6546A4AB7F5E529 | Process Orders | 1 | `on_load_function` | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁵ |
+| 24 | 33338B1F2C4F499EBA4F5547BE0B2A4E | Process Shipment | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁶ |
+| 25 | 272C8D38EF3245BF882E623CE92AB4E7 | Process Invoices | 1 | `on_load_function`, `onchangefunction` ×1 | medium | 192 · 6.6 KB | `…/com.smf.jobs.defaults/processRecords.js` | qa-passed ⁷ |
+| 26 | DF7F70B82C514F639F06495E0B818A53 | Add Credit Payments | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 205 · 6.3 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addpayments.js` ⚠ deploy | qa-passed |
+| 27 | C4265E27C8134096B49DFBF69369DFC6 | Service Order Line Relation Pick and Edit | 1 | `on_load_function`, `ongridloadfunction` ×1 | medium | 206 · 10.7 KB | `web/js/productServices.js` | qa-passed ⁸ |
+| 28 | 9C260D0E9C054A6F88AFC8E3B23A0E9A | Add Invoices | 1 | `on_load_function`, `clientsidevalidation`, `ongridloadfunction` ×2 | medium | 215 · 6.5 KB | `WebContent/web/org.openbravo.financial.bpsettlement/js/ob-obfbps-addinvoices.js` ⚠ deploy | qa-passed |
+| 29 | E68790A7B65F4D45AB35E2BAE34C1F39 | Add Transaction | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×7 | medium | 216 · 6.2 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-addTransaction.js` | qa-passed ¹¹ |
 | 30 | A832A5DA28FB4BB391BDE883E928DFC5 | Open Close Periods | 3 |  | medium | 256 · 7.4 KB | `web/js/periodControlStatus.js` | component ⁹ |
-| 31 | FE3A8C134D41488DB3A69837BD54B56A | Manage Variants | 1 | `ongridloadfunction` ×1 | medium | 322 · 10.9 KB | `web/js/productCharacteristicsProcess.js` | migrated |
-| 32 | 86F0B1EBE2BC48E3ACF458768D14CC99 | Match Statement | 1 | `on_load_function`, `clientsidevalidation`, `on_refresh_function` | medium | 377 · 11.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-matchStatement.js` | migrated ¹² |
-| 33 | A2C19D0EF6594D14A64BC62E99A89CC3 | RFC/RTV HQL Pick and Edit Lines | 1 | `on_load_function`, `em_obuiapp_selection` ×2, `em_obuiapp_validator` ×2 | medium | 470 · 14.5 KB | `modules_core/org.openbravo.client.application/web/…/js/return-material/ob-return-material.js` | migrated ¹⁰ |
+| 31 | FE3A8C134D41488DB3A69837BD54B56A | Manage Variants | 1 | `ongridloadfunction` ×1 | medium | 322 · 10.9 KB | `web/js/productCharacteristicsProcess.js` | qa-passed |
+| 32 | 86F0B1EBE2BC48E3ACF458768D14CC99 | Match Statement | 1 | `on_load_function`, `clientsidevalidation`, `on_refresh_function` | medium | 377 · 11.9 KB | `…/org.openbravo.advpaymentmngt/js/ob-aprm-matchStatement.js` | qa-passed ¹² |
+| 33 | A2C19D0EF6594D14A64BC62E99A89CC3 | RFC/RTV HQL Pick and Edit Lines | 1 | `on_load_function`, `em_obuiapp_selection` ×2, `em_obuiapp_validator` ×2 | medium | 470 · 14.5 KB | `modules_core/org.openbravo.client.application/web/…/js/return-material/ob-return-material.js` | qa-passed ¹⁰ |
 | 34 | 50D2EB7B24B44EA39C4735AC51CA8E0A | Validate Barcode Action | 3 |  | hard | 714 · 24.3 KB | `WebContent/web/org.openbravo.warehouse.pickinglist/js/OBWPL_ValidateComponent.js` ⚠ deploy | component |
 | 35 | 71DEE8098CE74C939575FF57609952CC | Validate Barcode Action | 3 |  | hard | 1033 · 31.6 KB | `modules/org.openbravo.warehouse.packing/web/org.openbravo.warehouse.packing/js/OBWPACK_PackingComponent.js` | component |
 | 36 | 83AD8A78FB1C4EDBB4A222A276498938 | Manage Packing Action | 3 |  | hard | 1201 · 36.9 KB (2 files) | `…/warehouse.packing/js/OBWPACK_PackingComponent.js` · `OBWPACK_Process.js` | component |
-| 37 | 9BED7889E1034FE68BD85D5D16857320 | Add Payment | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×13, `ongridloadfunction` ×3 | hard | 1935 · 63.2 KB | `modules_core/org.openbravo.advpaymentmngt/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js` | migrated ¹³ |
+| 37 | 9BED7889E1034FE68BD85D5D16857320 | Add Payment | 1 | `on_load_function`, `clientsidevalidation`, `onchangefunction` ×13, `ongridloadfunction` ×3 | hard | 1935 · 63.2 KB | `modules_core/org.openbravo.advpaymentmngt/web/org.openbravo.advpaymentmngt/js/ob-aprm-addPayment.js` | qa-passed ¹³ |
 
 **Notes:**
 - ¹ `ob-onchange-functions.js` is a **shared core utilities** file; for Aging Balance only the
@@ -635,7 +598,7 @@ work in Classic either, so no migration is planned (no code emitted, and none wi
 | 48 | EC673C215BAD4B13875323085B07F95D | Open Swagger | AR-2 | `OB.ETAPI.swagger.openSwagger` | `…/com.etendoerp.openapi/js/etapi-swagger.js` | migrated |
 | 49 | DDADF2E25EEF444A80208E681EFF24CD | Get Token | AR-2 | `OB.ETRX.oAuthToken.getToken` | `…/etendorx/js/oAuthToken/ETRX_GetToken.js` | migrated ² |
 | 50 | 3B85498FECA646F19AD0E5D416C36776 | GetMiddlewareToken | AR-2 | `OB.ETRX.middlewareToken.getMiddlewareToken` | `…/etendorx/js/oAuthToken/ETRX_GetMiddlewareToken.js` | **migrated** ³ |
-| 51 | F355D9A73F554AF5860A532D92C167EC | ApproveGoogleDoc | AR-2 | `OB.ETRX.approveGoogleDoc` | `…/etendorx/js/approveGoogleDoc-picker.js` → `google-picker.js` | **wont-migrate** ⁴ |
+| 51 | F355D9A73F554AF5860A532D92C167EC | ApproveGoogleDoc | AR-2 | `OB.ETRX.approveGoogleDoc` | `…/etendorx/js/approveGoogleDoc-picker.js` → `google-picker.js` | **migrated** (2026-12-09, `newui/ETRX_ApproveGoogleDoc.js`; superseded ⁴) |
 | 52 | A832A5DA28FB4BB391BDE883E928DFC5 | Open Close Periods | AR-3 | `OB.OpenClose.openClose` | `web/js/periodControlStatus.js` | migrated ⁵ |
 | 53 | 7DC2C8DC186B4C1DB18E147911950861 | UpdateInvariants | AR-3 | `OB.ProductCharacteristics.updateInvariants` | `web/js/productCharacteristicsProcess.js` | migrated ⁶ |
 | 54 | C4043A216BD7429BB4D77469E7886BAA | Create Packing | AR-4 | `OB.OBWPACK.Process.create` | `…/warehouse.packing/js/OBWPACK_Process.js` | migrated ⁷ |
@@ -706,7 +669,7 @@ work in Classic either, so no migration is planned (no code emitted, and none wi
 - ⁹ `onProcess` only, no `onLoad`, and zero parameters → an **empty dialog plus an Execute click**. Fixed
   by adding the one-line `em_etmeta_onload = () => ({ type: "directExecute" })`.
 - ¹⁰ **The sharpest finding of the review.** Both were authored against `{ type: "directExecute" }` and
-  `{ type: "openUrl" }` — documented in `docs/features/process-execution/ad-fields-onload-onprocess.md`
+  `{ type: "openUrl" }` — documented in [`new-javascript-code.md`](./new-javascript-code.md)
   but **never implemented** (`git log --all -S"directExecute" -- packages/` → 0 commits). They were inert
   in production. Both mechanisms were implemented as part of this work; the stored code is correct and
   unchanged. Their popups will normally be blocked (direct-execute fires from an effect, and they await
@@ -1111,12 +1074,6 @@ These two exercise a path none of the 10 picks cover, so they are required:
   verifactu, vat.regularization, remittance, pickinglist): clone their source to access the
   original `.js` before migrating.
 - **Review the `dist.js` bundles** of §7 to confirm which carry migratable classic process logic.
-- **Target schema is now complete** (six fields, see §4.4 mapping table): no further design
-  decisions blocking the migration. Per-parameter entry points live in
-  `em_etmeta_on_parameter_change` / `em_etmeta_on_grid_load`; shared helpers in
-  `em_etmeta_payscript_logic`; lifecycle hooks in `em_etmeta_onload` / `em_etmeta_onprocess` /
-  `em_etmeta_on_refresh`.
-
 ---
 
 ## Updates
@@ -1225,3 +1182,109 @@ Scope kept to `id`/`name`/`userName` deliberately — a full-ERP grep of Defined
 (pending manual QA) — see the report's `## Updates`. `3B85498FECA646F19AD0E5D416C36776`
 (GetMiddlewareToken, #50) shares the same `OB.User.id` read; it stayed `blocked` on its other defects
 at the time, and was migrated on 2026-08-19 through the custom-component path (note ³).
+
+### 2026-12-09 — ETC-86 manual test campaign: 31 processes `qa-passed`
+
+**Context.** In ETC-86 the client logic of the §6 processes moved out of the `em_etmeta_*` columns into **one
+`newui/` file per Classic file**, inside each module (`web/<module>/newui/*.js`, listed by its
+`newui/manifest.json` and served by `meta/ui-extensions`). Each file adapts its Classic counterpart and keeps the
+function names the Application Dictionary references, so the platform binds them by their Classic name. The
+target described in §1 and §4 (the six `em_etmeta_*` columns) is therefore superseded for these processes; which
+of those columns are dropped is still to be decided. The platform contract is in
+[`new-javascript-code.md`](./new-javascript-code.md).
+
+**Campaign.** 75 manual cases, run on `etendodev` (F&B International Group Admin) against Classic, between
+2026-12-03 and 2026-12-09. All 75 passed in the end:
+
+| Block | Cases | What they cover |
+|---|---|---|
+| Platform | 7 | Loading of the module files: once at login, revalidation (304), logout/login, a deployed change, a file with a syntax error, a role without System/Client access, an unbound function name |
+| Reports | 14 | Parameter change functions by Classic name: Valued Stock, Aging (payables/receivables), Etendo Payment Execution, Verifactu, Journal Entries / General Ledger / Balance Sheet and P&L advanced, Trial Balance |
+| `com.smf.jobs.defaults` / intercompany | 7 | Process Orders / Shipment / Invoices (onLoad, document action), Create Invoices from Orders, Create Inverse document |
+| Core Pick & Execute | 16 | Create Lines From Order, Manage Variants, RFC/RTV lines (return reason, quantity validator), Service Order Line Relation, Validate Costing Rule, Set New Currency |
+| APRM | 18 | Add Payment (distribution, transaction type change, payment method filter, G/L items, sections, focus, select all), Add Transaction, Find Transactions, Funds Transfer, Match Statement |
+| Bundles | 13 | Generate Bank Payment (PSD2), Add Credit Payments / Add Invoices (settlement), Select Payments / Select Invoices and Orders (remittance), VAT Regularization |
+
+The case-by-case log (steps, data and result) is kept outside the repository, in the ETC-86 test log. The
+processes of the blocks above are marked `qa-passed` in §6 (31 rows). Not covered: Clone (`invalid`), Manage
+PickingList Action (`blocked`) and the four warehouse/manual `component` rows.
+
+**Defects found and fixed during the campaign.** Every fix is generic (Classic parity of the platform) or an
+adaptation of the process file, with unit tests; the ones in core flows also have a Playwright case.
+
+| Case | Defect | Fix |
+|---|---|---|
+| A7 (Add Payment) | Expected Payment and the totals differed from Classic when an invoice shared the document number of the launching record | The launching record is matched by id only (`findMatchingRecord`); Playwright PRCk |
+| A10 (Match Statement) | The matching algorithm never ran: the launching tab context carried display data and Tomcat rejected the URL (400) | `sourceView.getContextInfo()` leaves out display data, as Classic |
+| B12 (Select Invoices and Orders) | Editing Real Payment did not update Total Count | Column functions are found by the field key the grid uses, not only by `hqlName` (HQL-based tables) |
+| A13 (Add Payment) | Changing Transaction Type kept the edited amounts; Classic shows the reselected documents with amount 0 | `transformData` reads the grid of the script scope; rows emptied while a request is in flight are not a delivery; the process file keeps the server amount (decided: as Classic) |
+| A15 (Add Payment G/L items) | Received In and Paid Out could both be non-zero | Classic grid edit item (`item.columnName` = DB column, `item.rowNum`); the row being added is visible to scripts; a script's `setEditValue` also writes the DB column; Playwright PRCk |
+| A16 (Add Payment) | The G/L Items section did not open expanded | Rows delivered selected are the grid's selection when `onGridLoad` runs |
+| A17 (Add Payment) | Focus on Actual Payment redistributed 0 when the field was left | A focused numeric field shows a value set before the user types, so leaving it is not a change; focus back on Actual Payment as Classic; Playwright PRCk |
+
+**Decisions recorded.** Fixes of Classic bugs kept on purpose (Classic resets `OB.ETFRA` when it loads each file of
+the financial reports module, so there only Trial Balance works; the New UI runs all four). Add Payment keeps
+Classic's visible behavior on a transaction type change (amounts back to 0) even though Classic's code intends
+to redistribute them.
+
+**Open items found, not part of ETC-86.** The Organization selector of a process opened from a record offers
+only the organization chosen in the process instead of the ones of the record (case A2; a separate task). The
+`com.etendoerp.advanced.bpsettlement` module, which replaces functions of Add Payment with its own Classic
+versions, has no `newui/` adaptation yet, so its "Amount on Invoices Settlement" total stays empty in the New UI.
+Other observations (numeric entry over a grouped amount, selected rows hidden by a grid filter, the nested "+" of
+Payment in Add Transaction, a confirmed new G/L row, three flaky Playwright specs) were reviewed and are not
+defects.
+
+**Automated coverage.** The core process specs (PRC\*, FIN\*, SAL\*, PRO\*, FRM\*) run against `etendobase2`
+after each fix: 78 of 80 pass; the two failures are flaky specs that also fail before ETC-86.
+
+### 2026-12-09 — ETC-86 scope widened: every bundle process on module files, components included
+
+**Context.** ETC-86 was widened so that, at its end, all the process JavaScript of every module Etendo distributes
+lives in `newui/` files of its own module. Besides the grid and parameter functions and the Add Payment extension of
+`com.etendoerp.advanced.bpsettlement`, two more groups moved:
+
+| Group | Processes | How |
+|---|---|---|
+| Processes that depended on `em_etmeta_*` | Open Close Periods, Recalculate Role Permissions, Update Invariants, Add Multiple Payments (core); Open Swagger (OpenAPI); Connect / Reconnect Account (PSD2); Get Token (EtendoRX); Assign, Re Assign, Cancel, Process, Close and Movement Line Complete / Reject plus the Pick and Edit quantity validator (Picking List); the seven SII senders | Classic handler names in `newui/` files; their `em_etmeta_*` code was removed from `metadata.template` |
+| Process components | Validate Picking List, Create Packing, Create Packing Header, GetMiddlewareToken (the four `component` rows) | The New UI's own components moved to their modules as module components ([module-components.md](./module-components.md)); `em_etmeta_custom_component` is no longer read |
+
+**Verification.** Picking List was configured on `etendodev` (picking document types, an outbound bin, reserved
+sales orders `ETC86-PL-*`) and its processes were run with real data. The four components were captured before the
+move and after it in fixed states and compared pixel by pixel: the dialogs are identical. GetMiddlewareToken now
+shows the reason the server gives when the providers cannot be loaded (the previous `onLoad` dropped it).
+
+### 2026-12-09 — ApproveGoogleDoc migrated (last bundle process)
+
+The `wont-migrate` decision of note ⁴ is superseded: with module files, opening the picker window, writing into it
+and listening to its `postMessage` are plain browser code, so no platform primitive is needed.
+`newui/ETRX_ApproveGoogleDoc.js` (EtendoRX) adapts `google-picker.js` with three differences, each documented in
+the file:
+
+- the access token comes from the kernel action `GetOAuthTokenActionHandler` of `com.etendoerp.metadata` (new,
+  same answer as the `GetOAuthToken` servlet of EtendoRX, which does not change): the New UI reaches Classic through kernel actions, not through
+  plain servlets;
+- Classic runs the picker with `this = OB.ETRX`, so its window messages never show and the success path throws a
+  `TypeError`; the New UI runs it on the process parameters, so the errors and "file approved" reach the window
+  (decided 2026-12-09: fix);
+- the handler returns a promise that settles when the picker answers or its window is closed.
+
+It still approves nothing, as in Classic (no process endpoint is passed). Testing: the launching field is hidden
+and the picker needs a real Google account, so the error paths are tested by hand with the field shown and a fake
+token, and the success path by simulating the token and the picker in the browser, in both interfaces.
+
+**Verified (2026-12-09, etendodev).** Invalid token: both interfaces show the same error page in the picker window;
+the New UI also shows the error in the window. Picker window closed without a pick: the process ends with no
+message. Success (token and picker simulated in the browser): the New UI shows "File authorized and successfully
+processed"; Classic shows nothing and throws `Cannot read properties of undefined (reading 'messageBar')`. Found on
+the way: a window message with a title and an empty text (Classic `setMessage(type, title, '')`) was dropped by the
+New UI; it now shows its title.
+
+### 2026-12-14 — `EM_ETMETA_*` fields removed
+
+With every process of the distributed modules on module files, the seven fields (`em_etmeta_onload`,
+`em_etmeta_onprocess`, `em_etmeta_on_refresh`, `em_etmeta_payscript_logic`, `em_etmeta_custom_component`,
+`em_etmeta_on_parameter_change`, `em_etmeta_on_grid_load`) were dropped from the dictionary, together with the code
+that read them and the PayScript engine. A hook is bound by its Classic name or by its identifier under `OB.NewUI`.
+`em_etmeta_icon` (menu), `em_etmeta_color` (list values) and `em_etmeta_customjs` (grid columns) are not process
+fields and stay.

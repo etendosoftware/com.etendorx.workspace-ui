@@ -59,6 +59,11 @@ export const PRODUCT = {
   VOLLEY_BALL: { id: "D0856C76130B4746A68D40397A62CA74", name: "Volley Ball" },
 } as const satisfies Record<string, SampleRecord>;
 
+/** C_BPartner_Location_ID of sample business partners, for documents a spec creates through the `api` fixture. */
+export const PARTNER_ADDRESS = {
+  VENDOR_B: "4028E6C72959682B01295F40C30002E9",
+} as const;
+
 export const PAYMENT_METHOD = {
   SPAIN_1: { id: "42E87E97974E4B35849A430B8F6F2884", name: "1 (Spain)" },
   SPAIN_4: { id: "BC79E3E914CF471C91AE183FC5311BE7", name: "4 (Spain)" },
@@ -92,6 +97,7 @@ export const CURRENCY_ID = {
 export const DOCUMENT_TYPE = {
   STANDARD_ORDER: { id: "FF8080812C2ABFC6012C2B3BDF4D005A", name: "Standard Order" },
   BANK_STATEMENT_FILE: { id: "FF8080812C2ABFC6012C2B6528F100D2", name: "Bank Statement File" },
+  AR_RECEIPT: { id: "FF8080812C2ABFC6012C2B3BE4970093", name: "AR Receipt" },
 } as const satisfies Record<string, SampleRecord>;
 
 export const ROLE = {
@@ -127,6 +133,8 @@ export const PROCESS_PARAMETER = {
   ADD_TRANSACTION_PAYMENT: "6F1DACE3F9744318948C5A0154FAFEF2",
   /** Business Partner of Add Transaction: a selector with a search popup. */
   ADD_TRANSACTION_BUSINESS_PARTNER: "D58EE6F45C72436DB613C79F5FE8A37C",
+  /** Payment Method of Add Payment: picking the business partner sets it, and the documents are filtered by it. */
+  ADD_PAYMENT_PAYMENT_METHOD: "838EF92641044D038600E4C1B6F1C4CB",
 } as const;
 
 /**
@@ -140,6 +148,8 @@ export const SAMPLE_DOCUMENT = {
   SALES_INVOICE_POSTED: "I/26",
   /** Sales invoice of Customer B, organization Spain, 258.50 pending; no spec pays it. */
   SALES_INVOICE_PENDING_CUSTOMER_B: "I/27",
+  /** Paid purchase invoice of Vendor A, organization Spain, one line: specs copy its header and line, never process it. */
+  PURCHASE_INVOICE_PAID: "10000016",
   /** Accounting period of the sample calendar (Open/Close Period Control). */
   PERIOD_JAN_2011: "Jan-11",
   /** Reconciliation of "Accounting Documents EURO" (July 2011); Reconciliation Details prints it as a PDF. */
@@ -220,6 +230,8 @@ export const FIELD = {
   SALES_ORDER_DESCRIPTION: "1086",
   /** "Add Payment" process button of the Sales Invoice header (multi-record process definition). */
   SALES_INVOICE_ADD_PAYMENT: "AD7C15BA367642AFB471EFAFD768FB2D",
+  /** Modify Payment Plan of APRM in the Payment Plan tab of Sales Invoice: hidden in the dictionary of the core. */
+  SALES_INVOICE_MODIFY_PAYMENT_PLAN: "E5A4BB2A588B41438DE7789A9172F5C7",
   /** "Process Invoices" button of the Sales Invoice header (classic APRM process, one record). */
   SALES_INVOICE_PROCESS_INVOICES: "8B59A07EB4C2475AE040007F010031CA",
   SALES_INVOICE_LINE_PRODUCT: "2996",

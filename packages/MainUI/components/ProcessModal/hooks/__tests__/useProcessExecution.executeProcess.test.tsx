@@ -18,6 +18,7 @@ import { renderHook } from "@testing-library/react";
 import type { ViewData } from "@/utils/processes/definition/scriptProxies";
 import { useProcessExecution } from "../useProcessExecution";
 import { makeParams } from "../testUtils/makeProcessExecutionParams";
+import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
 
 // The onProcess body is driven through executeStringFunction: each test supplies
 // an implementation that exercises `view.executeProcess()` (the actionHandlerCall
@@ -53,7 +54,7 @@ const mockFetchJson = (data: unknown) => {
 /** Params for an onProcess process wired to a Java class (the Set New Currency shape). */
 const makeOnProcessParams = (overrides: Record<string, unknown> = {}) =>
   makeParams({
-    etmetaOnprocess: "async (process, view) => view.executeProcess()",
+    onProcessBody: "async (process, view) => view.executeProcess()",
     javaClassName: HANDLER,
     tab: { id: "TAB-001", window: "WIN-001", entityName: "BusinessPartner" },
     viewData: { windowId: "WIN-001", parentRecord: {} } as ViewData,
@@ -135,7 +136,8 @@ describe("useProcessExecution — view.executeProcess (actionHandlerCall reprodu
 
     // refreshGrid dispatched; the message key is filtered out (handled by the flow).
     expect(executeJSON).toHaveBeenCalledTimes(1);
-    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }]);
+    // As Classic, the actions also get the dialog's view (paramObj._processView).
+    expect(executeJSON).toHaveBeenCalledWith([{ refreshGrid: {} }], null, undefined, expect.any(Object));
   });
 
   it("does not submit when onProcess validation fails (clientSideValidationFail)", async () => {
@@ -248,5 +250,20 @@ describe("useProcessExecution — the server message drives the toast", () => {
         data: expect.objectContaining({ msgTitle: "Recalculation failed" }),
       })
     );
+  });
+
+  it("replaces the message the script showed while it ran with the returned error, as Classic's single bar", async () => {
+    executeStringFunction.mockImplementation(async () => {
+      messageBar.setMessage("warning", "Processing", "Creating payment, please wait...");
+      return { message: { msgType: "error", msgTitle: "ERROR", msgText: "Can't init cipher" } };
+    });
+
+    const setResult = jest.fn();
+    const { result } = renderHook(() => useProcessExecution(makeOnProcessParams({ setResult }) as never));
+    await result.current.handleExecute("DONE");
+    await flushPromises();
+
+    expect(getMessageBarState()).toBeNull();
+    expect(setResult).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: "Can't init cipher" }));
   });
 });

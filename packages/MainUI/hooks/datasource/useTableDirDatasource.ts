@@ -17,7 +17,8 @@
 
 import { useTabContext } from "@/contexts/tab";
 import { logger } from "@/utils/logger";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { registerOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { buildPayloadByInputName } from "@/utils";
 import { FieldName, type ProcessSelectorContext, type UseTableDirDatasourceParams } from "../types";
@@ -94,7 +95,9 @@ export const buildProcessSelectorOverlay = (
   field: Field,
   processContext: ProcessSelectorContext
 ): Record<string, unknown> => {
-  const { processId, values } = processContext;
+  const { processId } = processContext;
+  // The values when the request is built, like Classic reads the form in `prepareDSRequest`.
+  const values = processContext.getValues?.() ?? processContext.values;
   // ProcessParameterMapper sets `field.hqlName = parameter.name` (display
   // name) and `field.columnName = parameter.dBColumnName`. Classic's payload
   // sends the raw dBColumnName, so prefer `columnName` first.
@@ -184,7 +187,7 @@ export const useTableDirDatasource = ({
   // If static options are provided, use them instead of fetching
   const hasStaticOptions = staticOptions !== undefined;
 
-  const { getValues } = useFormContext();
+  const { getValues, control } = useFormContext();
   const { tab, parentTab, parentRecord } = useTabContext();
   const windowId = tab?.window;
   const [records, setRecords] = useState<Record<string, string>[]>(
@@ -197,6 +200,8 @@ export const useTableDirDatasource = ({
   const [searchTerm, setSearchTerm] = useState("");
   const value = useWatch({ name: field.hqlName });
   const fetchInProgressRef = useRef(false);
+  /** The options of the latest response, read by a script that asked for them again (`item.fetchData`). */
+  const lastResponseRef = useRef<Record<string, string>[]>([]);
   /** Latest search typed while another load was running; it runs as soon as that load ends (ETP-6431). */
   const pendingSearchRef = useRef<PendingSearch<typeof value> | null>(null);
   const fetchRef = useRef<FetchOptions<typeof value> | null>(null);
@@ -630,6 +635,7 @@ export const useTableDirDatasource = ({
       }
 
       const responseData = data.response.data;
+      lastResponseRef.current = responseData;
 
       const updateColumns = () => {
         if (data.response?.metadata?.fields) {
@@ -788,6 +794,15 @@ export const useTableDirDatasource = ({
     },
     [fetch, value, searchTerm]
   );
+
+  // A script of the process dialog may ask this selector for its options again (Classic `item.fetchData(callback)`).
+  useEffect(() => {
+    if (!isProcessModal || hasStaticOptions || !control) return;
+    return registerOptionsFetcher(control, field.hqlName, async () => {
+      await fetch(value, true, "");
+      return lastResponseRef.current;
+    });
+  }, [isProcessModal, hasStaticOptions, control, field.hqlName, fetch, value]);
 
   return {
     records,

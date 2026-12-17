@@ -18,7 +18,8 @@ import {
   mergeCurrentValuesIntoParams,
   resolveParentContextId,
   updateLocalRecordFromSelection,
-  resetLocalRecordFields,
+  resolveSelectionUpdate,
+  selectContextRecord,
   applyDynamicKeys,
   buildValidColumnNames,
   applyRecordValues,
@@ -36,13 +37,36 @@ import {
   applyEditToReadStore,
   buildValidatorCandidate,
   shouldRunColumnValidators,
+  identifyGrid,
+  runColumnValidator,
+  selectionSubscriber,
+  addSubscriber,
+  normalizeScriptCriteria,
+  columnOnChangeTargets,
+  withoutRecordIdentity,
+  applyRowsTransform,
+  columnFiltersToValues,
+  valuesToColumnFilters,
+  countSelectionChanges,
+  hasSelectedValidatorErrors,
+  isValidatorError,
+  updateValidatorErrors,
+  updateAllValidatorErrors,
+  mergeLocalRowsEcho,
+  revalidatesAllRows,
+  withoutRowErrors,
+  gridWrapperStateClass,
   applyButtonOwnerViewTabId,
   decideDatasourceSync,
+  classicColumnName,
+  withDbColumnKeys,
+  withSummaryFooters,
+  withFieldDbColumn,
+  seedDeliveredSelection,
+  rowIndexOf,
   publishDeliveredRows,
   syncGridSelectionToLocalRecords,
-  shouldDeferInitialZeroing,
   syncPersistentSelection,
-  buildIsFieldReadOnly,
   findMatchingRecord,
   isFieldVisibleForContext,
 } from "../WindowReferenceGrid";
@@ -116,25 +140,35 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       expect(updateLocalRecordFromSelection(record as any, selection)).toBeNull();
     });
 
-    it("resetLocalRecordFields should reset specific fields", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const reset = resetLocalRecordFields(record as any);
-      expect(reset?.amount).toBe(0);
-      expect(reset?.paymentAmount).toBe(0);
+    it("resolveSelectionUpdate keeps every toggle a script makes in one run", () => {
+      // Add Payment distributes 300 over three invoices: it keeps the first, selects the second and deselects the
+      // third without a render in between. Each toggle starts from the selection the previous one applied.
+      const rendered = { inv1: true };
+      let applied = rendered;
+      applied = resolveSelectionUpdate((prev) => ({ ...prev, inv2: true }), applied);
+      applied = resolveSelectionUpdate((prev) => ({ ...prev, inv3: false }), applied);
+      expect(applied).toEqual({ inv1: true, inv2: true, inv3: false });
+      // Starting from the rendered selection, as before, loses the second invoice.
+      expect(resolveSelectionUpdate((prev) => ({ ...prev, inv3: false }), rendered)).toEqual({
+        inv1: true,
+        inv3: false,
+      });
     });
 
-    it("resetLocalRecordFields should preserve a read-only amount and still zero an editable field", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const isFieldReadOnly = (fieldName: string) => fieldName === "amount";
-      const reset = resetLocalRecordFields(record as any, isFieldReadOnly);
-      expect(reset?.amount).toBe(10); // read-only invoice amount is kept
-      expect(reset?.paymentAmount).toBe(0); // editable field still zeroed
+    it("resolveSelectionUpdate takes a plain selection as it is", () => {
+      expect(resolveSelectionUpdate({ inv9: true }, { inv1: true })).toEqual({ inv9: true });
     });
 
-    it("resetLocalRecordFields should return null when every resettable field is read-only", () => {
-      const record = { id: "1", amount: 10, paymentAmount: 5 };
-      const reset = resetLocalRecordFields(record as any, () => true);
-      expect(reset).toBeNull();
+    it("selectContextRecord puts the record of the context where getSelectedRecords reads it", () => {
+      const cache = new Map<string, any>();
+      const invoice = { id: "INV1", outstandingAmount: 24.64 };
+      const rows = [invoice, { id: "INV2" }];
+      const update = selectContextRecord(cache, invoice as any, rows as any, "order_invoice");
+      expect(Array.from(cache.values())).toEqual([invoice]);
+      expect(update({ credit_to_use: { _selection: [], _allRows: [] } } as any)).toEqual({
+        credit_to_use: { _selection: [], _allRows: [] },
+        order_invoice: { _selection: [invoice], _allRows: rows },
+      });
     });
 
     it("applyDynamicKeys should apply org and client keys", () => {
@@ -232,7 +266,82 @@ describe("WindowReferenceGrid Coverage Tests", () => {
     });
   });
 
+  describe("Classic filter editor values", () => {
+    const COLUMNS = [
+      { id: "Payment Method", header: "Payment Method", hqlName: "paymentMethodName", columnName: "paymentMethodName" },
+    ] as never[];
+
+    it("reads the column filters by field name", () => {
+      expect(columnFiltersToValues([{ id: "Payment Method", value: "Transfer" }], COLUMNS)).toEqual({
+        paymentMethodName: "Transfer",
+      });
+    });
+
+    it("turns filter editor values into column filters, leaving out empty values and unknown fields", () => {
+      expect(valuesToColumnFilters({ paymentMethodName: "Transfer", documentNo: "1000", other: "" }, COLUMNS)).toEqual([
+        { id: "Payment Method", value: "Transfer" },
+      ]);
+    });
+  });
+
+  describe("applyRowsTransform (Classic transformData)", () => {
+    const ROWS = [{ id: "B,A" }] as EntityData[];
+
+    it("passes copies of the delivered rows through the script's transform", () => {
+      const transformed = applyRowsTransform((rows) => {
+        rows[0].id = "A,B";
+        return rows;
+      }, ROWS);
+      expect(transformed).toEqual([{ id: "A,B" }]);
+      expect(ROWS[0].id).toBe("B,A");
+    });
+
+    it("keeps the rows when there is no transform, it fails or it returns no list", () => {
+      expect(applyRowsTransform(undefined, ROWS)).toBe(ROWS);
+      expect(
+        applyRowsTransform(() => {
+          throw new Error("boom");
+        }, ROWS)
+      ).toBe(ROWS);
+      expect(applyRowsTransform(() => undefined as never, ROWS)).toBe(ROWS);
+    });
+  });
+
+  describe("withoutRecordIdentity (Classic newFn values)", () => {
+    it("drops the identity of a copied row, so the grid takes it as new", () => {
+      expect(withoutRecordIdentity({ id: "R-1", _identifier: "Row", glitem: "G", paidOut: 0 })).toEqual({
+        glitem: "G",
+        paidOut: 0,
+      });
+    });
+
+    it("gives no values for anything but an object", () => {
+      expect(withoutRecordIdentity(undefined)).toBeUndefined();
+      expect(withoutRecordIdentity("x")).toBeUndefined();
+    });
+  });
+
+  describe("countSelectionChanges", () => {
+    it("counts the rows added and removed", () => {
+      expect(countSelectionChanges(new Set(["1", "2"]), new Set(["2", "3", "4"]))).toBe(3);
+      expect(countSelectionChanges(new Set(["1"]), new Set(["1"]))).toBe(0);
+    });
+  });
+
   describe("fireSelectionToggle", () => {
+    it("tells the subscribers whether the toggle is part of a change of several rows", () => {
+      const subscriber = jest.fn();
+      const record = { id: "1" } as EntityData;
+
+      fireSelectionToggle([subscriber], record, true, jest.fn(), { bulk: true });
+      fireSelectionToggle([subscriber], record, false, jest.fn());
+
+      expect(subscriber.mock.calls).toEqual([
+        [record, true, { bulk: true }],
+        [record, false, { bulk: false }],
+      ]);
+    });
+
     it("commits the values a subscriber wrote on the row, as a Classic selection function", () => {
       const record = { id: "1", pending: 2, receiving: null } as unknown as EntityData;
       const commit = jest.fn();
@@ -268,7 +377,7 @@ describe("WindowReferenceGrid Coverage Tests", () => {
         commit
       );
 
-      expect(second).toHaveBeenCalledWith(record, false);
+      expect(second).toHaveBeenCalledWith(record, false, { bulk: false });
       expect(commit).not.toHaveBeenCalled();
     });
   });
@@ -288,18 +397,12 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       expect(changed).toBe(true);
     });
 
-    it("resets amount to 0 when non-zero", () => {
-      const record = { id: "1", amount: 50 } as EntityData;
+    it("keeps amount and paymentAmount: they go back to the delivered values, as Classic discardEdits", () => {
+      const record = { id: "1", amount: 50, paymentAmount: 75 } as EntityData;
       const { updated, changed } = buildDeselectedRecord(record);
-      expect(updated.amount).toBe(0);
-      expect(changed).toBe(true);
-    });
-
-    it("resets paymentAmount to 0 when non-zero", () => {
-      const record = { id: "1", paymentAmount: 75 } as EntityData;
-      const { updated, changed } = buildDeselectedRecord(record);
-      expect(updated.paymentAmount).toBe(0);
-      expect(changed).toBe(true);
+      expect(changed).toBe(false);
+      expect(updated.amount).toBe(50);
+      expect(updated.paymentAmount).toBe(75);
     });
 
     it("does not mutate record when all fields are already reset", () => {
@@ -309,31 +412,12 @@ describe("WindowReferenceGrid Coverage Tests", () => {
       expect(updated).toEqual(record);
     });
 
-    it("resets all payment fields at once", () => {
+    it("resets the selection fields at once and leaves the amounts", () => {
       const record = { id: "1", obSelected: true, payment: 10, amount: 20, paymentAmount: 30 } as EntityData;
       const { updated, changed } = buildDeselectedRecord(record);
       expect(changed).toBe(true);
       expect(updated.obSelected).toBe(false);
       expect(updated.payment).toBe(0);
-      expect(updated.amount).toBe(0);
-      expect(updated.paymentAmount).toBe(0);
-    });
-
-    it("preserves a read-only amount and still zeroes an editable paymentAmount", () => {
-      const record = { id: "1", obSelected: true, amount: 20, paymentAmount: 30 } as EntityData;
-      const isFieldReadOnly = (field: string) => field === "amount";
-      const { updated, changed } = buildDeselectedRecord(record, isFieldReadOnly);
-      expect(changed).toBe(true);
-      expect(updated.obSelected).toBe(false);
-      expect(updated.amount).toBe(20);
-      expect(updated.paymentAmount).toBe(0);
-    });
-
-    it("does not zero any amount field when every field is read-only (obSelected still clears)", () => {
-      const record = { id: "1", obSelected: true, amount: 20, paymentAmount: 30 } as EntityData;
-      const { updated, changed } = buildDeselectedRecord(record, () => true);
-      expect(changed).toBe(true);
-      expect(updated.obSelected).toBe(false);
       expect(updated.amount).toBe(20);
       expect(updated.paymentAmount).toBe(30);
     });
@@ -418,19 +502,15 @@ describe("syncGridSelectionToLocalRecords", () => {
     expect(updated[0].amount).toBe(50);
   });
 
-  it("resets amount and paymentAmount for records not present in externalSelection", () => {
+  it("keeps the amounts of records not present in externalSelection, as Classic", () => {
     const setLocalRecords = jest.fn();
     const localRecords = [makeRecord({ id: "2", amount: 100, paymentAmount: 20 })];
     syncGridSelectionToLocalRecords([], localRecords, setLocalRecords);
-    expect(setLocalRecords).toHaveBeenCalledTimes(1);
-    const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
-    expect(updated[0].amount).toBe(0);
-    expect(updated[0].paymentAmount).toBe(0);
+    expect(setLocalRecords).not.toHaveBeenCalled();
   });
 
   it("does not call setLocalRecords when nothing changed", () => {
     const setLocalRecords = jest.fn();
-    // Record already at default zeroed values — resetLocalRecordFields returns null (no change)
     const localRecords = [makeRecord({ id: "1", amount: 0, paymentAmount: 0, obSelected: false })];
     syncGridSelectionToLocalRecords([], localRecords, setLocalRecords);
     expect(setLocalRecords).not.toHaveBeenCalled();
@@ -453,41 +533,9 @@ describe("syncGridSelectionToLocalRecords", () => {
     expect(setLocalRecords).toHaveBeenCalledTimes(1);
     const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
     expect(updated[0].amount).toBe(30);
-    // record id=2 not in selection → reset amount/paymentAmount
-    expect(updated[1].amount).toBe(0);
-    expect(updated[1].paymentAmount).toBe(0);
-  });
-
-  it("keeps a read-only amount on unselected rows while zeroing the editable field", () => {
-    const setLocalRecords = jest.fn();
-    const localRecords = [makeRecord({ id: "2", amount: 100, paymentAmount: 20 })];
-    const isFieldReadOnly = (fieldName: string) => fieldName === "amount";
-    syncGridSelectionToLocalRecords([], localRecords, setLocalRecords, isFieldReadOnly);
-    expect(setLocalRecords).toHaveBeenCalledTimes(1);
-    const updated = setLocalRecords.mock.calls[0][0] as EntityData[];
-    expect(updated[0].amount).toBe(100); // read-only invoice amount preserved
-    expect(updated[0].paymentAmount).toBe(0); // editable field still zeroed
-  });
-});
-
-describe("shouldDeferInitialZeroing", () => {
-  const preSelected = [{ id: "1", amount: 100, obSelected: true }] as EntityData[];
-  const notSelected = [{ id: "1", amount: 100, obSelected: false }] as EntityData[];
-
-  it("defers the initial empty pass while a backend pre-selected row is pending", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [], false)).toBe(true);
-  });
-
-  it("does not defer once a real (non-empty) selection has arrived", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [{ id: "1" }], false)).toBe(false);
-  });
-
-  it("does not defer after reconciliation (later updates behave normally)", () => {
-    expect(shouldDeferInitialZeroing(preSelected, [], true)).toBe(false);
-  });
-
-  it("does not defer when no row is pre-selected (no regression for plain grids)", () => {
-    expect(shouldDeferInitialZeroing(notSelected, [], false)).toBe(false);
+    // record id=2 not in selection keeps its values
+    expect(updated[1].amount).toBe(99);
+    expect(updated[1].paymentAmount).toBe(5);
   });
 });
 
@@ -554,9 +602,9 @@ describe("buildDiscardedEdits", () => {
     });
   });
 
-  it("leaves the amount fields and the selection flag to the deselect reset", () => {
+  it("gives back the delivered amount and leaves the selection fields to the deselect reset", () => {
     const current: EntityData = { ...delivered, amount: 5, payment: 5, obSelected: false };
-    expect(buildDiscardedEdits(current, delivered)).toBeNull();
+    expect(buildDiscardedEdits(current, delivered)).toEqual({ amount: 0 });
   });
 
   it("restores nothing for an unedited row or a row that was never delivered", () => {
@@ -687,6 +735,21 @@ describe("decideDatasourceSync", () => {
     expect(decision.signature).toBe(signature);
   });
 
+  it("does not take the rows emptied for a request in flight as a delivery, and resets the signature", () => {
+    const signature = JSON.stringify([row("1")]);
+    const waiting = decideDatasourceSync([], true, signature, true);
+    expect(waiting.shouldSync).toBe(false);
+
+    const arrived = decideDatasourceSync([row("1")], true, waiting.signature, false);
+    expect(arrived.shouldSync).toBe(true);
+    expect(arrived.signature).toBe(signature);
+  });
+
+  it("syncs an empty result set once its request completed", () => {
+    const decision = decideDatasourceSync([], true, JSON.stringify([row("1")]), false);
+    expect(decision.shouldSync).toBe(true);
+  });
+
   it("treats undefined records as an empty array", () => {
     const decision = decideDatasourceSync(undefined, true, "");
     expect(decision.shouldSync).toBe(true);
@@ -694,53 +757,40 @@ describe("decideDatasourceSync", () => {
   });
 });
 
-describe("buildIsFieldReadOnly", () => {
-  it("returns true only for fields flagged read-only in the map", () => {
-    const isFieldReadOnly = buildIsFieldReadOnly({ amount: true, paymentAmount: false });
-    expect(isFieldReadOnly("amount")).toBe(true);
-    expect(isFieldReadOnly("paymentAmount")).toBe(false);
-    expect(isFieldReadOnly("unknown")).toBe(false);
-  });
-
-  it("treats every field as editable when the map is missing or empty", () => {
-    expect(buildIsFieldReadOnly(undefined)("amount")).toBe(false);
-    expect(buildIsFieldReadOnly({})("amount")).toBe(false);
-  });
-});
-
 describe("findMatchingRecord", () => {
   it("returns undefined for an empty array", () => {
-    expect(findMatchingRecord([], "id1", undefined)).toBeUndefined();
+    expect(findMatchingRecord([], "id1")).toBeUndefined();
   });
 
   it("returns undefined for null/undefined rawRecords", () => {
-    expect(findMatchingRecord(null as unknown as never[], "id1", undefined)).toBeUndefined();
-    expect(findMatchingRecord(undefined as unknown as never[], "id1", undefined)).toBeUndefined();
+    expect(findMatchingRecord(null as unknown as never[], "id1")).toBeUndefined();
+    expect(findMatchingRecord(undefined as unknown as never[], "id1")).toBeUndefined();
   });
 
   it("matches by r.id", () => {
     const records = [{ id: "abc" }, { id: "xyz" }];
-    expect(findMatchingRecord(records, "abc", undefined)).toEqual({ id: "abc" });
+    expect(findMatchingRecord(records, "abc")).toEqual({ id: "abc" });
   });
 
   it("matches by r.order", () => {
     const records = [{ id: "1", order: "ORD-001" }];
-    expect(findMatchingRecord(records, "ORD-001", undefined)).toEqual({ id: "1", order: "ORD-001" });
+    expect(findMatchingRecord(records, "ORD-001")).toEqual({ id: "1", order: "ORD-001" });
   });
 
   it("matches by r.c_order_id._identifier (edge case)", () => {
     const records = [{ id: "1", c_order_id: { _identifier: "SO-999" } }];
-    expect(findMatchingRecord(records, "SO-999", undefined)).toBeDefined();
+    expect(findMatchingRecord(records, "SO-999")).toBeDefined();
   });
 
-  it("matches by r.documentNo when contextDocNo is provided", () => {
-    const records = [{ id: "1", documentNo: "DOC-42" }];
-    expect(findMatchingRecord(records, undefined, "DOC-42")).toEqual({ id: "1", documentNo: "DOC-42" });
+  it("never matches a row by its document number, which another document type may share (Classic selects by id)", () => {
+    const records = [{ id: "1", documentNo: "1000380", invoiceNo: "1000380", salesOrderNo: "1000380" }];
+    expect(findMatchingRecord(records, undefined)).toBeUndefined();
+    expect(findMatchingRecord(records, "1000380")).toBeUndefined();
   });
 
-  it("returns undefined when neither parentContextId nor contextDocNo match any record", () => {
+  it("returns undefined when no record matches the context id", () => {
     const records = [{ id: "1", documentNo: "DOC-1" }];
-    expect(findMatchingRecord(records, "NOPE", "NOPE")).toBeUndefined();
+    expect(findMatchingRecord(records, "NOPE")).toBeUndefined();
   });
 });
 
@@ -921,6 +971,166 @@ describe("isFieldVisibleForContext", () => {
     });
   });
 
+  describe("normalizeScriptCriteria", () => {
+    const criterion = { fieldName: "expectedDate", operator: "lessOrEqual", value: "2026-12-31" };
+
+    it("takes the criteria of a Classic advanced criteria, a list or a single criterion", () => {
+      expect(normalizeScriptCriteria({ operator: "and", criteria: [criterion] })).toEqual([criterion]);
+      expect(normalizeScriptCriteria([criterion])).toEqual([criterion]);
+      expect(normalizeScriptCriteria(criterion)).toEqual([criterion]);
+    });
+
+    it("has no criteria for an empty value", () => {
+      expect(normalizeScriptCriteria(null)).toEqual([]);
+    });
+
+    it("drops Classic's dummy criterion, which only forced a new request", () => {
+      const dummy = { fieldName: "_dummy", operator: "iEquals", value: 1 };
+      expect(normalizeScriptCriteria({ operator: "and", criteria: [criterion, dummy] })).toEqual([criterion]);
+      expect(normalizeScriptCriteria(dummy)).toEqual([]);
+    });
+  });
+
+  describe("column validator errors (Classic: the value is kept and the cell marked)", () => {
+    it("marks a rejected column and clears it once a later value is accepted", () => {
+      const marked = updateValidatorErrors(new Map(), "R-1", { amount: false });
+      expect(isValidatorError(marked, "R-1", "amount")).toBe(true);
+      expect(isValidatorError(marked, "R-1", "discount")).toBe(false);
+
+      const cleared = updateValidatorErrors(marked, "R-1", { amount: true });
+      expect(cleared.has("R-1")).toBe(false);
+    });
+
+    it("validates every row at once, as Classic validateRows: a row completed by another one is cleared", () => {
+      const errors = new Map([["R-1", new Set(["outstanding"])]]);
+      const results = new Map([
+        ["R-1", { outstanding: true }],
+        ["R-2", { outstanding: false }],
+      ]);
+      const updated = updateAllValidatorErrors(errors, results);
+      expect(isValidatorError(updated, "R-1", "outstanding")).toBe(false);
+      expect(isValidatorError(updated, "R-2", "outstanding")).toBe(true);
+      expect(updateAllValidatorErrors(errors, new Map())).toBe(errors);
+    });
+
+    it("keeps the user's edits when the datasource echoes a row added or removed in the grid", () => {
+      const edited = { id: "R-1", outstanding: 50 };
+      const added = { id: "NEW", outstanding: 34.99, _locallyAdded: true };
+      const delivered = [added, { id: "R-1", outstanding: 84.99 }];
+      expect(mergeLocalRowsEcho(delivered, [edited])).toEqual([added, edited]);
+      // A removed row is gone from both: the rest keep their edits.
+      expect(mergeLocalRowsEcho([{ id: "R-1", outstanding: 84.99 }], [edited])).toEqual([edited]);
+    });
+
+    it("validates all rows again only in grids where rows can be added or removed (Classic neverValidate)", () => {
+      expect(revalidatesAllRows({ obuiappCanAdd: true })).toBe(true);
+      expect(revalidatesAllRows({ obuiappCanDelete: true })).toBe(true);
+      expect(revalidatesAllRows({ obuiappCanAdd: false, obuiappCanDelete: false })).toBe(false);
+      expect(revalidatesAllRows()).toBe(false);
+    });
+
+    it("returns the same map when nothing changes", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(updateValidatorErrors(errors, "R-1", { amount: false })).toBe(errors);
+      expect(updateValidatorErrors(errors, "R-2", { amount: true })).toBe(errors);
+    });
+
+    it("drops the marks of a discarded row, as Classic discardEdits drops its errors", () => {
+      const errors = new Map([
+        ["R-1", new Set(["amount"])],
+        ["R-2", new Set(["quantity"])],
+      ]);
+      const remaining = withoutRowErrors(errors, "R-1");
+      expect(remaining.has("R-1")).toBe(false);
+      expect(isValidatorError(remaining, "R-2", "quantity")).toBe(true);
+      expect(errors.has("R-1")).toBe(true);
+    });
+
+    it("returns the same map when the discarded row has no marks", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(withoutRowErrors(errors, "R-9")).toBe(errors);
+    });
+
+    it("blocks Done only for an error in a selected row", () => {
+      const errors = new Map([["R-1", new Set(["amount"])]]);
+      expect(hasSelectedValidatorErrors(errors, { "R-1": true })).toBe(true);
+      expect(hasSelectedValidatorErrors(errors, { "R-2": true })).toBe(false);
+    });
+  });
+
+  describe("columnOnChangeTargets", () => {
+    it("runs the column onChange of every column a user edits", () => {
+      expect(columnOnChangeTargets({ amount: 1, discount: 2 }, false)).toEqual(["amount", "discount"]);
+    });
+
+    it("runs no column onChange for a script's setEditValue, as Classic", () => {
+      expect(columnOnChangeTargets({ amount: 1 }, true)).toEqual([]);
+    });
+  });
+
+  describe("gridWrapperStateClass", () => {
+    it("dims a loading or disabled grid and makes only the disabled one unusable", () => {
+      expect(gridWrapperStateClass(false, false)).toBe("opacity-100");
+      expect(gridWrapperStateClass(true, false)).toBe("opacity-40 cursor-wait cursor-to-children");
+      expect(gridWrapperStateClass(false, true)).toBe("opacity-40 cursor-wait cursor-to-children pointer-events-none");
+    });
+  });
+
+  describe("selectionSubscriber", () => {
+    it("calls the Classic selection function with the script grid, the record and the state", () => {
+      const selection = jest.fn();
+      const grid = { ID: "grid" } as never;
+      selectionSubscriber(selection, () => grid)({ id: "1" } as EntityData, true);
+      expect(selection).toHaveBeenCalledWith(grid, { id: "1" }, true);
+    });
+  });
+
+  describe("addSubscriber", () => {
+    it("adds a subscriber and removes only it", () => {
+      const other = jest.fn();
+      const subscriber = jest.fn();
+      const subscribers = [other];
+      const remove = addSubscriber(subscribers, subscriber);
+      expect(subscribers).toEqual([other, subscriber]);
+      remove();
+      remove();
+      expect(subscribers).toEqual([other]);
+    });
+  });
+
+  describe("identifyGrid", () => {
+    it("gives the grid its OB.OnChangeRegistry id and parameter name", () => {
+      const grid = identifyGrid({} as never, {
+        registryId: "P$grid",
+        parameterName: "grid",
+        validators: new Map(),
+        onChange: new Map(),
+      });
+      expect(grid).toMatchObject({ ID: "P$grid", parameterName: "grid" });
+    });
+
+    it("leaves the grid as it is without dictionary hooks", () => {
+      expect(identifyGrid({} as never, undefined)).toEqual({});
+    });
+  });
+
+  describe("runColumnValidator", () => {
+    it("validates the value being written", () => {
+      const validator = jest.fn(() => false);
+      const candidate = { id: "1", amount: 5 };
+      expect(runColumnValidator(validator, {} as never, candidate, "amount")).toBe(false);
+      // The second argument is the Classic validator object, where a script may leave its errorMessage.
+      expect(validator).toHaveBeenCalledWith({}, {}, 5, candidate);
+    });
+
+    it("does not reject the value when the validator throws", () => {
+      const validator = () => {
+        throw new Error("boom");
+      };
+      expect(runColumnValidator(validator, {} as never, { amount: 1 }, "amount")).toBe(true);
+    });
+  });
+
   describe("shouldRunColumnValidators", () => {
     it("skips validation for a programmatic write even when validators are registered", () => {
       // Bug repro: distribute/seed setEditValue must NOT be gated (classic never
@@ -939,5 +1149,77 @@ describe("isFieldVisibleForContext", () => {
     it("skips validation during a column-onChange re-entry", () => {
       expect(shouldRunColumnValidators(false, true, 1)).toBe(false);
     });
+  });
+});
+
+describe("Classic grid edit item (columnName, rowNum)", () => {
+  const fields = {
+    receivedIn: { hqlName: "receivedIn", columnName: "received_in" },
+    realpayment: { hqlName: "realPayment", columnName: "realpayment" },
+  } as never;
+
+  it("names the column by its DB column, from the field key or its hqlName", () => {
+    expect(classicColumnName(fields, "receivedIn")).toBe("received_in");
+    expect(classicColumnName(fields, "realPayment")).toBe("realpayment");
+    expect(classicColumnName(fields, "other")).toBe("other");
+    expect(classicColumnName(undefined, "other")).toBe("other");
+  });
+
+  it("gives the index of the edited row, or undefined for a row the grid does not hold", () => {
+    const rows = [{ id: "A" }, { id: "B" }] as never;
+    expect(rowIndexOf(rows, { id: "B" })).toBe(1);
+    expect(rowIndexOf(rows, { id: "mrt-row-create" })).toBeUndefined();
+  });
+});
+
+describe("seedDeliveredSelection", () => {
+  it("adds only the rows delivered selected, keeping the rest of the selection", () => {
+    const selection = new Map([["X", { id: "X" } as never]]);
+    seedDeliveredSelection(selection, [
+      { id: "A", obSelected: true },
+      { id: "B", obSelected: false },
+    ] as never);
+    expect([...selection.keys()]).toEqual(["X", "A"]);
+  });
+});
+
+describe("withDbColumnKeys", () => {
+  it("adds the DB column key of each written property, as the cell editor writes both", () => {
+    const fields = { paidOut: { hqlName: "paidOut", columnName: "paid_out" } } as never;
+    expect(withDbColumnKeys(fields, { paidOut: 0, other: 1 })).toEqual({ paidOut: 0, paid_out: 0, other: 1 });
+  });
+});
+
+describe("withFieldDbColumn", () => {
+  const fields = [{ name: "paidOut", hqlName: "paidOut", columnName: "paid_out" }] as never;
+
+  it("adds the DB column of the field the script names", () => {
+    expect(withFieldDbColumn(fields, "paidOut", 0)).toEqual({ paidOut: 0, paid_out: 0 });
+  });
+
+  it("writes only the given key when no field has another DB column", () => {
+    expect(withFieldDbColumn(fields, "amount", 5)).toEqual({ amount: 5 });
+    expect(withFieldDbColumn(undefined, "amount", 5)).toEqual({ amount: 5 });
+  });
+});
+
+describe("withSummaryFooters", () => {
+  const columns = [{ id: "Outstanding" }, { id: "Due Date" }, {}];
+
+  it("gives each summarized column a footer cell with its summary", () => {
+    const renderFooter = jest.fn((columnId: string, type: string) => `${type} of ${columnId}`);
+
+    const result = withSummaryFooters(columns, { Outstanding: "sum" }, renderFooter) as Array<{
+      id?: string;
+      Footer?: () => unknown;
+    }>;
+
+    expect(result[0].Footer?.()).toBe("sum of Outstanding");
+    expect(result[1]).toBe(columns[1]);
+    expect(result[2]).toBe(columns[2]);
+  });
+
+  it("returns the columns as they are without summaries", () => {
+    expect(withSummaryFooters(columns, {}, jest.fn())).toBe(columns);
   });
 });

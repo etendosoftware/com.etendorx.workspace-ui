@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import ProcessDialogHost from "../ProcessDialogHost";
 import { clearDialogs, confirm, say } from "@/utils/processes/definition/dialogs";
+import { clearPrompt, getPrompt, showPrompt } from "@/utils/processes/definition/promptStore";
 
 const LABELS: Record<string, string> = {
   "common.confirm": "Confirm",
@@ -79,5 +80,39 @@ describe("ProcessDialogHost", () => {
 
     unmount();
     await expect(promise).resolves.toBe(false);
+  });
+
+  describe("processing prompt (isc.showPrompt / isc.clearPrompt)", () => {
+    afterEach(() => {
+      act(() => clearPrompt());
+    });
+
+    it("announces the prompt message until the script clears it", () => {
+      render(<ProcessDialogHost />);
+
+      act(() => showPrompt("Sending invoices..."));
+      expect(screen.getByRole("status")).toHaveTextContent("Sending invoices...");
+
+      act(() => clearPrompt());
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("keeps the prompt while a dialog is shown on top of it", async () => {
+      render(<ProcessDialogHost />);
+      act(() => showPrompt("Working"));
+      await act(async () => {
+        say("Halfway");
+      });
+
+      expect(screen.getByText("Halfway")).toBeInTheDocument();
+      expect(screen.getByRole("status", { hidden: true })).toHaveTextContent("Working");
+    });
+
+    it("clears a prompt left when the modal closes", () => {
+      const { unmount } = render(<ProcessDialogHost />);
+      act(() => showPrompt("Working"));
+      unmount();
+      expect(getPrompt()).toBeNull();
+    });
   });
 });

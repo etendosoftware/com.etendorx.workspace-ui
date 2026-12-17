@@ -35,10 +35,16 @@ export const mockTabContextData = {
   record: { id: "test-record" },
 };
 
+const mockGraph: Record<string, unknown> = {
+  getSelectedMultiple: jest.fn(() => []),
+  getSelected: jest.fn(() => undefined),
+  getParent: jest.fn(() => undefined),
+};
+mockGraph.addListener = jest.fn(() => mockGraph);
+mockGraph.removeListener = jest.fn(() => mockGraph);
+
 export const mockSelectedData = {
-  graph: {
-    getSelectedMultiple: jest.fn(() => []),
-  },
+  graph: mockGraph,
 };
 
 export const mockProcessInitializationData = {
@@ -124,7 +130,8 @@ export const MockButton = ({
 export const mockFormData = {
   getValues: () => ({}),
   setValue: jest.fn(),
-  watch: () => ({}),
+  // As react-hook-form: with a callback it subscribes, without one it returns the values.
+  watch: (callback?: unknown) => (typeof callback === "function" ? { unsubscribe: jest.fn() } : {}),
   control: {},
   reset: jest.fn(),
   clearErrors: jest.fn(),

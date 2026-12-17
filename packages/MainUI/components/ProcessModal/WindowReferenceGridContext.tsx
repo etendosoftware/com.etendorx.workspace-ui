@@ -28,10 +28,6 @@ interface WindowReferenceGridContextValue {
   fieldsRef: React.MutableRefObject<any[]>;
   // biome-ignore lint/suspicious/noExplicitAny: handler function
   handleRecordChangeRef: React.MutableRefObject<((row: any, changes: any) => void) | null>;
-  // biome-ignore lint/suspicious/noExplicitAny: validations array
-  validationsRef: React.MutableRefObject<any[]>;
-  // biome-ignore lint/suspicious/noExplicitAny: active validations to trigger updates
-  validations: any[];
   // biome-ignore lint/suspicious/noExplicitAny: user session
   session: any;
   tabId: string | undefined;
@@ -49,17 +45,18 @@ interface WindowReferenceGridContextValue {
    * create-row. Consumers use it to flip the cell visual to red.
    */
   createRowErrors: Set<string>;
+  /** The cells a column validator rejected, by row id: their values are kept and the cells are marked. */
+  validatorErrors: Map<string, Set<string>>;
   /** Drops a single column from {@link createRowErrors} (called on edit). */
   clearCellError: (columnName: string) => void;
   /**
-   * Monotonic counter bumped whenever `applyFieldInteractions` produces a
-   * non-empty sibling patch (e.g. mutually-exclusive column was zeroed). Flows
-   * down to each `GridCellEditor` as a prop so its `memo` comparator detects
-   * the change and re-renders — without this, the editor never re-evaluates
-   * `row.original[col.columnName]` for the sibling cell in MRT create-rows
-   * (which aren't in `localRecords` and so don't trigger re-render via state).
+   * Monotonic counter bumped whenever a script writes into a row that is still being created. Flows down to each
+   * `GridCellEditor` as a prop so its `memo` comparator detects the change and re-renders: create-rows are not in
+   * `localRecords`, so they do not re-render via state.
    */
   siblingPatchVersion: number;
+  /** Called when the user leaves a cell: the grid validates its rows again, as Classic `validateRows`. */
+  onCellEditEnd?: () => void;
 }
 
 const WindowReferenceGridContext = createContext<WindowReferenceGridContextValue | undefined>(undefined);

@@ -74,10 +74,6 @@ const mapMenuToProcessDefinitionButton = (item: Menu): ProcessDefinitionButton |
       description: item.description || "",
       javaClassName: "",
       parameters: {},
-      etmetaOnload: null,
-      etmetaOnprocess: null,
-      etmetaOnRefresh: null,
-      etmetaPayscriptLogic: null,
     },
   } as unknown as ProcessDefinitionButton;
 };

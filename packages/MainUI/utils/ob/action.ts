@@ -82,11 +82,25 @@ export function createAction(deps: CreateActionDeps = {}): OBAction {
     return true;
   });
 
-  /** Runs one `{ name: payload }` entry: registered action first, then built-in. */
-  const dispatchEntry = (name: string, payload: unknown): void => {
+  /** A plain-object payload with the Classic `_processView` / `_threadId` of the call added (kept when it has them). */
+  const withCallContext = (payload: unknown, threadId?: unknown, processView?: unknown): unknown => {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+    const params = payload as Record<string, unknown>;
+    return {
+      ...params,
+      ...(processView !== undefined && params._processView === undefined ? { _processView: processView } : {}),
+      ...(threadId !== undefined && params._threadId === undefined ? { _threadId: threadId } : {}),
+    };
+  };
+
+  /**
+   * Runs one `{ name: payload }` entry: registered action first, then built-in. A registered action receives the
+   * view and thread of the call in its payload (`_processView`, `_threadId`), as Classic does.
+   */
+  const dispatchEntry = (name: string, payload: unknown, threadId?: unknown, processView?: unknown): void => {
     const isRegistered = registry.some((item) => item.name === name && typeof item.action === "function");
     if (isRegistered) {
-      execute(name, payload);
+      execute(name, withCallContext(payload, threadId, processView));
       return;
     }
     deps.dispatchBuiltinAction?.(name, payload);
@@ -96,9 +110,9 @@ export function createAction(deps: CreateActionDeps = {}): OBAction {
   // delayed form), `false` when the input carried nothing dispatchable. Callers
   // run it for its side effects; the meaningful return just keeps the value
   // non-invariant.
-  const executeJSON = (jsonArray: unknown, _threadId?: unknown, delay?: number, _processView?: unknown): boolean => {
+  const executeJSON = (jsonArray: unknown, threadId?: unknown, delay?: number, processView?: unknown): boolean => {
     if (typeof delay === "number") {
-      setTimeout(() => executeJSON(jsonArray), delay);
+      setTimeout(() => executeJSON(jsonArray, threadId, undefined, processView), delay);
       return true;
     }
     const entries = Array.isArray(jsonArray) ? jsonArray : [jsonArray];
@@ -107,7 +121,7 @@ export function createAction(deps: CreateActionDeps = {}): OBAction {
       if (!entry || typeof entry !== "object") continue;
       const [name, payload] = Object.entries(entry as Record<string, unknown>)[0] ?? [];
       if (name) {
-        dispatchEntry(name, payload);
+        dispatchEntry(name, payload, threadId, processView);
         dispatched = true;
       }
     }

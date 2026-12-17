@@ -15,6 +15,11 @@
  *************************************************************************
  */
 
+import { useLanguage } from "@/contexts/language";
+import { useFieldSummaryDefaults } from "@/hooks/table/useFieldSummaryDefaults";
+import { computeClientSummaries, formatSummaryValue } from "@/utils/table/summaries";
+import { SummaryCellContent } from "@/components/Table/SummaryRow";
+import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 import { FilterAlt, FilterAltOff } from "@mui/icons-material";
 import { IconButton, Tooltip } from "@mui/material";
 import PlusIcon from "../../../ComponentLibrary/src/assets/icons/plus.svg";
@@ -68,8 +73,6 @@ import type { WindowReferenceGridProps } from "./types";
 import type { GridSelectionStructure } from "./ProcessDefinitionModal";
 import { useUserStore } from "@/stores/userStore";
 import { GridCellEditor } from "./GridCellEditor";
-import { getPayScriptRules } from "./callouts/genericPayScriptCallout";
-import { resolveMutualExclusion } from "@/payscript/engine/LogicEngine";
 import { buildLocalGridRecord } from "./utils/generateLocalRecordId";
 import { collectScriptWrites } from "./utils/gridCellContext";
 import { toDateFilterSeedValue } from "./utils/dateFilterSeed";
@@ -93,16 +96,28 @@ import {
   buildFilterCriteriaEntry,
   normalizeContextKey,
   addSelectedIDsToCriteria,
+  toGridCriteria,
 } from "@/utils/processes/definition/utils";
 import { logger } from "@/utils/logger";
+import { runOnChangeChain } from "@/utils/ob/onChangeRegistry";
+import {
+  columnOnChangeChain,
+  columnValidatorFor,
+  type GridDictionaryHooks,
+  type GridSelectionFunction,
+} from "@/utils/processes/definition/gridDictionaryHooks";
 import { buildProcessCharacteristicsContext } from "@/utils/table/characteristicsFilter";
 import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
+import { DUMMY_CRITERION_NAME } from "@/utils/processes/definition/dialogs";
 import {
   buildGridVisibility,
   createGridProxy,
   createItemProxy,
   createViewProxy,
+  gridScopeOf,
+  DATA_SOURCE_PROPERTY,
+  ROWS_TRANSFORM,
   ICON_PRESET,
 } from "@/utils/processes/definition/scriptProxies";
 import type {
@@ -111,6 +126,7 @@ import type {
   FormHandle,
   GridController,
   GridProxy,
+  ItemProxy,
   RowActionButton,
   RowActionContext,
   RowActionDescriptor,
@@ -120,7 +136,6 @@ import type {
 
 const MAX_WIDTH = 100;
 const PAGE_SIZE = 100;
-const EMPTY_PATCH: Record<string, number> = Object.freeze({});
 
 // Selection-driven amount fields the substrate syncs/zeroes on selection changes.
 const AMOUNT_FIELD = "amount";
@@ -130,29 +145,6 @@ const PAYMENT_AMOUNT_FIELD = "paymentAmount";
 // button (the tab the process was launched from). Backend HQL transformers read it
 // to pick the right query branch — see Classic OBPickAndExecuteGrid.transformRequest.
 const BUTTON_OWNER_VIEW_TAB_ID_PARAM = "buttonOwnerViewTabId";
-
-/**
- * Expands a column key to both naming shapes used across the row state:
- *   - HQL camelCase (`paidOut`)   — what `parseColumns` puts on `col.columnName`
- *   - DB snake_case (`paid_out`) — what `parseColumns` puts on `col.dbColumnName`
- *
- * `GridCellEditor.handleChange` mirrors writes to both keys on `row.original`
- * (and the accessor reads `value[dbColumnName] ?? value[hqlName]`), so the
- * sibling-zeroing path must also touch both — otherwise the sibling cell ends
- * up with one shape at the new value and the other at the old, and which one
- * "wins" depends on the accessor's nullish chain.
- */
-export function expandKeyVariants(key: string): string[] {
-  if (/[A-Z]/.test(key)) {
-    const snake = key.replace(/([A-Z])/g, "_$1").toLowerCase();
-    return snake === key ? [key] : [key, snake];
-  }
-  if (key.includes("_")) {
-    const camel = key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
-    return camel === key ? [key] : [key, camel];
-  }
-  return [key];
-}
 
 /**
  * True when `name` looks like a canonical HQL property name: camelCase, leading
@@ -189,50 +181,6 @@ export function resolveHqlName(field: any, metadataKey: string): string {
   return metadataKey || "";
 }
 
-/**
- * Looks up the payscript registered for `processId` and applies any
- * declarative `fieldInteractions` rule (e.g. mutually-exclusive columns) that
- * matches `changes`. Mutates `row.original` in place with the sibling patch so
- * the live MRT row stays consistent with the dual-key write pattern used by
- * `GridCellEditor`, and returns the merged patch ready to be fed into
- * `setLocalRecords` / `onSelectionChange`.
- *
- * Returns the original `changes` unchanged when there are no rules, no
- * matching grid entry, or no triggered exclusion. Exported for unit testing.
- */
-export function applyFieldInteractions(
-  processId: string | undefined,
-  gridName: string,
-  // biome-ignore lint/suspicious/noExplicitAny: MRT row object is intentionally untyped across this file
-  row: any,
-  // biome-ignore lint/suspicious/noExplicitAny: payscript changes patch is intentionally untyped
-  changes: Record<string, any>
-  // biome-ignore lint/suspicious/noExplicitAny: merged patch passes through to setLocalRecords
-): Record<string, any> {
-  const rules = processId ? getPayScriptRules(processId) : undefined;
-  const rawSiblingPatch = rules ? resolveMutualExclusion(rules, gridName, changes) : EMPTY_PATCH;
-  // Expand each emitted sibling key to both DB and HQL shapes so row.original
-  // (and the cell-edit cache) stay consistent with the dual-key write pattern.
-  // biome-ignore lint/suspicious/noExplicitAny: same untyped patch shape
-  const siblingPatch: Record<string, any> = {};
-  for (const [key, value] of Object.entries(rawSiblingPatch)) {
-    for (const variant of expandKeyVariants(key)) {
-      siblingPatch[variant] = value;
-    }
-  }
-  if (Object.keys(siblingPatch).length === 0) return changes;
-  for (const [key, value] of Object.entries(siblingPatch)) {
-    row.original[key] = value;
-    // Mirror to MRT's per-cell cache so the sibling cell renders the new value
-    // on next paint (MRT's memo bails on identical `cell.getValue()`, which
-    // reads from `_valuesCache[column.id]`). Writing both DB and HQL variants
-    // covers whichever shape MRT uses as the column id for this grid.
-    if (row._valuesCache) {
-      row._valuesCache[key] = value;
-    }
-  }
-  return { ...changes, ...siblingPatch };
-}
 // Fixed paper height keeps the table visually constant regardless of row count.
 // Placing the size on the paper (which is the visible "card" wrapping toolbar +
 // table container) avoids the flex-1/flex-basis: 0% collapse the container
@@ -355,6 +303,110 @@ export function getSortByString(
 }
 
 /**
+ * The validator errors after validating some cells of a row: a rejected column is marked, an accepted one cleared.
+ * Returns the same map when nothing changes, so a state update can be skipped.
+ *
+ * @param errors - The current errors, by row id
+ * @param rowId - The validated row
+ * @param results - Whether each validated column was accepted
+ */
+export const updateValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  rowId: string,
+  results: Record<string, boolean>
+): Map<string, Set<string>> => {
+  const current = errors.get(rowId) ?? new Set<string>();
+  const next = new Set(current);
+  for (const [colName, accepted] of Object.entries(results)) {
+    if (accepted) next.delete(colName);
+    else next.add(colName);
+  }
+  if (next.size === current.size && [...next].every((colName) => current.has(colName))) return errors;
+  const updated = new Map(errors);
+  if (next.size > 0) updated.set(rowId, next);
+  else updated.delete(rowId);
+  return updated;
+};
+
+/**
+ * The validator errors after validating every row, as Classic `OBPickAndExecuteGrid.validateRows`.
+ *
+ * @param errors - The current errors, by row id
+ * @param resultsByRow - Whether each validated column of each row was accepted
+ */
+export const updateAllValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  resultsByRow: Map<string, Record<string, boolean>>
+): Map<string, Set<string>> => {
+  let updated = errors;
+  for (const [rowId, results] of resultsByRow) updated = updateValidatorErrors(updated, rowId, results);
+  return updated;
+};
+
+/**
+ * Whether a grid validates all its rows again when an edit ends or a row is removed: Classic does it
+ * (`validateRows`) only in the grids where rows can be added or removed (`neverValidate`), where a value is
+ * checked against the other rows (e.g. Modify Payment Plan: the outstanding amounts must add up to the invoice's).
+ */
+export const revalidatesAllRows = (tab?: { obuiappCanAdd?: boolean; obuiappCanDelete?: boolean } | null): boolean =>
+  tab?.obuiappCanAdd === true || tab?.obuiappCanDelete === true;
+
+/**
+ * The validator marks without those of a row, as Classic `discardEdits` drops the errors of the row it discards.
+ *
+ * @param errors - The rejected columns, by row id
+ * @param rowId - The discarded row
+ * @returns The same map when the row had no marks
+ */
+export const withoutRowErrors = (errors: Map<string, Set<string>>, rowId: string): Map<string, Set<string>> => {
+  if (!errors.has(rowId)) return errors;
+  const updated = new Map(errors);
+  updated.delete(rowId);
+  return updated;
+};
+
+/** Whether a column validator rejected the value of a cell. */
+export const isValidatorError = (
+  errors: Map<string, Set<string>> | undefined,
+  rowId: unknown,
+  colName: string | undefined
+): boolean => !!colName && rowId !== undefined && !!errors?.get(String(rowId))?.has(colName);
+
+/** Whether a selected row holds a value a column validator rejected. */
+export const hasSelectedValidatorErrors = (
+  errors: Map<string, Set<string>>,
+  selection: Record<string, boolean>
+): boolean => [...errors.keys()].some((rowId) => selection[rowId]);
+
+/** How many rows a selection change added or removed. */
+export const countSelectionChanges = (previous: ReadonlySet<string>, current: ReadonlySet<string>): number => {
+  let changes = 0;
+  for (const id of current) if (!previous.has(id)) changes++;
+  for (const id of previous) if (!current.has(id)) changes++;
+  return changes;
+};
+
+/**
+ * The values of a Classic new-row function (`newFn(grid)`), without the identity of the row it may have copied (`id`,
+ * `_identifier`), so the grid takes them as a new row. Anything but an object gives no values.
+ */
+export const withoutRecordIdentity = (values: unknown): Record<string, unknown> | undefined => {
+  if (!values || typeof values !== "object") return undefined;
+  const { id: _id, _identifier: _label, ...rest } = values as Record<string, unknown>;
+  return rest;
+};
+
+/**
+ * The columns of a cell write whose onChange chain runs: every written column for a user edit, none for a
+ * programmatic write (Classic `setEditValue` never runs the field's change function).
+ *
+ * @param changes - The written values, by column
+ * @param programmatic - Whether a script wrote them
+ */
+export const columnOnChangeTargets = (changes: Record<string, unknown>, programmatic: boolean): string[] =>
+  programmatic ? [] : Object.keys(changes);
+
+/**
  * Notifies the `onSelectionToggle` subscribers of a selected or deselected row (Classic `selectionFn(grid, record,
  * state)`). Classic selection functions write the row directly (`record.receiving = record.pending`), so the values
  * they write are committed like a programmatic edit: the cells, the selection and the payload then show them.
@@ -365,15 +417,16 @@ export function getSortByString(
  * @param commitWrites - Commits the values the subscribers wrote on the row
  */
 export const fireSelectionToggle = (
-  subscribers: ReadonlyArray<(record: EntityData, state: boolean) => void>,
+  subscribers: ReadonlyArray<(record: EntityData, state: boolean, info?: SelectionToggleInfo) => void>,
   record: EntityData,
   state: boolean,
-  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void
+  commitWrites: (record: EntityData, writes: Record<string, unknown>) => void,
+  info: SelectionToggleInfo = { bulk: false }
 ): void => {
   const before = { ...record };
   for (const fn of subscribers) {
     try {
-      fn(record, state);
+      fn(record, state, info);
     } catch (error) {
       logger.error("[WindowReferenceGrid] onSelectionToggle subscriber failed", error);
     }
@@ -383,6 +436,14 @@ export const fireSelectionToggle = (
     commitWrites(record, writes);
   }
 };
+
+/**
+ * What a selection toggle is part of: `bulk` when several rows changed at once (select all, clear all), so a script
+ * can recompute once for the whole change, as Classic scripts do from their `userSelectAllRecords` override.
+ */
+export interface SelectionToggleInfo {
+  bulk: boolean;
+}
 
 /** Datasource parameter with the extra properties a grid fetches (classic `_extraProperties`). */
 export const EXTRA_PROPERTIES_PARAM = "_extraProperties";
@@ -452,21 +513,6 @@ export function computeScalarStableKey(values: Record<string, unknown> | null | 
     .join("|");
 }
 
-// Predicate telling whether a record field is read-only (and therefore must not
-// be zeroed). When omitted, every field is treated as editable (legacy behavior).
-type IsFieldReadOnly = (fieldName: string) => boolean;
-
-// True when an amount-like field holds a non-zero value safe to zero (not read-only).
-// Shared by the load-time reset (resetAmountField) and the deselect path
-// (buildDeselectedRecord) so both honor the same read-only guard (e.g. the invoice
-// `amount` cap in Add Invoices).
-const shouldZeroAmountField = (record: EntityData, fieldName: string, isFieldReadOnly?: IsFieldReadOnly): boolean => {
-  if (record[fieldName] === undefined || record[fieldName] === 0) {
-    return false;
-  }
-  return !isFieldReadOnly?.(fieldName);
-};
-
 /**
  * Mirrors Classic SmartClient: marks a record as selected and applies the
  * default payment amount in a single pass. Reused by the initial sync (so
@@ -487,17 +533,11 @@ export function buildSelectedRecord(record: EntityData): EntityData {
 }
 
 /**
- * Resets payment-related fields on a deselected record.
+ * Resets the selection fields of a deselected record. Its other values, `amount` included, go back to what the
+ * datasource delivered (`buildDiscardedEdits`), as Classic `discardEdits` does: the platform never zeroes them.
  * Extracted to reduce cognitive complexity of handleRowSelection.
- *
- * Read-only-aware: a field flagged read-only (e.g. the invoice `amount` cap in
- * Add Invoices) is left untouched, so migrated validations that read it keep
- * working. Without a predicate it zeroes both amount fields (legacy behavior).
  */
-export function buildDeselectedRecord(
-  record: EntityData,
-  isFieldReadOnly?: IsFieldReadOnly
-): { updated: EntityData; changed: boolean } {
+export function buildDeselectedRecord(record: EntityData): { updated: EntityData; changed: boolean } {
   let updated = record;
   let changed = false;
   if (updated.obSelected) {
@@ -506,14 +546,6 @@ export function buildDeselectedRecord(
   }
   if (updated.payment !== undefined && updated.payment !== 0) {
     updated = { ...updated, payment: 0 };
-    changed = true;
-  }
-  if (shouldZeroAmountField(updated, AMOUNT_FIELD, isFieldReadOnly)) {
-    updated = { ...updated, [AMOUNT_FIELD]: 0 };
-    changed = true;
-  }
-  if (shouldZeroAmountField(updated, PAYMENT_AMOUNT_FIELD, isFieldReadOnly)) {
-    updated = { ...updated, [PAYMENT_AMOUNT_FIELD]: 0 };
     changed = true;
   }
   return { updated, changed };
@@ -536,13 +568,13 @@ export function rememberDeliveredRows(delivered: Map<string, EntityData>, rows: 
   }
 }
 
-// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its amount reset.
-const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment", AMOUNT_FIELD, PAYMENT_AMOUNT_FIELD]);
+// Fields the deselect path owns (buildDeselectedRecord): restoring them would undo its reset.
+const DISCARD_KEPT_FIELDS = new Set(["id", "obSelected", "payment"]);
 
 /**
  * Values that give a deselected row back the values the datasource delivered, as Classic
  * `OBPickAndExecuteGrid.selectionChanged` does with `discardEdits`: the user edits and the values the selection
- * script wrote (with their `$_identifier` labels) are dropped. The amount fields are left to the deselect reset.
+ * script wrote (with their `$_identifier` labels) are dropped, the amount fields too.
  *
  * @param current - The row as the grid holds it now
  * @param delivered - The row as the datasource delivered it; without it nothing is restored
@@ -566,6 +598,33 @@ export function buildDiscardedEdits(
 }
 
 /**
+ * The columns of a grid with the summary of each summarized column drawn in its own footer cell, so every total
+ * lines up with its column whatever widths the table layout gives them. Without summaries the columns are returned
+ * as they are.
+ *
+ * @param columns - The grid columns
+ * @param summaryState - The summary function of each column, by column id
+ * @param renderFooter - Renders the footer cell of a summarized column
+ */
+export function withSummaryFooters<T extends { id?: string }>(
+  columns: T[],
+  summaryState: Record<string, SummaryType>,
+  renderFooter: (columnId: string, type: SummaryType) => React.ReactNode
+): T[] {
+  if (Object.keys(summaryState).length === 0) {
+    return columns;
+  }
+  return columns.map((column) => {
+    const type = column.id ? summaryState[column.id] : undefined;
+    if (!column.id || !type) {
+      return column;
+    }
+    const columnId = column.id;
+    return { ...column, Footer: () => renderFooter(columnId, type) };
+  });
+}
+
+/**
  * WindowReferenceGrid Component
  * Displays a grid of referenced records that can be selected
  */
@@ -573,21 +632,11 @@ export function buildDiscardedEdits(
 // Stable renderer component that consumes context instead of closures
 // detailed props type would be better but simple any works for MRT contract here
 const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
-  const { fieldsRef, handleRecordChangeRef, validations, createRowErrors, clearCellError, siblingPatchVersion } =
+  const { fieldsRef, handleRecordChangeRef, createRowErrors, validatorErrors, clearCellError, siblingPatchVersion } =
     useWindowReferenceGridContext();
 
-  // Check for validation errors for this row.
-  // Guard: new rows in MRT create mode have row.original = {} (id === undefined).
-  // Without the guard, any validation entry with context.id === undefined would match every new row.
+  // New rows in MRT create mode have row.original = {} (no id).
   const rowId = row.original?.id;
-  const validationError = rowId
-    ? validations?.find((v: any) => {
-        if (!v.isValid && v.context) {
-          return v.context.id === rowId || v.context.rowId === rowId;
-        }
-        return false;
-      })
-    : undefined;
 
   // Mandatory-empty marker for the active create-row. Produces a red border
   // without any user-visible text/tooltip (handled inside GridCellEditor).
@@ -597,9 +646,10 @@ const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
   const colDef = column.columnDef as { columnName?: string; dbColumnName?: string };
   const isCreateRow = !rowId;
   const forceError =
-    isCreateRow &&
-    ((!!colDef.dbColumnName && createRowErrors.has(colDef.dbColumnName)) ||
-      (!!colDef.columnName && createRowErrors.has(colDef.columnName)));
+    (isCreateRow &&
+      ((!!colDef.dbColumnName && createRowErrors.has(colDef.dbColumnName)) ||
+        (!!colDef.columnName && createRowErrors.has(colDef.columnName)))) ||
+    isValidatorError(validatorErrors, rowId, colDef.columnName);
 
   // GridCellEditor expects 'col' with columnName.
   // column.columnDef usually has what we populated in useMemo columns.
@@ -610,7 +660,6 @@ const StableGridCellEditorRenderer = ({ cell, row, column }: any) => {
       col={column.columnDef}
       fields={fieldsRef.current}
       onRecordChange={handleRecordChangeRef.current || undefined}
-      validationError={validationError}
       forceError={forceError}
       onCellEdit={isCreateRow ? clearCellError : undefined}
       siblingPatchVersion={siblingPatchVersion}
@@ -624,7 +673,7 @@ export const resolveParentContextId = (
   dbName: string,
   effectiveRecordValues: any,
   currentValues: any
-): { parentContextId: string | undefined; contextDocNo: string | undefined } => {
+): { parentContextId: string | undefined } => {
   // Helper: convert DB_NAME to inpDbName (camelCase)
   const toCamel = (s: string) => {
     return s
@@ -662,11 +711,7 @@ export const resolveParentContextId = (
     }
   }
 
-  // Also retrieve Document No from context for fallback matching
-  // biome-ignore lint/complexity/useLiteralKeys: special case for inpdocumentno
-  const contextDocNo = effectiveRecordValues?.["inpdocumentno"] || currentValues?.["inpdocumentno"];
-
-  return { parentContextId, contextDocNo };
+  return { parentContextId };
 };
 
 /**
@@ -678,6 +723,18 @@ export const resolveParentContextId = (
  */
 // biome-ignore lint/suspicious/noExplicitAny: MRT row instance is untyped here
 export const isPersistedRow = (row: any): boolean => Boolean(row?.original?.id);
+
+/**
+ * Whether a column stays inert in the rows the grid loaded (the selected rows mount an editor otherwise). As Classic
+ * (`FormItem.isDisabled`), a column that cannot be updated is only editable in a new record, so it is read-only in
+ * every loaded row; the create row has its own rule (`isColumnEditable`).
+ */
+export const isLoadedRowCellReadOnly = (
+  column: { columnName?: string; accessorKey?: unknown; isUpdatable?: boolean },
+  fieldReadOnlyMap: Record<string, boolean>
+): boolean =>
+  column.isUpdatable === false ||
+  Boolean(fieldReadOnlyMap[column.columnName ?? ""] || fieldReadOnlyMap[String(column.accessorKey ?? "")]);
 
 /**
  * Pure decision for whether a grid cell should mount the inline editor.
@@ -1190,25 +1247,6 @@ export const updateLocalRecordFromSelection = (record: EntityData, selectionItem
   return null;
 };
 
-// Zeroes a single editable amount field in place. A read-only field (e.g. the
-// invoice `amount` cap in Add Invoices) is left untouched so migrated validations
-// that read it keep working. Returns whether the record was changed.
-const resetAmountField = (record: EntityData, fieldName: string, isFieldReadOnly?: IsFieldReadOnly): boolean => {
-  if (!shouldZeroAmountField(record, fieldName, isFieldReadOnly)) {
-    return false;
-  }
-  record[fieldName] = 0;
-  return true;
-};
-
-export const resetLocalRecordFields = (record: EntityData, isFieldReadOnly?: IsFieldReadOnly): EntityData | null => {
-  const newRecord = { ...record };
-  const amountChanged = resetAmountField(newRecord, AMOUNT_FIELD, isFieldReadOnly);
-  const paymentChanged = resetAmountField(newRecord, PAYMENT_AMOUNT_FIELD, isFieldReadOnly);
-
-  return amountChanged || paymentChanged ? newRecord : null;
-};
-
 // Sync the canonical selection cache with an MRT row-selection map: set selected
 // rows, delete the rest. Single source of truth for both selection entry points
 // (checkbox via handleRowSelection and row-body click via handleRowClick), so
@@ -1272,6 +1310,82 @@ export const buildValidatorCandidate = (
 // message — by a validator that was only ever meant for user input. The gate
 // also stays off during a column-onChange re-entry and when no validator is
 // registered (the prior conditions).
+/**
+ * The criteria a script passes to `grid.setCriteria`, as the list the datasource request takes: a Classic advanced
+ * criteria (`{ operator, criteria: [...] }`, as `grid.getCriteria()` returns it in Classic), a list, or one criterion.
+ */
+export const normalizeScriptCriteria = (criteria: unknown): Criteria[] => {
+  if (Array.isArray(criteria)) {
+    return withoutDummyCriterion(criteria as Criteria[]);
+  }
+  if (criteria && typeof criteria === "object") {
+    const nested = (criteria as { criteria?: unknown }).criteria;
+    return withoutDummyCriterion(Array.isArray(nested) ? (nested as Criteria[]) : [criteria as Criteria]);
+  }
+  return [];
+};
+
+/** The criteria without Classic's dummy criterion (`isc.OBRestDataSource.getDummyCriterion()`), which only forced a request. */
+const withoutDummyCriterion = (criteria: Criteria[]): Criteria[] =>
+  criteria.filter((criterion) => (criterion as { fieldName?: unknown })?.fieldName !== DUMMY_CRITERION_NAME);
+
+/** Classes of the grid wrapper: dimmed while it loads or a script disabled it, and not usable while disabled. */
+export const gridWrapperStateClass = (loading: boolean, disabled: boolean): string => {
+  const dimmed = loading || disabled ? "opacity-40 cursor-wait cursor-to-children" : "opacity-100";
+  return disabled ? `${dimmed} pointer-events-none` : dimmed;
+};
+
+/**
+ * Gives a script grid its Classic identity in `OB.OnChangeRegistry`: `grid.ID` and `grid.parameterName`, so a script
+ * registers a column change function as `OB.OnChangeRegistry.register(grid.ID, grid.parameterName + '$' + col, fn)`.
+ */
+export const identifyGrid = (grid: GridProxy, hooks: GridDictionaryHooks | undefined): GridProxy => {
+  if (hooks) {
+    grid.ID = hooks.registryId;
+    grid.parameterName = hooks.parameterName;
+  }
+  return grid;
+};
+
+/**
+ * Runs a column validator on the value being written. A validator that throws is logged and does not reject the
+ * value, so a faulty script never blocks the user's edit.
+ */
+export const runColumnValidator = (
+  validator: ColumnValidator,
+  item: ItemProxy,
+  candidate: Record<string, unknown>,
+  colName: string
+): boolean => {
+  try {
+    // The Classic validator object, where a script may leave its `errorMessage`.
+    return validator(item, {}, candidate[colName], candidate as EntityData);
+  } catch (error) {
+    logger.error("[WindowReferenceGrid] column validator failed", error);
+    return true;
+  }
+};
+
+/** A selection toggle subscriber that calls a Classic selection function `(grid, record, state)`. */
+export const selectionSubscriber =
+  (selection: GridSelectionFunction, scriptGrid: () => GridProxy) =>
+  (record: EntityData, state: boolean): void => {
+    selection(scriptGrid(), record, state);
+  };
+
+/**
+ * Adds a subscriber to a subscription list.
+ *
+ * @returns the function that removes it again
+ */
+export const addSubscriber = <T,>(subscribers: T[], subscriber: T): (() => void) => {
+  subscribers.push(subscriber);
+  return () => {
+    const position = subscribers.indexOf(subscriber);
+    if (position >= 0) subscribers.splice(position, 1);
+  };
+};
+
 export const shouldRunColumnValidators = (
   programmatic: boolean,
   inColumnOnChange: boolean,
@@ -1295,13 +1409,22 @@ export interface DatasourceSyncDecision {
 // advances the dedup signature, so the genuine (also empty) delivery is then
 // skipped. While gated the signature is returned unchanged so the caller never
 // poisons its dedup ref. Classic fires these on data ARRIVAL, not while loading.
+// While a request is in flight the rows emptied for it (`reinit` on a refetch) are not a delivery either: Classic
+// runs `transformData`/`dataArrived` only for the rows the request brings. The signature is reset then, so the
+// delivery that follows is processed even when it brings the same rows as before.
+export const LOADING_SIGNATURE = "\u0000loading";
+
 export const decideDatasourceSync = (
   rawRecords: EntityData[] | undefined,
   hasFirstFetchCompleted: boolean,
-  lastSignature: string
+  lastSignature: string,
+  loading = false
 ): DatasourceSyncDecision => {
   if (!hasFirstFetchCompleted) {
     return { shouldSync: false, signature: lastSignature };
+  }
+  if (loading && (rawRecords ?? []).length === 0) {
+    return { shouldSync: false, signature: LOADING_SIGNATURE };
   }
   const signature = JSON.stringify(rawRecords ?? []);
   return { shouldSync: signature !== lastSignature, signature };
@@ -1314,6 +1437,26 @@ export const decideDatasourceSync = (
 // write the PREVIOUS rows — and its `setLocalRecords` would put them back over the
 // new ones (a filtered refetch would keep showing the unfiltered rows). Classic
 // fires dataArrived once the grid already holds the new data.
+/** Adds the rows delivered selected (`obSelected`) to the grid's selection cache, keyed by id. */
+export const seedDeliveredSelection = (selection: Map<string, EntityData>, rows: EntityData[]): void => {
+  for (const record of rows) {
+    if (record?.obSelected) selection.set(String(record.id), record);
+  }
+};
+
+/**
+ * The rows after the datasource echoes a row the user added or removed in the grid: the rows still there keep the
+ * values the user edited (Classic adds and removes rows of a Pick and Edit grid without reloading it), in the
+ * datasource's order (an added row comes first).
+ *
+ * @param delivered - The rows as the datasource holds them now
+ * @param local - The rows of the grid, with the user's edits
+ */
+export const mergeLocalRowsEcho = (delivered: EntityData[], local: EntityData[]): EntityData[] => {
+  const localById = new Map(local.map((record) => [String(record.id), record]));
+  return delivered.map((record) => localById.get(String(record.id)) ?? record);
+};
+
 export const publishDeliveredRows = (
   readStore: { current: { rows: EntityData[] } },
   localRecordsRef: { current: EntityData[] },
@@ -1354,8 +1497,7 @@ export const runWithScopedSubscriptions = (
 export const syncGridSelectionToLocalRecords = (
   externalSelection: any[],
   localRecords: EntityData[],
-  setLocalRecords: (records: EntityData[]) => void,
-  isFieldReadOnly?: IsFieldReadOnly
+  setLocalRecords: (records: EntityData[]) => void
 ) => {
   let hasChanges = false;
   const newRecords = [...localRecords];
@@ -1365,18 +1507,11 @@ export const syncGridSelectionToLocalRecords = (
     const record = newRecords[i];
     const selectionItem = selectionMap.get(String(record.id));
 
-    if (selectionItem) {
-      const updated = updateLocalRecordFromSelection(record, selectionItem);
-      if (updated) {
-        newRecords[i] = updated;
-        hasChanges = true;
-      }
-    } else {
-      const reset = resetLocalRecordFields(record, isFieldReadOnly);
-      if (reset) {
-        newRecords[i] = reset;
-        hasChanges = true;
-      }
+    // A row out of the selection keeps its values: the platform never zeroes them (Classic).
+    const updated = selectionItem ? updateLocalRecordFromSelection(record, selectionItem) : null;
+    if (updated) {
+      newRecords[i] = updated;
+      hasChanges = true;
     }
   }
 
@@ -1385,55 +1520,23 @@ export const syncGridSelectionToLocalRecords = (
   }
 };
 
-// Load-time race guard for the external-selection sync. The modal seeds
-// `_selection: []` (from filterExpressions) before the backend pre-selection has
-// propagated; the zeroing pass would then wipe a pre-selected row's editable
-// `amount`. Defer the pass ONLY while this initial empty pass coincides with rows
-// the backend pre-flagged (`obSelected`) and reconciliation hasn't happened yet.
-// Once a real selection arrives, `reconciled` is set and this never guards again,
-// so later engine/user-driven updates behave exactly as before (non-regressive).
-export const shouldDeferInitialZeroing = (
-  localRecords: EntityData[],
-  externalSelection: unknown[],
-  reconciled: boolean
-): boolean => {
-  if (reconciled || externalSelection.length > 0) {
-    return false;
-  }
-  return localRecords.some((record) => record.obSelected === true);
-};
-
-// Builds an `isFieldReadOnly` predicate from the grid's computed read-only map.
-// A missing/empty map yields a predicate that treats every field as editable,
-// preserving the legacy zeroing behavior for grids without field metadata.
-export const buildIsFieldReadOnly = (fieldReadOnlyMap: Record<string, boolean> | undefined): IsFieldReadOnly => {
-  if (!fieldReadOnlyMap) {
-    return () => false;
-  }
-  return (fieldName: string) => Boolean(fieldReadOnlyMap[fieldName]);
-};
-
-// Helper to find valid matching record in grid
-export const findMatchingRecord = (
-  rawRecords: any[],
-  parentContextId: string | undefined,
-  contextDocNo: string | undefined
-) => {
-  if (!rawRecords || rawRecords.length === 0) return undefined;
+/**
+ * The grid row of the launching record, matched by id only, as Classic selects it (the datasource filters the
+ * launching document's id): a document number may repeat across document types (a payment and an invoice can share
+ * one), so matching by it selected an unrelated row.
+ */
+export const findMatchingRecord = (rawRecords: any[], parentContextId: string | undefined) => {
+  if (!parentContextId || !rawRecords || rawRecords.length === 0) return undefined;
 
   return rawRecords.find(
     (r: any) =>
-      (parentContextId &&
-        (r.id === parentContextId ||
-          r.order === parentContextId ||
-          r.c_order_id === parentContextId ||
-          r.salesOrder === parentContextId ||
-          r.invoice === parentContextId ||
-          r.c_invoice_id === parentContextId ||
-          r.c_order_id?._identifier === parentContextId)) || // Edge case
-      (contextDocNo &&
-        typeof contextDocNo === "string" &&
-        (r.salesOrderNo === contextDocNo || r.invoiceNo === contextDocNo || r.documentNo === contextDocNo))
+      r.id === parentContextId ||
+      r.order === parentContextId ||
+      r.c_order_id === parentContextId ||
+      r.salesOrder === parentContextId ||
+      r.invoice === parentContextId ||
+      r.c_invoice_id === parentContextId ||
+      r.c_order_id?._identifier === parentContextId // Edge case
   );
 };
 
@@ -1663,6 +1766,73 @@ export function findFilterColumn(columns: readonly Column[] | undefined, fieldNa
   );
 }
 
+/** The Classic grid method a script overrides to act when the user removes a row. */
+export const REMOVE_RECORD_CLICK = "removeRecordClick";
+
+/** A transform of the rows a grid receives from its datasource. */
+export type RowsTransform = (rows: EntityData[]) => EntityData[];
+
+/**
+ * The rows of a delivery after the script's transform (Classic `transformData`). The transform gets copies, so it can
+ * change them freely; a transform that fails or returns no list leaves the rows as delivered.
+ *
+ * @param transform - The script's transform, if any
+ * @param rows - The delivered rows
+ */
+export function applyRowsTransform(transform: RowsTransform | undefined, rows: EntityData[]): EntityData[] {
+  if (!transform) return rows;
+  try {
+    const transformed = transform(rows.map((row) => ({ ...row })));
+    return Array.isArray(transformed) ? transformed : rows;
+  } catch (error) {
+    logger.error("[WindowReferenceGrid] transformData failed", error);
+    return rows;
+  }
+}
+
+/** The field name of a grid column, as Classic names the filter editor's items. */
+const columnFieldName = (column: Column | undefined, fallback: string): string =>
+  String(column?.hqlName || column?.columnName || fallback);
+
+/**
+ * The grid's column filters as Classic `grid.filterEditor.getEditForm().getValues()`: each filter's value by the
+ * field name of its column.
+ *
+ * @param filters - The column filters of the grid
+ * @param columns - The grid columns
+ */
+export function columnFiltersToValues(
+  filters: MRT_ColumnFiltersState,
+  columns: readonly Column[] | undefined
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const filter of filters) {
+    const column = columns?.find((col) => col.id === filter.id || col.header === filter.id);
+    values[columnFieldName(column, filter.id)] = filter.value;
+  }
+  return values;
+}
+
+/**
+ * Classic filter editor values (`grid.setFilterEditorCriteria(values)` + `grid.filterByEditor()`) as the grid's column
+ * filters: a value per field name; an empty value, or a field with no column, sets no filter.
+ *
+ * @param values - The filter values, by field name
+ * @param columns - The grid columns
+ */
+export function valuesToColumnFilters(
+  values: Record<string, unknown>,
+  columns: readonly Column[] | undefined
+): MRT_ColumnFiltersState {
+  const filters: MRT_ColumnFiltersState = [];
+  for (const [fieldName, value] of Object.entries(values ?? {})) {
+    const column = findFilterColumn(columns, fieldName);
+    if (!column || value === undefined || value === null || value === "") continue;
+    filters.push({ id: column.id || column.header || fieldName, value: toColumnFilterSeedValue(column, value) });
+  }
+  return filters;
+}
+
 /** Reads the raw value of a filter expression entry (a plain value or a `{ value }` / `{ values }` object). */
 export function readFilterExpressionValue(logic: unknown): string {
   if (logic !== null && typeof logic === "object" && !Array.isArray(logic)) {
@@ -1771,8 +1941,23 @@ const deepMergeFilterExpressions = (
 /** Live grid handles the embedded-grid controller reads at call time. */
 export interface EmbeddedGridApi {
   rows: EntityData[];
+  /**
+   * The row the user is adding and has not confirmed yet (MRT creating row), while its edit hooks run. Scripts see it
+   * after the delivered rows, at index `rows.length`, as Classic shows a new row in the grid.
+   */
+  creatingRow?: { original: Record<string, unknown> } | null;
+  /** Writes values on the row being added (a script's `setEditValue` on it). */
+  writeCreatingRow?: (changes: Record<string, unknown>) => void;
+  /** Whether the row with this id has cells a column validator rejected. */
+  rowHasErrors?: (rowId: string) => boolean;
   /** The grid still has records to load (it pages its datasource while scrolling). */
   hasMoreRecords?: boolean;
+  /** Loads the next page of records, as scrolling to the bottom does. */
+  fetchMore?: () => void;
+  /** Replaces the grid's criteria with the ones a script set (Classic `grid.setCriteria`). */
+  setScriptCriteria?: (criteria: unknown) => void;
+  /** Disables or enables the grid for a script (Classic `grid.disable()` / `grid.enable()`). */
+  setScriptDisabled?: (disabled: boolean) => void;
   refetch?: () => void;
   criteria: unknown;
   fields?: Field[];
@@ -1783,6 +1968,23 @@ export interface EmbeddedGridApi {
   // biome-ignore lint/suspicious/noExplicitAny: row/changes mirror handleRecordChange's loose shape
   handleRecordChange: (row: any, changes: any, options?: { programmatic?: boolean }) => void;
   setRowActions: (renderer: RowActionRenderer) => void;
+  /**
+   * Notifies at once the toggle of a row a script selected or deselected, as Classic fires `selectionChanged` inside
+   * `selectRecord`: a flag the script sets around the call is still set when its selection function runs.
+   */
+  emitScriptToggle?: (record: EntityData, state: boolean) => void;
+  /** Sets the transform the rows of every delivery go through (Classic `grid.dataProperties.transformData`). */
+  setTransformData?: (transform: RowsTransform | undefined) => void;
+  /** Holds or releases the grid's requests (Classic `grid.dataSource = null` / `= grid.dataSourceOrig`). */
+  setFetchHeld?: (held: boolean) => void;
+  /** Whether the grid's requests are held. */
+  fetchHeld?: boolean;
+  /** Removes a row the way the user does (Classic `removeRecordClick`, past a script's override). */
+  removeRowAt?: (rowNum: number) => void;
+  /** The column filters by field name (Classic `filterEditor.getEditForm().getValues()`). */
+  getColumnFilterValues?: () => Record<string, unknown>;
+  /** Replaces the column filters and fetches again (Classic `filterByEditor()`). */
+  setColumnFilterValues?: (values: Record<string, unknown>) => void;
 }
 
 /**
@@ -1794,10 +1996,98 @@ export interface EmbeddedGridApi {
  * edit and refetch all reuse the grid's existing handlers, so script mutations
  * follow the exact same path as user interactions.
  */
-/** Resolves a column name from either a string or a classic field object. */
-function resolveColName(col: string | Record<string, unknown>): string {
+/**
+ * Resolves the record key of a column given as a name or as a Classic field object. A field object is read like
+ * Classic reads it, by the record property its `name` holds; the other identifiers of the field are tried next, and
+ * the first one the record has wins (an HQL table's `hqlName` or `columnName` can differ from its property).
+ */
+/** The DB column name of a grid column (Classic `item.columnName`), or the column itself when the tab has no field. */
+export function classicColumnName(tabFields: Record<string, Field> | undefined, colName: string): string {
+  const field =
+    tabFields?.[colName] ?? Object.values(tabFields ?? {}).find((candidate) => candidate.hqlName === colName);
+  return field?.columnName || colName;
+}
+
+/** The index of a row in the grid's rows (Classic `item.rowNum`), or undefined when it is not there (a new row). */
+/**
+ * The values to write on a row under both keys a cell reads (`GridCellEditor` writes the property and the DB
+ * column): `{ paidOut: 0 }` gives `{ paidOut: 0, paid_out: 0 }`.
+ */
+export function withDbColumnKeys(
+  tabFields: Record<string, Field> | undefined,
+  changes: Record<string, unknown>
+): Record<string, unknown> {
+  const result: Record<string, unknown> = { ...changes };
+  for (const [key, value] of Object.entries(changes)) {
+    const dbColumn = classicColumnName(tabFields, key);
+    if (dbColumn !== key) result[dbColumn] = value;
+  }
+  return result;
+}
+
+/**
+ * A script's write of `colName`, also under the DB column of its field when the row could hold it there: the cell
+ * editor writes a user's edit under both keys and the cell shows the DB one first, so a write under the property
+ * alone would leave the cell with the user's old value.
+ */
+export function withFieldDbColumn(
+  fields: Field[] | undefined,
+  colName: string,
+  value: unknown
+): Record<string, unknown> {
+  const field = (fields ?? []).find(
+    (candidate) => (candidate as Field & { name?: string }).name === colName || candidate.hqlName === colName
+  );
+  const dbColumn = field?.columnName;
+  return dbColumn && dbColumn !== colName ? { [colName]: value, [dbColumn]: value } : { [colName]: value };
+}
+
+export function rowIndexOf(rows: EntityData[], rowData: Record<string, unknown> | undefined): number | undefined {
+  const index = rows.findIndex((row) => String(row.id) === String(rowData?.id));
+  return index >= 0 ? index : undefined;
+}
+
+export function resolveColName(col: string | Record<string, unknown>, record?: Record<string, unknown>): string {
   if (typeof col === "string") return col;
-  return String(col?.columnName ?? col?.hqlName ?? col?.inputName ?? col?.name ?? "");
+  const candidates = [col?.name, col?.hqlName, col?.columnName, col?.inputName].filter(
+    (candidate): candidate is string => typeof candidate === "string" && candidate.length > 0
+  );
+  return candidates.find((candidate) => record && candidate in record) ?? candidates[0] ?? "";
+}
+
+/**
+ * The fields a script reads through `grid.getFieldByColumnName`, as Classic grid fields: `name` is the record
+ * property (the key of the tab's fields) and `title` the label.
+ */
+export function buildScriptGridFields(tabFields: Record<string, Field> | undefined): Array<Field & { title: string }> {
+  return Object.entries(tabFields ?? {}).map(([property, field]) => ({ ...field, name: property, title: field.name }));
+}
+
+/**
+ * The selection a toggle leads to, given the selection as last applied. A script selects and deselects several rows
+ * in one run (Classic `selectRecord` applies each one at once): starting from the selection of the last render
+ * instead would drop every toggle of the run but the last one.
+ */
+export function resolveSelectionUpdate(
+  update: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState),
+  applied: MRT_RowSelectionState
+): MRT_RowSelectionState {
+  return typeof update === "function" ? update(applied) : update;
+}
+
+/**
+ * Selects the record of the launching context, the way a row the datasource flags `obSelected` arrives (Classic): it
+ * joins the selection cache that `grid.getSelectedRecords()` reads, so the grid's script finds it when the rows settle.
+ * Returns the update of the process grids selection.
+ */
+export function selectContextRecord(
+  selectionCache: Map<string, EntityData>,
+  record: EntityData,
+  rows: EntityData[],
+  columnName: string
+): (prev: GridSelectionStructure) => GridSelectionStructure {
+  selectionCache.set(String(record.id), record);
+  return (prev) => ({ ...prev, [columnName]: { _selection: [record], _allRows: rows } });
 }
 
 /**
@@ -1852,17 +2142,27 @@ export function createEmbeddedGridController(
     columnValidator,
   } = subscriptions;
   const rows = () => getApi().rows;
+  // The row being added sits after the delivered rows while its edit hooks run (see EmbeddedGridApi.creatingRow).
+  const isCreatingRowIndex = (index: number) => index === rows().length && Boolean(getApi().creatingRow);
+  const rowAt = (index: number): Record<string, unknown> | undefined =>
+    isCreatingRowIndex(index) ? getApi().creatingRow?.original : (rows()[index] as Record<string, unknown> | undefined);
+  // Values a script put in the filter editor (`setFilterEditorCriteria`), applied by `filterByEditor`.
+  let pendingFilterValues: Record<string, unknown> | undefined;
   const setSelectedById = (id: string, isSelected: boolean) =>
     getApi().handleRowSelection((prev) => ({ ...prev, [id]: isSelected }));
   return {
     getSelectedRecords: getSelected,
     selectRecord: (index) => {
       const record = rows()[index];
-      if (record) setSelectedById(String(record.id), true);
+      if (!record) return;
+      setSelectedById(String(record.id), true);
+      getApi().emitScriptToggle?.(record, true);
     },
     deselectRecord: (index) => {
       const record = rows()[index];
-      if (record) setSelectedById(String(record.id), false);
+      if (!record) return;
+      setSelectedById(String(record.id), false);
+      getApi().emitScriptToggle?.(record, false);
     },
     selectSingleRecord: (record) => {
       getApi().handleClearSelections();
@@ -1880,17 +2180,44 @@ export function createEmbeddedGridController(
     getEditedRecord: (index) => rows()[index],
     getTotalRows: () => rows().length,
     hasMoreRecords: () => Boolean(getApi().hasMoreRecords),
+    loadMore: () => getApi().fetchMore?.(),
+    setCriteria: (criteria) => getApi().setScriptCriteria?.(criteria),
+    setTransformData: (transform) => getApi().setTransformData?.(transform),
+    setFetchHeld: (held) => getApi().setFetchHeld?.(held),
+    callDefault: (name, args) => {
+      // Classic `this.Super(...)` from a script's override: the grid's own behavior.
+      if (name === REMOVE_RECORD_CLICK && typeof args[0] === "number") getApi().removeRowAt?.(args[0]);
+    },
+    isFetchHeld: () => Boolean(getApi().fetchHeld),
+    getFilterEditorValues: () => ({ ...(pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {}) }),
+    setFilterEditorValues: (values) => {
+      pendingFilterValues = { ...(values as Record<string, unknown>) };
+    },
+    filterByEditor: () => {
+      const values = pendingFilterValues ?? getApi().getColumnFilterValues?.() ?? {};
+      pendingFilterValues = undefined;
+      getApi().setColumnFilterValues?.(values);
+    },
+    setDisabled: (disabled) => getApi().setScriptDisabled?.(disabled),
     setEditValue: (rowIndex, colName, value) => {
+      if (isCreatingRowIndex(rowIndex)) {
+        getApi().writeCreatingRow?.({ [colName]: value });
+        return;
+      }
       const record = rows()[rowIndex];
       // Programmatic write (script distribute/seed): flag it so handleRecordChange
       // skips the cell validator gate (Classic never validates programmatic writes).
-      if (record) getApi().handleRecordChange(record, { [colName]: value }, { programmatic: true });
+      // Written under the DB column too, as the cell editor writes a user's edit: the cell reads that key first.
+      if (record) {
+        getApi().handleRecordChange(record, withFieldDbColumn(getApi().fields, colName, value), { programmatic: true });
+      }
     },
-    getEditValues: (rowIndex) => (rows()[rowIndex] as Record<string, unknown>) ?? {},
+    getEditValues: (rowIndex) => rowAt(rowIndex) ?? {},
     getEditedCell: (row, col) => {
       const index =
         typeof row === "number" ? row : rows().findIndex((r) => String(r.id) === String((row as EntityData)?.id));
-      return (rows()[index] as Record<string, unknown>)?.[resolveColName(col)];
+      const record = rowAt(index);
+      return record?.[resolveColName(col, record)];
     },
     invalidateCache: () => {
       getApi().refetch?.();
@@ -1898,13 +2225,14 @@ export function createEmbeddedGridController(
     fetchData: () => {
       getApi().refetch?.();
     },
-    getCriteria: () => getApi().criteria,
+    getCriteria: () => toGridCriteria(getApi().criteria),
     addSelectedIDsToCriteria: (criteria, preserveSelected = true) =>
       addSelectedIDsToCriteria(
         criteria,
         getSelected().map((record) => String(record.id)),
         preserveSelected
       ),
+    rowHasErrors: (record) => Boolean(getApi().rowHasErrors?.(String(record?.id))),
     getFieldByColumnName: (colName) =>
       (getApi().fields ?? []).find(
         (field) => field.columnName === colName || field.hqlName === colName || field.inputName === colName
@@ -1932,6 +2260,7 @@ export function createEmbeddedGridController(
 }
 
 const WindowReferenceGrid = ({
+  onValidatorErrorsChange,
   parameter,
   tabId,
   currentValues, // passed from ProcessDefinitionModal
@@ -1952,6 +2281,7 @@ const WindowReferenceGrid = ({
   onClose,
   processDefinition,
   onGridLoadHook,
+  dictionaryHooks,
   gridLoadFormHandle,
   messageBar,
   viewController,
@@ -1964,6 +2294,7 @@ const WindowReferenceGrid = ({
   externalParams,
 }: WindowReferenceGridProps & { originTab?: Tab }) => {
   const { t } = useTranslation();
+  const { language } = useLanguage();
   // ... rest of component
 
   const contentRef = useRef<HTMLDivElement>(null);
@@ -1972,10 +2303,23 @@ const WindowReferenceGrid = ({
   const [columnFilters, setColumnFilters] = useState<MRT_ColumnFiltersState>([]);
   const [appliedTableFilters, setAppliedTableFilters] = useState<MRT_ColumnFiltersState>([]);
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
+  // The selection as last applied. A script selects and deselects several rows in one run (Classic
+  // `selectRecord` applies each one at once), so every toggle must start from the previous one, not from
+  // the selection of the last render. Every write goes through `applyRowSelection` to keep it current.
+  const rowSelectionRef = useRef(rowSelection);
+  const applyRowSelection = useCallback(
+    (update: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState)) => {
+      const next = resolveSelectionUpdate(update, rowSelectionRef.current);
+      rowSelectionRef.current = next;
+      setRowSelection(next);
+    },
+    []
+  );
   // Mandatory-empty columns for the active create-row. The set is non-empty only
   // when the user hit Save with required fields blank; emptied as the user edits
   // each cell or cancels the create-row.
   const [createRowErrors, setCreateRowErrors] = useState<Set<string>>(() => new Set());
+  const [validatorErrors, setValidatorErrors] = useState<Map<string, Set<string>>>(() => new Map());
   const clearCellError = useCallback((columnName: string) => {
     setCreateRowErrors((prev) => {
       if (!prev.has(columnName)) return prev;
@@ -1991,6 +2335,8 @@ const WindowReferenceGrid = ({
   // Copies of the rows as the datasource delivered them, by id: a deselected row gets these values back
   // (buildDiscardedEdits).
   const deliveredRowsRef = useRef<Map<string, EntityData>>(new Map());
+  // The transform a script set for the rows of every delivery (Classic `grid.dataProperties.transformData`).
+  const rowsTransformRef = useRef<RowsTransform | undefined>(undefined);
   const [sorting, setSorting] = useState<MRT_SortingState>([]);
 
   // Merge recordValues (static context) with currentValues (live form state)
@@ -2016,19 +2362,11 @@ const WindowReferenceGrid = ({
 
   const effectiveRecordValuesRef = useRef(effectiveRecordValues);
   const parametersRef = useRef(parameters);
-  const validationsRef = useRef<any[]>((effectiveRecordValues?._validations as any[]) || []);
   // Sync refs ensures GridCellEditor has latest values without triggering re-render via Context
   useEffect(() => {
     effectiveRecordValuesRef.current = effectiveRecordValues;
     parametersRef.current = parameters;
-    validationsRef.current = (effectiveRecordValues?._validations as any[]) || [];
   }, [effectiveRecordValues, parameters]);
-
-  // Get validations array for context (to trigger updates)
-  const validations = useMemo(() => {
-    // biome-ignore lint/suspicious/noExplicitAny: explicit cast
-    return (effectiveRecordValues?._validations as any[]) || [];
-  }, [effectiveRecordValues]);
 
   const [isDataReady, setIsDataReady] = useState(false);
 
@@ -2049,6 +2387,9 @@ const WindowReferenceGrid = ({
   );
 
   const [isImplicitFilterApplied, setIsImplicitFilterApplied] = useState<boolean | undefined>(undefined);
+  // Criteria a script set with grid.setCriteria (they replace the grid's own), and a grid a script disabled.
+  const [scriptCriteria, setScriptCriteria] = useState<Criteria[] | null>(null);
+  const [scriptDisabled, setScriptDisabled] = useState(false);
 
   useEffect(() => {
     if (isImplicitFilterApplied === undefined) {
@@ -2118,11 +2459,6 @@ const WindowReferenceGrid = ({
 
     return map;
   }, [stableWindowReferenceTab?.fields, stableWindowReferenceTab?.window, fieldReadOnlyContext]);
-
-  // Mirror the read-only map into a ref so the selection-sync effect can read it
-  // without adding it to the effect deps (keeps the existing run timing intact).
-  const fieldReadOnlyMapRef = useRef(fieldReadOnlyMap);
-  fieldReadOnlyMapRef.current = fieldReadOnlyMap;
 
   useEffect(() => {
     if (!processConfigLoading && processConfig) {
@@ -2324,7 +2660,9 @@ const WindowReferenceGrid = ({
     // When the user deactivates the filter, fall back to baseCriteria only (show all related records).
     const applyImplicitFilter = isImplicitFilterApplied !== false;
     const finalCriteria = applyImplicitFilter && filterCriteria.length > 0 ? filterCriteria : baseCriteria;
-    if (finalCriteria.length > 0) {
+    if (scriptCriteria) {
+      options.criteria = scriptCriteria;
+    } else if (finalCriteria.length > 0) {
       options.criteria = finalCriteria as unknown as Criteria[];
     }
 
@@ -2364,11 +2702,11 @@ const WindowReferenceGrid = ({
     originTab,
     booleanColumnFilterFields,
     externalParams,
+    scriptCriteria,
   ]);
 
   // `datasourceOptions` legitimately changes content on cell edits because
-  // the process's payscript (run by `useProcessCallouts` when `gridSelection`
-  // mutates) writes derived totals/validations back into form fields via
+  // the process's module scripts (selection and cell hooks) write derived totals/validations back into form fields via
   // `form.setValue`. Those values are folded into the request payload by
   // `mergeCurrentValuesIntoParams` because the backend needs them to resolve
   // `@VARIABLE@` placeholders during fetch. But they MUST NOT trigger a
@@ -2601,8 +2939,7 @@ const WindowReferenceGrid = ({
         typeof upstreamCell === "function" && upstreamCell !== GridCellRenderer ? upstreamCell : undefined;
       return {
         ...columnConfig,
-        isFieldReadOnly:
-          fieldReadOnlyMap[columnConfig.columnName] || fieldReadOnlyMap[columnConfig.accessorKey as string] || false,
+        isFieldReadOnly: isLoadedRowCellReadOnly(columnConfig, fieldReadOnlyMap),
         enableEditing: () => {
           // Basic read-only check based on field definition
           // Ideally this should use field.readOnly or similar prop if available
@@ -2644,7 +2981,12 @@ const WindowReferenceGrid = ({
     return sortedColumns;
   }, [columnsFromHook, rawColumns, stableWindowReferenceTab, fieldReadOnlyMap]);
 
-  const shouldSkipFetch = !isDataReady || processConfigLoading || !entityName;
+  // A script may hold the grid's requests until it is ready (Classic `grid.dataSource = null` in onLoad, before the
+  // grid exists: then the hold waits in the grid's script scope).
+  const [fetchHeld, setFetchHeld] = useState(
+    () => gridScopeOf(viewData?.scriptScope, parameter.name)?.[DATA_SOURCE_PROPERTY] === null
+  );
+  const shouldSkipFetch = !isDataReady || processConfigLoading || !entityName || fetchHeld;
 
   const {
     records: rawRecords,
@@ -2682,7 +3024,7 @@ const WindowReferenceGrid = ({
       // re-fire it on every parent render and a freshly-built `newRowSelection`
       // object — even with the same keys — would re-trigger another render via
       // React's reference comparison, producing an infinite render loop.
-      setRowSelection((prev) => {
+      applyRowSelection((prev) => {
         const prevKeys = Object.keys(prev);
         if (prevKeys.length === newIds.length && newIds.every((id) => prev[id] === true)) {
           return prev;
@@ -2698,39 +3040,30 @@ const WindowReferenceGrid = ({
     // 2. Default/Parent Context Selection Logic (Initialization Only)
     // Only run this if we haven't successfully initialized selection yet
     if (!autoSelectInit.current) {
-      const { parentContextId, contextDocNo } = resolveParentContextId(
-        parameter.dBColumnName,
-        effectiveRecordValues,
-        currentValues
-      );
+      const { parentContextId } = resolveParentContextId(parameter.dBColumnName, effectiveRecordValues, currentValues);
 
-      if (parentContextId || contextDocNo) {
+      if (parentContextId) {
         // 3. Notify Parent & Select Visual Row
         // We MUST wait for records to load to match the context (Order) to the specific Grid Row (Schedule)
-        const fullRecord = findMatchingRecord(rawRecords, parentContextId, contextDocNo);
+        const fullRecord = findMatchingRecord(rawRecords, parentContextId);
 
         if (fullRecord) {
           const recordId = String(fullRecord.id);
           // CRITICAL: Select the ID of the record we FOUND, not the Context ID.
-          setRowSelection({ [recordId]: true });
-
-          setTimeout(() => {
-            if (onSelectionChange) {
-              // Use updater function to preserve other grids in gridSelection
-              onSelectionChange((prev: GridSelectionStructure) => ({
-                ...prev,
-                [parameter.dBColumnName]: {
-                  _selection: [fullRecord],
-                  _allRows: rawRecords, // Provide context
-                },
-              }));
-            }
-          }, 0);
+          const update = selectContextRecord(
+            persistentSelectionRef.current,
+            fullRecord,
+            rawRecords,
+            parameter.dBColumnName
+          );
+          applyRowSelection({ [recordId]: true });
+          onSelectionChange?.(update);
           autoSelectInit.current = true;
         }
       }
     }
   }, [
+    applyRowSelection,
     gridSelection,
     parameter.dBColumnName, // stable
     effectiveRecordValues,
@@ -2757,6 +3090,9 @@ const WindowReferenceGrid = ({
   const selectionToggleSubsRef = useRef<Array<(record: EntityData, state: boolean) => void>>([]);
   const columnOnChangeRef = useRef<Map<string, ColumnOnChange>>(new Map());
   const columnValidatorRef = useRef<Map<string, ColumnValidator>>(new Map());
+  // The dictionary functions of this grid, read by the stable cell-edit callbacks at call time.
+  const dictionaryHooksRef = useRef<GridDictionaryHooks | undefined>(dictionaryHooks);
+  dictionaryHooksRef.current = dictionaryHooks;
   // What the last onGridLoad execution subscribed, replaced on the next execution.
   const gridLoadSubscriptionsRef = useRef<Array<Array<unknown>> | null>(null);
   // Ids selected as of the last selectionChanged fire, for the onSelectionToggle diff.
@@ -2776,13 +3112,14 @@ const WindowReferenceGrid = ({
     setHasRowActions(true);
   }, []);
 
-  // Bumped by `handleRecordChange` whenever `applyFieldInteractions` produces a
-  // non-empty sibling patch. Threaded through the grid context so each
-  // GridCellEditor sees a new value and its `memo` comparator invalidates,
-  // forcing the sibling cell to re-read `row.original` on the next paint. This
-  // is the visual-refresh path for MRT create-rows (id="mrt-row-create") which
-  // never enter `localRecords` and so never trigger re-render via state.
+  // Bumped when a script writes into a row that is still being created. Threaded through the grid context so each
+  // GridCellEditor sees a new value and its `memo` comparator invalidates, forcing the cell to re-read
+  // `row.original` on the next paint: create-rows (id="mrt-row-create") never enter `localRecords`, so no state
+  // change re-renders them.
   const [siblingPatchVersion, setSiblingPatchVersion] = useState(0);
+
+  // Set when the grid adds or removes a row in the datasource itself, so the sync below takes it as an echo.
+  const localRowsEchoRef = useRef(false);
 
   // Sync with datasource (rawRecords)
   useEffect(() => {
@@ -2793,20 +3130,39 @@ const WindowReferenceGrid = ({
     const { shouldSync, signature } = decideDatasourceSync(
       rawRecords,
       hasFirstFetchCompleted,
-      rawRecordsStringRef.current
+      rawRecordsStringRef.current,
+      datasourceLoading
     );
     rawRecordsStringRef.current = signature;
-    if (!shouldSync) return;
+    if (!shouldSync) {
+      // A removed row the datasource never held changes nothing: no echo is coming.
+      localRowsEchoRef.current = false;
+      return;
+    }
     // Apply the same default-payment logic that `handleRowSelection` runs on
     // user toggle, but synchronously for rows the backend pre-flagged with
     // `obSelected=true`. This collapses the legacy "rows arrive → default
     // appears later" two-step into a single render.
-    rememberDeliveredRows(deliveredRowsRef.current, rawRecords);
-    const prepared = (rawRecords || []).map((record: EntityData) =>
-      record?.obSelected ? buildSelectedRecord(record) : record
-    );
+    const scopeTransform = (
+      gridScopeOf(viewData?.scriptScope, parameter.name) as Record<symbol, unknown> | undefined
+    )?.[ROWS_TRANSFORM] as RowsTransform | undefined;
+    const delivered = applyRowsTransform(rowsTransformRef.current ?? scopeTransform, rawRecords || []);
+    rememberDeliveredRows(deliveredRowsRef.current, delivered);
+    const prepared = delivered.map((record: EntityData) => (record?.obSelected ? buildSelectedRecord(record) : record));
+    // The datasource only echoes a row the user added or removed: not a new load, so no load hooks run again and
+    // the other rows keep their edits.
+    if (localRowsEchoRef.current) {
+      localRowsEchoRef.current = false;
+      const merged = mergeLocalRowsEcho(prepared, localRecordsRef.current);
+      setLocalRecords(merged);
+      publishDeliveredRows(gridApiRef, localRecordsRef, merged);
+      return;
+    }
     setLocalRecords(prepared);
     publishDeliveredRows(gridApiRef, localRecordsRef, prepared);
+    // The rows the datasource delivers selected are the grid's selection before `dataArrived` and `onGridLoad` run,
+    // as in Classic (Add Payment expands its G/L items section when the grid opens with selected rows).
+    seedDeliveredSelection(persistentSelectionRef.current, prepared);
 
     // Notify any script-registered `grid.dataArrived` subscribers (mirrors the
     // classic grid lifecycle hook), independently of whether an onGridLoad body
@@ -2819,10 +3175,14 @@ const WindowReferenceGrid = ({
     // lets the script read sibling parameter values.
     if (onGridLoadHook && gridLoadFormHandle && messageBar) {
       const selectedRecords = prepared.filter((record: EntityData) => Boolean(record?.obSelected));
-      const grid = createGridProxy(
-        { rows: prepared, selectedRecords },
-        gridControllerRef.current ?? undefined,
-        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+      const grid = identifyGrid(
+        createGridProxy(
+          { rows: prepared, selectedRecords },
+          gridControllerRef.current ?? undefined,
+          fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined,
+          gridScopeOf(viewData?.scriptScope, parameter.name)
+        ),
+        dictionaryHooksRef.current
       );
       const view = createGridScriptView(gridLoadFormHandle, parameters, {
         messageBar,
@@ -2853,6 +3213,7 @@ const WindowReferenceGrid = ({
   }, [
     rawRecords,
     hasFirstFetchCompleted,
+    datasourceLoading,
     onGridLoadHook,
     gridLoadFormHandle,
     messageBar,
@@ -2892,7 +3253,7 @@ const WindowReferenceGrid = ({
     const hasPersistentSelection = persistentSelectionRef.current.size > 0;
     if (Object.keys(initialSelection).length === 0 && !hasPersistentSelection) return;
 
-    setRowSelection(initialSelection);
+    applyRowSelection(initialSelection);
 
     // 3. Send ALL persistently selected rows (including off-page ones) to the parent.
     onSelectionChange((prev: GridSelectionStructure) => ({
@@ -2902,29 +3263,18 @@ const WindowReferenceGrid = ({
         _allRows: rawRecords,
       },
     }));
-  }, [rawRecords, onSelectionChange, parameter.dBColumnName]);
+  }, [rawRecords, onSelectionChange, parameter.dBColumnName, applyRowSelection]);
 
   // Ref to track last processed selection to prevent redundant updates
   const lastSelectionStringRef = useRef<string>("");
-  // Armed once the first real (non-empty) external selection has been reconciled;
-  // gates `shouldDeferInitialZeroing` so the deferral only applies during initial load.
-  const initialSelectionReconciledRef = useRef<boolean>(false);
 
-  // Sync with external updates via gridSelection (e.g. Callouts modifying data)
+  // Sync with external updates via gridSelection (e.g. a hook that modifies the selection)
   useEffect(() => {
-    // When PayScript engine runs, it returns the *updated selection* in gridSelection.
     const gridData = gridSelection[parameter.dBColumnName];
     // Only process if we have a valid selection array (even empty)
     if (!gridData || !gridData._selection || !localRecords.length) return;
 
     const externalSelection = gridData._selection;
-
-    // Don't let the initial empty-selection pass zero a row the backend pre-selected
-    // before its real selection has propagated (fixes pre-selected Amount → 0 at load).
-    if (shouldDeferInitialZeroing(localRecords, externalSelection, initialSelectionReconciledRef.current)) {
-      return;
-    }
-    initialSelectionReconciledRef.current = true;
 
     // OPTIMIZATION: Check if selection actually changed for THIS grid
     // We include amounts in the check because engine updates amounts. Also check paymentAmount.
@@ -2936,15 +3286,26 @@ const WindowReferenceGrid = ({
     }
     lastSelectionStringRef.current = selectionString;
 
-    syncGridSelectionToLocalRecords(
-      externalSelection,
-      localRecords,
-      setLocalRecords,
-      buildIsFieldReadOnly(fieldReadOnlyMapRef.current)
-    );
+    syncGridSelectionToLocalRecords(externalSelection, localRecords, setLocalRecords);
   }, [gridSelection, parameter.dBColumnName]); // localRecords omitted to prevent cycle
 
   const records = localRecords;
+
+  // Summary row: as classic Pick and Edit grids, the dictionary summary functions computed on the rows the grid
+  // holds, edits and added rows included. No summary menu, as in classic.
+  const summaryState = useFieldSummaryDefaults(stableWindowReferenceTab);
+  const summaryResult = useMemo(
+    () => computeClientSummaries(records, summaryState, columns as Column[]),
+    [records, summaryState, columns]
+  );
+  const getSummaryLabel = useCallback((type: SummaryType) => t(`table.summary.${type}`), [t]);
+  const formatSummary = useCallback(
+    (columnId: string, type: SummaryType, value: number | string) => {
+      const column = (columns as Column[]).find((candidate) => candidate.id === columnId) ?? {};
+      return formatSummaryValue(type, value, column, language);
+    },
+    [columns, language]
+  );
 
   // Populate _allRows when records are loaded
   useEffect(() => {
@@ -2979,7 +3340,7 @@ const WindowReferenceGrid = ({
       });
     }
 
-    setRowSelection({});
+    applyRowSelection({});
     setColumnFilters(initialFilters);
     setAppliedTableFilters(initialFilters);
 
@@ -2991,7 +3352,14 @@ const WindowReferenceGrid = ({
         _allRows: [],
       },
     }));
-  }, [onSelectionChange, entityName, parameter.dBColumnName, stableVisualFilterExpressions, rawColumns]);
+  }, [
+    onSelectionChange,
+    entityName,
+    parameter.dBColumnName,
+    stableVisualFilterExpressions,
+    rawColumns,
+    applyRowSelection,
+  ]);
 
   const handleMRTColumnFiltersChange = useCallback(
     (updaterOrValue: MRT_ColumnFiltersState | ((prev: MRT_ColumnFiltersState) => MRT_ColumnFiltersState)) => {
@@ -3004,12 +3372,13 @@ const WindowReferenceGrid = ({
 
   const handleRowSelection = useCallback(
     (updaterOrValue: MRT_RowSelectionState | ((prev: MRT_RowSelectionState) => MRT_RowSelectionState)) => {
-      const rawSelection = typeof updaterOrValue === "function" ? updaterOrValue(rowSelection) : updaterOrValue;
+      const currentSelection = rowSelectionRef.current;
+      const rawSelection = resolveSelectionUpdate(updaterOrValue, currentSelection);
       // For single-select tabs (obuiappSelectionType="S") clamp the selection to at most one row.
       // The kept entry is the one the user just toggled on (i.e. the id missing from `rowSelection`).
       let newSelection = rawSelection;
       if (!tabAllowsMultipleSelection(windowReferenceTab)) {
-        const clamped = clampToSingleRecord(rawSelection, rowSelection);
+        const clamped = clampToSingleRecord(rawSelection, currentSelection);
         if (clamped !== rawSelection) {
           persistentSelectionRef.current.clear();
         }
@@ -3020,9 +3389,6 @@ const WindowReferenceGrid = ({
       // Reuse the same `records` array reference when nothing changed — prevents
       // downstream parents from re-rendering on no-op selection toggles.
       let recordsChanged = false;
-      // Built once: skips zeroing read-only amount fields (e.g. the invoice `amount`
-      // cap in Add Invoices) on deselect, matching the load-time reset.
-      const isFieldReadOnly = buildIsFieldReadOnly(fieldReadOnlyMapRef.current);
       // Base the selection snapshot on the READ STORE, not the closure `records`
       // (lagging `localRecords`). A programmatic `setEditValue` updates the read
       // store synchronously (see handleRecordChange); a `selectRecord` fired right
@@ -3042,9 +3408,8 @@ const WindowReferenceGrid = ({
             return updated;
           }
         } else {
-          // Aggressively reset amount to 0 if deselected, regardless of current value
-          // Also handle 'paymentAmount' field which is used by Credit grid in Classic
-          const { updated, changed } = buildDeselectedRecord(record, isFieldReadOnly);
+          // The amounts go back to the delivered values with the other edits (buildDiscardedEdits).
+          const { updated, changed } = buildDeselectedRecord(record);
           if (changed) {
             record = updated;
             recordsChanged = true;
@@ -3058,7 +3423,7 @@ const WindowReferenceGrid = ({
       if (recordsChanged) {
         setLocalRecords(newRecords);
       }
-      setRowSelection(newSelection);
+      applyRowSelection(newSelection);
 
       // 3. Update the persistent cache for rows on the current page.
       // Only rows currently in `records` are touched; off-page selections are preserved.
@@ -3073,12 +3438,12 @@ const WindowReferenceGrid = ({
         },
       }));
     },
-    [rowSelection, records, onSelectionChange, parameter.dBColumnName, processDefinition]
+    [records, onSelectionChange, parameter.dBColumnName, processDefinition, applyRowSelection]
   );
 
   const handleClearSelections = useCallback(() => {
     persistentSelectionRef.current.clear();
-    setRowSelection({});
+    applyRowSelection({});
     // Clear selections for this entityName
     onSelectionChange((prev: GridSelectionStructure) => ({
       ...prev,
@@ -3087,7 +3452,7 @@ const WindowReferenceGrid = ({
         _allRows: records,
       },
     }));
-  }, [onSelectionChange, parameter.dBColumnName, records]);
+  }, [onSelectionChange, parameter.dBColumnName, records, applyRowSelection]);
 
   const handleRowClick = useCallback(
     (row: MRT_Row<EntityData>, event?: React.MouseEvent) => {
@@ -3157,7 +3522,7 @@ const WindowReferenceGrid = ({
       // this, grid.getSelectedRecords() / onSelectionToggle stay empty for clicks.
       syncPersistentSelection(persistentSelectionRef.current, updatedRecords, newSelection);
 
-      setRowSelection(newSelection);
+      applyRowSelection(newSelection);
 
       // Update with the new structure, propagating from the same canonical cache
       // as handleRowSelection so both selection stores stay consistent.
@@ -3169,20 +3534,21 @@ const WindowReferenceGrid = ({
         },
       }));
     },
-    [records, onSelectionChange, parameter.dBColumnName, rowSelection, processDefinition]
+    [records, onSelectionChange, parameter.dBColumnName, rowSelection, processDefinition, applyRowSelection]
   );
 
   // Removes a row from the local grid buffer only — never hits the backend.
   // Mirrors the trash-icon behaviour of the classic P&E grid (e.g. APRM GL Items),
   // where rows are submitted in batch when the surrounding process is executed.
-  const handleDeleteRow = useCallback(
+  const removeRow = useCallback(
     (row: MRT_Row<EntityData>) => {
       const idStr = String(row.original?.id ?? "");
       if (!idStr) return;
+      localRowsEchoRef.current = true;
       removeRecordLocally(idStr);
       setLocalRecords((prev) => prev.filter((r) => String(r.id) !== idStr));
       persistentSelectionRef.current.delete(idStr);
-      setRowSelection((prev) => {
+      applyRowSelection((prev) => {
         if (!(idStr in prev)) return prev;
         const next = { ...prev };
         delete next[idStr];
@@ -3200,11 +3566,13 @@ const WindowReferenceGrid = ({
         };
       });
     },
-    [removeRecordLocally, onSelectionChange, parameter.dBColumnName]
+    [removeRecordLocally, onSelectionChange, parameter.dBColumnName, applyRowSelection]
   );
 
   // Process id (used by field-interactions lookups in the handlers below).
-  const processId = processDefinition?.id;
+
+  // Declared below (it needs the cell-hook proxies); adding and removing rows reach it through this ref.
+  const validateAllRowsRef = useRef<() => void>(() => {});
 
   const handleCreateRow = useCallback(
     ({ values, table, row }: any) => {
@@ -3216,25 +3584,7 @@ const WindowReferenceGrid = ({
       // Pre-fill `0` for empty mandatory numeric fields (e.g. received_in /
       // paid_out) so the user only has to type the non-zero side — matches
       // the classic UI flow.
-      let mergedWithDefaults = applyNumericMandatoryDefaults(visibleFieldsFromTab, merged);
-      // Defense-in-depth: re-apply mutual-exclusion field interactions at
-      // create-row save time. The synchronous handler (handleRecordChange)
-      // already zeroes the sibling on every cell edit, so under normal flow
-      // this is a no-op. We re-run it here to guard against edge cases where
-      // an edit was dispatched while the rules registry was momentarily
-      // empty or the row state hadn't propagated yet.
-      const rules = processId ? getPayScriptRules(processId) : undefined;
-      if (rules) {
-        const patch = resolveMutualExclusion(rules, parameter.dBColumnName, mergedWithDefaults);
-        if (Object.keys(patch).length > 0) {
-          // biome-ignore lint/suspicious/noExplicitAny: same untyped patch shape
-          const expanded: Record<string, any> = {};
-          for (const [k, v] of Object.entries(patch)) {
-            for (const variant of expandKeyVariants(k)) expanded[variant] = v;
-          }
-          mergedWithDefaults = { ...mergedWithDefaults, ...expanded };
-        }
-      }
+      const mergedWithDefaults = applyNumericMandatoryDefaults(visibleFieldsFromTab, merged);
       const missing = collectMissingMandatory(visibleFieldsFromTab, mergedWithDefaults);
       if (missing.size > 0) {
         // Preserve Set reference when contents haven't changed — prevents context
@@ -3248,21 +3598,22 @@ const WindowReferenceGrid = ({
       }
       setCreateRowErrors((prev) => (prev.size === 0 ? prev : new Set()));
       const { id, record } = buildLocalGridRecord(mergedWithDefaults, row?.original);
+      localRowsEchoRef.current = true;
       addRecordLocally({ ...record, _locallyAdded: true });
-      setRowSelection((prev) => ({ ...prev, [id]: true }));
+      applyRowSelection((prev) => ({ ...prev, [id]: true }));
       table.setCreatingRow(null);
+      // The rows are validated again with the new one once it is rendered (Classic `hideInlineEditor`).
+      setTimeout(() => validateAllRowsRef.current(), 0);
     },
-    [stableWindowReferenceTab, addRecordLocally, visibleFieldsFromTab, processId, parameter.dBColumnName]
+    [stableWindowReferenceTab, addRecordLocally, visibleFieldsFromTab, applyRowSelection]
   );
 
   // Refs for state accessed in handlers to allow stable handler identity
   const localRecordsRef = useRef(localRecords);
-  const rowSelectionRef = useRef(rowSelection);
   // Ensure refs are always up to date
   useEffect(() => {
     localRecordsRef.current = localRecords;
-    rowSelectionRef.current = rowSelection;
-  }, [localRecords, rowSelection]);
+  }, [localRecords]);
 
   // Builds the {grid, view} script proxies used by the cell-edit hooks, reusing
   // the same construction as the onGridLoad effect (the grid reads live state via
@@ -3270,10 +3621,14 @@ const WindowReferenceGrid = ({
   // null when the form handle isn't available (read-only / test contexts).
   const buildCellHookProxies = useCallback((): { grid: GridProxy; view: ViewProxy } | null => {
     if (!gridLoadFormHandle || !messageBar) return null;
-    const grid = createGridProxy(
-      { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
-      gridControllerRef.current ?? undefined,
-      fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined
+    const grid = identifyGrid(
+      createGridProxy(
+        { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
+        gridControllerRef.current ?? undefined,
+        fieldController ? buildGridVisibility(fieldController, parameter.name) : undefined,
+        gridScopeOf(viewData?.scriptScope, parameter.name)
+      ),
+      dictionaryHooksRef.current
     );
     const view = createGridScriptView(gridLoadFormHandle, parameters, {
       messageBar,
@@ -3299,9 +3654,27 @@ const WindowReferenceGrid = ({
 
   // Grid-cell variant of the item proxy passed to a per-column onChange / validator:
   // `getValue`/`record` point at the edited row's cell, `grid`/`view` are wired.
+  // As the Classic grid edit item: `columnName` is the DB column of the field (e.g. `received_in` for the
+  // `receivedIn` column) and `rowNum` the index of the edited row.
+  const tabFieldsRef = useRef(stableWindowReferenceTab?.fields);
+  tabFieldsRef.current = stableWindowReferenceTab?.fields;
+  // The row being added (not confirmed yet) while its edit hooks run: scripts read and write it at `rows.length`.
+  // biome-ignore lint/suspicious/noExplicitAny: MRT row of the creating row
+  const creatingRowRef = useRef<any>(null);
   const buildColumnItemProxy = useCallback(
     (formHandle: FormHandle, rowData: Record<string, unknown>, colName: string, grid: GridProxy, view: ViewProxy) => {
-      const item = createItemProxy(formHandle, colName, { columnName: colName }, fieldController, gridResolver);
+      const item = createItemProxy(
+        formHandle,
+        colName,
+        {
+          columnName: classicColumnName(tabFieldsRef.current, colName),
+          rowNum:
+            rowIndexOf(gridApiRef.current.rows, rowData) ??
+            (creatingRowRef.current ? gridApiRef.current.rows.length : undefined),
+        },
+        fieldController,
+        gridResolver
+      );
       item.getValue = () => rowData?.[colName];
       item.record = rowData;
       item.grid = grid;
@@ -3311,12 +3684,58 @@ const WindowReferenceGrid = ({
     [fieldController, gridResolver]
   );
 
+  // The row the user removes goes through the tab's Classic remove function (`removeFn(grid, rowNum, record)`, which
+  // may keep it) and, before that, through the `removeRecordClick` a script assigned to the grid, whose
+  // `this.Super('removeRecordClick', rowNum, record)` removes it. Either way the rows are validated again afterwards,
+  // as Classic `removeRecord`.
+  const removeRowAt = useCallback(
+    (rowNum: number) => {
+      const record = localRecordsRef.current[rowNum];
+      if (!record) return;
+      const scriptGrid = buildCellHookProxies()?.grid;
+      const kept =
+        !!dictionaryHooks?.removeRow && !!scriptGrid && dictionaryHooks.removeRow(scriptGrid, rowNum, record) === false;
+      if (!kept) removeRow({ original: record } as MRT_Row<EntityData>);
+      // Once the removal is rendered.
+      setTimeout(() => validateAllRowsRef.current(), 0);
+    },
+    [buildCellHookProxies, dictionaryHooks, removeRow]
+  );
+  const handleDeleteRow = useCallback(
+    (row: MRT_Row<EntityData>) => {
+      const rowNum = localRecordsRef.current.findIndex((record) => String(record.id) === String(row.original?.id));
+      const override = gridScopeOf(viewData?.scriptScope, parameter.name)?.removeRecordClick;
+      const scriptGrid = buildCellHookProxies()?.grid;
+      if (rowNum >= 0 && typeof override === "function" && scriptGrid) {
+        override.call(scriptGrid, rowNum, row.original);
+        return;
+      }
+      if (rowNum >= 0) removeRowAt(rowNum);
+      else removeRow(row);
+    },
+    [buildCellHookProxies, viewData?.scriptScope, parameter.name, removeRowAt, removeRow]
+  );
+
+  // The values of a row the user adds, from the tab's Classic `newFn(grid)`. A copied row keeps no id, so it stays new.
+  const getNewRowValues = useCallback((): Record<string, unknown> | undefined => {
+    const newRow = dictionaryHooks?.newRow;
+    const scriptGrid = buildCellHookProxies()?.grid;
+    if (!newRow || !scriptGrid) return undefined;
+    const values = withoutRecordIdentity(newRow(scriptGrid));
+    // A row copied from another one (Modify Payment Plan copies the first) also carries that row's values under the
+    // DB columns, where the grid keeps the user's edits; the properties the script set win over them.
+    return values && withDbColumnKeys(stableWindowReferenceTab?.fields, values);
+  }, [dictionaryHooks, buildCellHookProxies, stableWindowReferenceTab]);
+
   // Runs registered per-column validators on the changed columns. On rejection it
   // reverts the edited cell to its prior value (the script already showed its own
   // message) and returns true so the caller aborts the change — the faithful
   // equivalent of a classic validator returning false.
-  const rejectByColumnValidator = useCallback(
-    (row: any, mergedChanges: Record<string, unknown>, records: EntityData[]): boolean => {
+  // Runs the column validators of the written cells, as Classic: a rejected value is kept and its cell marked
+  // (Done stays disabled while a selected row has one); a later accepted value clears the mark. Returns whether any
+  // was rejected.
+  const validateWrittenColumns = useCallback(
+    (row: any, mergedChanges: Record<string, unknown>): boolean => {
       const proxies = buildCellHookProxies();
       if (!proxies || !gridLoadFormHandle) return false;
       const { grid, view } = proxies;
@@ -3326,37 +3745,71 @@ const WindowReferenceGrid = ({
       // against the candidate it writes, otherwise a row whose default fails the
       // validator (e.g. amount=0) drops every legitimate write.
       const candidate = buildValidatorCandidate(rowData, mergedChanges);
-      let rejected = false;
+      const results: Record<string, boolean> = {};
       for (const colName of Object.keys(mergedChanges ?? {})) {
-        const validator = columnValidatorRef.current.get(colName);
+        const validator = columnValidatorFor(dictionaryHooksRef.current, columnValidatorRef.current, colName);
         if (!validator) continue;
         const item = buildColumnItemProxy(gridLoadFormHandle, candidate, colName, grid, view);
-        if (validator(item, undefined, candidate[colName], candidate as EntityData) === false) {
-          const prior = records.find((r) => String(r.id) === String(row.id)) as Record<string, unknown> | undefined;
-          if (prior && colName in prior) rowData[colName] = prior[colName];
-          rejected = true;
-        }
+        results[colName] = runColumnValidator(validator, item, candidate, colName) !== false;
       }
-      if (rejected) setSiblingPatchVersion((v) => v + 1);
-      return rejected;
+      if (row.id !== undefined) {
+        setValidatorErrors((errors) => updateValidatorErrors(errors, String(row.id), results));
+      }
+      return Object.values(results).includes(false);
     },
     [buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]
   );
+
+  // Classic `validateRows`: once an edit ends (and after a row is removed) every row's validated columns are checked
+  // again with the values the rows hold now, so a cell rejected against the other rows (a total that did not add up
+  // yet) is cleared when another row completes it. Only in the grids where rows can be added or removed.
+  const validateAllRows = useCallback(() => {
+    if (!revalidatesAllRows(stableWindowReferenceTab)) return;
+    const columns = new Set([
+      ...columnValidatorRef.current.keys(),
+      ...(dictionaryHooksRef.current?.validators.keys() ?? []),
+    ]);
+    if (columns.size === 0) return;
+    const proxies = buildCellHookProxies();
+    if (!proxies || !gridLoadFormHandle) return;
+    const { grid, view } = proxies;
+    const resultsByRow = new Map<string, Record<string, boolean>>();
+    for (const record of localRecordsRef.current) {
+      const results: Record<string, boolean> = {};
+      for (const colName of columns) {
+        const validator = columnValidatorFor(dictionaryHooksRef.current, columnValidatorRef.current, colName);
+        if (!validator) continue;
+        const item = buildColumnItemProxy(gridLoadFormHandle, record, colName, grid, view);
+        results[colName] = runColumnValidator(validator, item, record, colName) !== false;
+      }
+      resultsByRow.set(String(record.id), results);
+    }
+    setValidatorErrors((errors) => updateAllValidatorErrors(errors, resultsByRow));
+  }, [stableWindowReferenceTab, buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]);
+  validateAllRowsRef.current = validateAllRows;
 
   // Fires the cell-edit hooks on every real edit (both create-rows and existing
   // rows): script `grid.onRecordChange` subscribers, then per-column onChange
   // handlers. No-op unless a migrated script registered any. The re-entrancy guard
   // stops a column onChange that calls `grid.setEditValue` from looping forever.
+  // A programmatic write (a script's `setEditValue`) runs no column onChange, as
+  // Classic: the field's change function belongs to the user's edits.
   const fireCellEditHooks = useCallback(
-    (row: any, mergedChanges: Record<string, unknown>): void => {
+    (row: any, mergedChanges: Record<string, unknown>, programmatic = false): void => {
+      const changes = mergedChanges ?? {};
       const hasSubs = recordChangeSubsRef.current.length > 0;
-      const hasColumnOnChange = columnOnChangeRef.current.size > 0;
+      const columnChains = columnOnChangeTargets(changes, programmatic)
+        .map((colName) => ({
+          colName,
+          chain: columnOnChangeChain(dictionaryHooksRef.current, columnOnChangeRef.current.get(colName), colName),
+        }))
+        .filter(({ chain }) => chain.length > 0);
+      const hasColumnOnChange = columnChains.length > 0;
       if ((!hasSubs && !hasColumnOnChange) || inColumnOnChangeRef.current) return;
       const proxies = buildCellHookProxies();
       if (!proxies || !gridLoadFormHandle) return;
       const { grid, view } = proxies;
       const rowData = (row.original ?? row) as Record<string, unknown>;
-      const changes = mergedChanges ?? {};
 
       for (const fn of recordChangeSubsRef.current) {
         try {
@@ -3368,19 +3821,19 @@ const WindowReferenceGrid = ({
 
       if (!hasColumnOnChange) return;
       inColumnOnChangeRef.current = true;
+      creatingRowRef.current = rowIndexOf(gridApiRef.current.rows, rowData) === undefined ? row : null;
       try {
-        for (const colName of Object.keys(changes)) {
-          const onChange = columnOnChangeRef.current.get(colName);
-          if (!onChange) continue;
+        for (const { colName, chain } of columnChains) {
           const item = buildColumnItemProxy(gridLoadFormHandle, rowData, colName, grid, view);
           try {
-            onChange(item, view, view.theForm, grid);
+            runOnChangeChain(chain, [item, view, view.theForm, grid]);
           } catch (error) {
             logger.error("[WindowReferenceGrid] column onChange failed", error);
           }
         }
       } finally {
         inColumnOnChangeRef.current = false;
+        creatingRowRef.current = null;
       }
     },
     [buildCellHookProxies, buildColumnItemProxy, gridLoadFormHandle]
@@ -3389,34 +3842,19 @@ const WindowReferenceGrid = ({
   // Stable handler using refs
   const handleRecordChange = useCallback(
     (row: any, changes: any, options?: { programmatic?: boolean }) => {
-      const records = localRecordsRef.current;
       const selection = rowSelectionRef.current;
-
-      // Apply declarative field interactions from the payscript (e.g. mutually
-      // exclusive columns in a P&E grid). Runs BEFORE the localRecords lookup so
-      // MRT create-rows (id="mrt-row-create"), which haven't entered the state
-      // yet, still get their sibling columns zeroed on `row.original` and on
-      // MRT's per-cell cache — otherwise the row would be saved with both
-      // siblings populated.
-      const mergedChanges = applyFieldInteractions(processId, parameter.dBColumnName, row, changes);
-
-      // If a sibling patch was applied, bump the version so every GridCellEditor
-      // memo invalidates and re-reads row.original. Both create-rows and
-      // existing rows path through here; for existing rows it's redundant with
-      // setLocalRecords below but harmless (single integer bump).
-      if (mergedChanges !== changes) {
-        setSiblingPatchVersion((v) => v + 1);
-      }
 
       // Per-column validator gate (classic AD_FIELD validator). Runs only for
       // interactive edits with registered validators and outside a column-onChange
       // re-entry; programmatic writes (distribute/seed) are never validated, matching
-      // classic. On reject the edited cell is reverted and the change is aborted.
-      if (
-        shouldRunColumnValidators(!!options?.programmatic, inColumnOnChangeRef.current, columnValidatorRef.current.size)
-      ) {
-        if (rejectByColumnValidator(row, mergedChanges, records)) return;
-      }
+      // classic. A rejected value is kept and its cell marked, as Classic; the cell's
+      // change hooks do not run for it.
+      const rejected =
+        shouldRunColumnValidators(
+          !!options?.programmatic,
+          inColumnOnChangeRef.current,
+          columnValidatorRef.current.size + (dictionaryHooksRef.current?.validators.size ?? 0)
+        ) && validateWrittenColumns(row, changes);
 
       // Persist the edit against the committed read store (see applyEditToReadStore):
       // a script-proxy setEditValue targets a row drawn from gridApiRef.current.rows,
@@ -3424,7 +3862,7 @@ const WindowReferenceGrid = ({
       // from the read store (MRT create-rows, id="mrt-row-create") return null here
       // and keep the row.original / _valuesCache mutation above as their only state
       // effect, just firing the cell-edit hooks below.
-      const updatedRecords = applyEditToReadStore(gridApiRef.current.rows, row.id, mergedChanges);
+      const updatedRecords = applyEditToReadStore(gridApiRef.current.rows, row.id, changes);
       if (updatedRecords) {
         // Update state (trigger re-render)
         setLocalRecords(updatedRecords);
@@ -3441,7 +3879,7 @@ const WindowReferenceGrid = ({
           onSelectionChange((prev: GridSelectionStructure) => {
             const currentSelection = prev[parameter.dBColumnName]?._selection || [];
             const updatedSelection = currentSelection.map((item) =>
-              String(item.id) === String(row.id) ? { ...item, ...mergedChanges } : item
+              String(item.id) === String(row.id) ? { ...item, ...changes } : item
             );
             return {
               ...prev,
@@ -3450,7 +3888,7 @@ const WindowReferenceGrid = ({
                 _selection: updatedSelection,
                 _allRows:
                   prev[parameter.dBColumnName]?._allRows?.map((item) =>
-                    String(item.id) === String(row.id) ? { ...item, ...mergedChanges } : item
+                    String(item.id) === String(row.id) ? { ...item, ...changes } : item
                   ) || [],
               },
             };
@@ -3460,9 +3898,9 @@ const WindowReferenceGrid = ({
 
       // Notify script-registered cell-edit hooks (mirrors the classic per-cell
       // onChange). Additive: a no-op when no script registered any subscriber.
-      fireCellEditHooks(row, mergedChanges);
+      if (!rejected) fireCellEditHooks(row, changes, !!options?.programmatic);
     },
-    [parameter.dBColumnName, onSelectionChange, processId, rejectByColumnValidator, fireCellEditHooks]
+    [parameter.dBColumnName, onSelectionChange, validateWrittenColumns, fireCellEditHooks]
   ); // Dependencies are now minimal and stable
 
   // Update the ref exposed to context
@@ -3474,6 +3912,11 @@ const WindowReferenceGrid = ({
   // Live handles the controller reads at call time, refreshed every render so the
   // controller identity stays stable (the modal keeps it in a registry) while it
   // always operates on the current rows / selection / datasource handles.
+  // A process grid gets no `fields`: the script reads the tab's fields (`grid.getFieldByColumnName`).
+  const scriptGridFields = useMemo(
+    () => buildScriptGridFields(stableWindowReferenceTab?.fields),
+    [stableWindowReferenceTab?.fields]
+  );
   const gridApiRef = useRef<EmbeddedGridApi>({
     rows: localRecords,
     refetch,
@@ -3486,14 +3929,51 @@ const WindowReferenceGrid = ({
   });
   gridApiRef.current = {
     rows: localRecords,
+    get creatingRow() {
+      return creatingRowRef.current;
+    },
+    rowHasErrors: (rowId) => validatorErrors.has(rowId),
+    writeCreatingRow: (changes) => {
+      const row = creatingRowRef.current;
+      if (!row?.original) return;
+      Object.assign(row.original, withDbColumnKeys(tabFieldsRef.current, changes));
+      setSiblingPatchVersion((version) => version + 1);
+    },
     hasMoreRecords,
+    fetchMore,
+    setScriptCriteria: (criteria) => setScriptCriteria(normalizeScriptCriteria(criteria)),
+    setScriptDisabled,
     refetch,
     criteria: datasourceOptions?.criteria,
-    fields,
+    fields: fields ?? scriptGridFields,
     handleRowSelection,
     handleClearSelections,
     handleRecordChange,
     setRowActions: registerRowActions,
+    setTransformData: (transform) => {
+      rowsTransformRef.current = transform;
+    },
+    // The grid's script scope keeps the hold too, so a grid mounted again (a refresh) holds or requests as now.
+    setFetchHeld: (held) => {
+      setFetchHeld(held);
+      const scope = gridScopeOf(viewData?.scriptScope, parameter.name);
+      if (!scope) return;
+      if (held) scope[DATA_SOURCE_PROPERTY] = null;
+      else delete scope[DATA_SOURCE_PROPERTY];
+    },
+    fetchHeld,
+    removeRowAt,
+    getColumnFilterValues: () => columnFiltersToValues(columnFilters, rawColumns),
+    setColumnFilterValues: (values) => {
+      const filters = valuesToColumnFilters(values, rawColumns);
+      // Classic `filterByEditor()` always requests the data: with the same filters, request it again.
+      if (JSON.stringify(filters) === JSON.stringify(appliedTableFilters)) {
+        refetch?.();
+        return;
+      }
+      setColumnFilters(filters);
+      setAppliedTableFilters(filters);
+    },
   };
 
   const gridController = useMemo<GridController>(
@@ -3528,8 +4008,10 @@ const WindowReferenceGrid = ({
   // may be off the current page, so it is resolved from the persistent cache then
   // from localRecords. Updates the baseline for the next diff.
   // Classic `discardEdits` on deselect: once the selection scripts ran, the row gets the delivered values back.
-  // It is not an edit, so no validator or cell hook runs (Classic discards without change events).
+  // It is not an edit, so no validator or cell hook runs (Classic discards without change events). The marks of the
+  // validators that rejected a value of the row go too, as Classic `discardEdits` drops the row's errors.
   const discardRowEdits = useCallback((id: string) => {
+    setValidatorErrors((errors) => withoutRowErrors(errors, id));
     const rows = gridApiRef.current?.rows ?? localRecordsRef.current;
     const current = rows.find((r) => String(r.id) === id);
     const restored = current ? buildDiscardedEdits(current, deliveredRowsRef.current.get(id)) : null;
@@ -3545,9 +4027,14 @@ const WindowReferenceGrid = ({
     (selection: EntityData[]) => {
       const currentIds = new Set(selection.map((r) => String(r.id)));
       const byId = new Map(selection.map((r) => [String(r.id), r] as const));
+      const info = { bulk: countSelectionChanges(prevSelectionIdsRef.current, currentIds) > 1 };
       const fire = (record: EntityData, state: boolean) =>
-        fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
-          handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+        fireSelectionToggle(
+          selectionToggleSubsRef.current,
+          record,
+          state,
+          (row, writes) => handleRecordChangeRef.current?.(row, writes, { programmatic: true }),
+          info
         );
       for (const id of currentIds) {
         if (!prevSelectionIdsRef.current.has(id)) {
@@ -3568,6 +4055,43 @@ const WindowReferenceGrid = ({
     [discardRowEdits]
   );
 
+  // A row a script selected or deselected: its toggle runs now, inside the script's call (Classic), and the baseline
+  // takes it so the later selection diff does not repeat it.
+  const emitScriptToggle = useCallback(
+    (record: EntityData, state: boolean) => {
+      const id = String(record.id);
+      if (!selectionChangedReadyRef.current || prevSelectionIdsRef.current.has(id) === state) return;
+      if (state) prevSelectionIdsRef.current.add(id);
+      else prevSelectionIdsRef.current.delete(id);
+      fireSelectionToggle(selectionToggleSubsRef.current, record, state, (row, writes) =>
+        handleRecordChangeRef.current?.(row, writes, { programmatic: true })
+      );
+      if (!state) discardRowEdits(id);
+    },
+    [discardRowEdits]
+  );
+  // Declared after the grid handle is refreshed above, so the controller reaches the current callback.
+  gridApiRef.current.emitScriptToggle = emitScriptToggle;
+
+  // The dictionary selection function (Classic `selectionFn(grid, record, state)`) takes part as one more toggle
+  // subscriber, outside the ones an onGridLoad execution registers (those are replaced on every load).
+  useEffect(() => {
+    const selection = dictionaryHooks?.selection;
+    if (!selection) return;
+    const scriptGrid = () =>
+      buildCellHookProxies()?.grid ??
+      identifyGrid(
+        createGridProxy(
+          { rows: localRecordsRef.current, selectedRecords: Array.from(persistentSelectionRef.current.values()) },
+          gridControllerRef.current ?? undefined,
+          undefined,
+          gridScopeOf(viewData?.scriptScope, parameter.name)
+        ),
+        dictionaryHooks
+      );
+    return addSubscriber(selectionToggleSubsRef.current, selectionSubscriber(selection, scriptGrid));
+  }, [dictionaryHooks, buildCellHookProxies, viewData?.scriptScope, parameter.name]);
+
   // Notify script `selectionChanged` subscribers on every selection change
   // (skipping the initial mount so it mirrors a user/programmatic toggle).
   const selectionChangedReadyRef = useRef(false);
@@ -3585,10 +4109,9 @@ const WindowReferenceGrid = ({
 
     // Additive per-toggle delta (classic `selectionChanged(record, state)`): diff
     // the previous vs current selection and emit one toggle per added/removed id.
-    // Gated so it stays a pure no-op unless a script subscribed via onSelectionToggle.
-    if (selectionToggleSubsRef.current.length > 0) {
-      emitSelectionToggles(selection);
-    }
+    // Runs without subscribers too: a deselected row gets its delivered values back in every grid, as Classic
+    // `discardEdits` does, and with no subscriber the toggles themselves do nothing.
+    emitSelectionToggles(selection);
   }, [rowSelection]);
 
   // Context value for GridCellEditor components (defined here to capture handleRecordChangeRef)
@@ -3598,28 +4121,39 @@ const WindowReferenceGrid = ({
       parametersRef,
       fieldsRef,
       handleRecordChangeRef,
-      validationsRef,
-      validations,
       session,
       tabId,
       tab: stableWindowReferenceTab,
       fieldReadOnlyMap,
       shouldSendOrg,
       createRowErrors,
+      validatorErrors,
       clearCellError,
       siblingPatchVersion,
+      onCellEditEnd: validateAllRows,
     }),
     [
       tabId,
       stableWindowReferenceTab,
       session,
-      validations,
       fieldReadOnlyMap,
       shouldSendOrg,
       createRowErrors,
+      validatorErrors,
       clearCellError,
       siblingPatchVersion,
+      validateAllRows,
     ]
+  );
+
+  // Tell the dialog whether a selected row holds a rejected value: Done stays disabled meanwhile, as Classic.
+  const hasValidatorErrors = hasSelectedValidatorErrors(validatorErrors, rowSelection);
+  useEffect(() => {
+    onValidatorErrorsChange?.(parameter.dBColumnName, hasValidatorErrors);
+  }, [onValidatorErrorsChange, parameter.dBColumnName, hasValidatorErrors]);
+  useEffect(
+    () => () => onValidatorErrorsChange?.(parameter.dBColumnName, false),
+    [onValidatorErrorsChange, parameter.dBColumnName]
   );
 
   // Builds the {record, view, grid} context for a row-action renderer/button,
@@ -3800,6 +4334,23 @@ const WindowReferenceGrid = ({
     return mappedColumns;
   }, [columns, handleRecordChange, parameter.window, fieldReadOnlyMap, rowActionsHostColumnId, RowActionsHostCell]);
 
+  // The summary row is drawn in the table's own footer cells: each total lines up with its column.
+  const hasSummaries = Object.keys(summaryState).length > 0;
+  const renderSummaryFooter = useCallback(
+    (columnId: string, type: SummaryType) => {
+      const result = summaryResult[columnId];
+      const value = result === undefined ? "" : formatSummary(columnId, type, result);
+      return (
+        <SummaryCellContent label={getSummaryLabel(type)} value={value} data-testid="SummaryCellContent__ce8544" />
+      );
+    },
+    [summaryResult, formatSummary, getSummaryLabel]
+  );
+  const tableColumns = useMemo(
+    () => withSummaryFooters(finalColumns, summaryState, renderSummaryFooter),
+    [finalColumns, summaryState, renderSummaryFooter]
+  );
+
   const fetchMoreOnBottomReached = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
       const containerRefElement = event.currentTarget as HTMLDivElement;
@@ -3892,7 +4443,8 @@ const WindowReferenceGrid = ({
       positionToolbarAlertBanner: "none",
       enablePagination: false,
       enableStickyHeader: true,
-      enableStickyFooter: false,
+      enableStickyFooter: hasSummaries,
+      enableTableFooter: hasSummaries,
       renderBottomToolbar: () => null,
       muiBottomToolbarProps: { sx: { display: "none" } },
       enableColumnFilters: true,
@@ -3902,7 +4454,7 @@ const WindowReferenceGrid = ({
       manualFiltering: true,
       onSortingChange: setSorting,
       enableRowVirtualization: true,
-      columns: finalColumns, // Use modified columns with handler
+      columns: tableColumns, // Use modified columns with handler (and the summary footers)
       data: records || [],
       getRowId: (row) => String(row.id),
       renderTopToolbar: (props: MRT_TopToolbarProps<EntityData>) => (
@@ -3919,6 +4471,7 @@ const WindowReferenceGrid = ({
           handleMRTColumnFiltersChange={handleMRTColumnFiltersChange}
           setIsImplicitFilterApplied={setIsImplicitFilterApplied}
           visibleFieldsFromTab={visibleFieldsFromTab}
+          getNewRowValues={getNewRowValues}
           data-testid="GridTopToolbar__ce8544"
         />
       ),
@@ -4060,9 +4613,11 @@ const WindowReferenceGrid = ({
   return (
     <WindowReferenceGridProvider value={gridContextValue} data-testid="WindowReferenceGridProvider__ce8544">
       <div
-        className={`flex flex-col w-full overflow-hidden transition duration-100 ${
-          datasourceLoading ? "opacity-40 cursor-wait cursor-to-children" : "opacity-100"
-        }`}
+        className={`flex flex-col w-full overflow-hidden transition duration-100 ${gridWrapperStateClass(
+          Boolean(datasourceLoading),
+          scriptDisabled
+        )}`}
+        aria-disabled={scriptDisabled || undefined}
         style={getFullScreenWrapperStyle(isGridFullScreen, TABLE_PAPER_HEIGHT)}
         ref={contentRef}>
         <MaterialReactTable table={table} data-testid="MaterialReactTable__ce8544" />
@@ -4087,6 +4642,7 @@ export const GridTopToolbar = ({
   handleMRTColumnFiltersChange: _handleMRTColumnFiltersChange,
   setIsImplicitFilterApplied,
   visibleFieldsFromTab,
+  getNewRowValues,
 }: any) => {
   const selectedCount = table.getSelectedRowModel().rows.length;
   const effectiveImplicitFilter = isImplicitFilterApplied ?? initialIsFilterApplied;
@@ -4103,6 +4659,8 @@ export const GridTopToolbar = ({
         }
       }
     }
+    // Classic `newFn(grid)` of the tab gives the values of the new row.
+    Object.assign(initialValues, getNewRowValues?.() ?? {});
     if (Object.keys(initialValues).length === 0) {
       table.setCreatingRow(true);
       return;

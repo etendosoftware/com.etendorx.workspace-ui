@@ -1,4 +1,4 @@
-import { Graph } from "../data/graph";
+import { Graph, isSameRecordId, isSameRecordIds } from "../data/graph";
 import type { Tab } from "@workspaceui/api-client/src/api/types";
 
 describe("Graph Data Structure", () => {
@@ -158,6 +158,52 @@ describe("Graph Data Structure", () => {
 
       expect(graph.getSelected(tabs[0])?.id).toBe("1_NEW");
       expect(graph.getSelected(tabs[1])).toBeUndefined();
+    });
+
+    it("keeps the children's selection when a refreshed copy of the same record is selected", () => {
+      const tabs = [createTab("1", "P", 0), createTab("2", "C", 1, 10, "1")];
+      const graph = new Graph(tabs);
+      const childRecord = { id: "LINE" };
+      graph.setSelected(tabs[0], { id: "HEADER", status: "DR" });
+      graph.setSelectedMultiple(tabs[0], [{ id: "HEADER", status: "DR" }]);
+      graph.setSelected(tabs[1], childRecord);
+      graph.setSelectedMultiple(tabs[1], [childRecord]);
+
+      const refreshed = { id: "HEADER", status: "CO" };
+      graph.setSelected(tabs[0], refreshed);
+      graph.setSelectedMultiple(tabs[0], [refreshed]);
+
+      expect(graph.getSelected(tabs[0])).toBe(refreshed);
+      expect(graph.getSelected(tabs[1])).toBe(childRecord);
+      expect(graph.getSelectedMultiple(tabs[1])).toEqual([childRecord]);
+    });
+
+    it("clears the children's multiple selection when the parent's selected records change", () => {
+      const tabs = [createTab("1", "P", 0), createTab("2", "C", 1, 10, "1")];
+      const graph = new Graph(tabs);
+      graph.setSelectedMultiple(tabs[0], [{ id: "A" }]);
+      graph.setSelectedMultiple(tabs[1], [{ id: "LINE" }]);
+
+      graph.setSelectedMultiple(tabs[0], [{ id: "B" }]);
+
+      expect(graph.getSelectedMultiple(tabs[1])).toEqual([]);
+    });
+  });
+
+  describe("record identity", () => {
+    it("compares saved records by id", () => {
+      expect(isSameRecordId({ id: "1", a: 1 }, { id: "1", a: 2 })).toBe(true);
+      expect(isSameRecordId({ id: "1" }, { id: "2" })).toBe(false);
+      expect(isSameRecordId(undefined, { id: "1" })).toBe(false);
+      expect(isSameRecordId({ id: "" }, { id: "" })).toBe(false);
+      expect(isSameRecordId({}, {})).toBe(false);
+    });
+
+    it("compares lists by ids in order and never treats empty lists as the same", () => {
+      expect(isSameRecordIds([{ id: "1" }, { id: "2" }], [{ id: "1" }, { id: "2" }])).toBe(true);
+      expect(isSameRecordIds([{ id: "1" }, { id: "2" }], [{ id: "2" }, { id: "1" }])).toBe(false);
+      expect(isSameRecordIds([{ id: "1" }], [{ id: "1" }, { id: "2" }])).toBe(false);
+      expect(isSameRecordIds([], [])).toBe(false);
     });
   });
 });

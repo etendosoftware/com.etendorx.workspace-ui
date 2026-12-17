@@ -59,6 +59,11 @@ export interface OpenUrlPayload {
   closeModal?: boolean;
   /** Refresh the launching tab's grid/record after opening. */
   refreshRecord?: boolean;
+  /**
+   * Refresh the launching tab's grid/record once the opened window closes (Classic scripts poll `popup.closed`, e.g.
+   * a bank authorization that changes the record the user comes back to).
+   */
+  refreshOnClose?: boolean;
   /** Classic `window.open` feature string (size/position of the popup). */
   windowFeatures?: string;
 }
@@ -89,6 +94,7 @@ export const parseOpenUrlPayload = (value: unknown, requireTypeDiscriminator = t
     erpHosted: readOptionalBoolean(value.erpHosted),
     closeModal: readOptionalBoolean(value.closeModal),
     refreshRecord: readOptionalBoolean(value.refreshRecord),
+    refreshOnClose: readOptionalBoolean(value.refreshOnClose),
     windowFeatures: readOptionalString(value.windowFeatures),
   };
 };
@@ -157,9 +163,35 @@ const defaultOpener: WindowOpener = (url, target, features) =>
  * Callers must handle that with {@link buildOpenUrlFallbackAction}; silently
  * dropping the URL would leave the process looking like it did nothing.
  */
-export const openExternalWindow = (payload: OpenUrlPayload, opener: WindowOpener = defaultOpener): boolean => {
-  const opened = opener(payload.url, "_blank", payload.windowFeatures);
-  return !!opened;
+/** Opens the URL of the payload in a new window and returns it, or null when the browser blocked it. */
+export const openExternalWindowHandle = (
+  payload: OpenUrlPayload,
+  opener: WindowOpener = defaultOpener
+): Window | null => opener(payload.url, "_blank", payload.windowFeatures);
+
+export const openExternalWindow = (payload: OpenUrlPayload, opener: WindowOpener = defaultOpener): boolean =>
+  !!openExternalWindowHandle(payload, opener);
+
+/** How often an opened window is checked for being closed (Classic scripts check every second). */
+export const WINDOW_CLOSE_POLL_MS = 1000;
+
+/**
+ * Calls `onClose` once, when the window closes.
+ *
+ * @returns a function that stops watching
+ */
+export const watchWindowClose = (
+  win: Pick<Window, "closed">,
+  onClose: () => void,
+  interval: number = WINDOW_CLOSE_POLL_MS
+): (() => void) => {
+  const timer = setInterval(() => {
+    if (win.closed) {
+      clearInterval(timer);
+      onClose();
+    }
+  }, interval);
+  return () => clearInterval(timer);
 };
 
 /**

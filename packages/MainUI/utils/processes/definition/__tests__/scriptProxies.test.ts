@@ -1,6 +1,7 @@
 import type { UseFormReturn } from "react-hook-form";
 import type { EntityData, ListOption, ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import {
+  buildGridData,
   buildGridVisibility,
   clearScriptScope,
   createFormHandle,
@@ -9,19 +10,20 @@ import {
   createItemProxy,
   createViewProxy,
   findParameter,
+  gridScopeOf,
   normalizeValueMapEntries,
   notImplemented,
   resolveFormKey,
   valuesByColumnName,
+  valuesWithColumnNames,
+  withLabelLookup,
   withScriptScope,
-  type FieldController,
   type FooterButtonHandle,
   type FormHandle,
-  type GridController,
   type GridResolver,
   type MessageBarHandle,
-  type ViewController,
   type ViewData,
+  type ViewProxy,
 } from "../scriptProxies";
 import { compileParameterHook } from "../compileParameterHook";
 
@@ -35,85 +37,16 @@ const PARAMETERS = {
 
 const row = (id: string, extra: Record<string, unknown> = {}): EntityData => ({ id, ...extra }) as EntityData;
 
-/** Minimal react-hook-form stub: an in-memory value map with jest spies. */
-const makeFormHandle = (initial: Record<string, unknown> = {}) => {
-  const values = { ...initial };
-  const setValue = jest.fn((name: string, value: unknown) => {
-    values[name] = value;
-  });
-  const handle: FormHandle = {
-    getValues: (name?: string) => (name === undefined ? values : values[name]),
-    setValue,
-  };
-  return { handle, values, setValue };
-};
-
-/** FieldController of jest spies, with an in-memory value-map store for getValueMap. */
-const makeController = (valueMaps: Record<string, ListOption[]> = {}): FieldController => ({
-  setRequired: jest.fn(),
-  setDisabled: jest.fn(),
-  setDisplayed: jest.fn(),
-  isDisplayed: jest.fn(() => true),
-  setTitle: jest.fn(),
-  setValueMap: jest.fn(),
-  getValueMap: jest.fn((name: string) => valueMaps[name] ?? []),
-  addField: jest.fn(),
-  removeField: jest.fn(),
-  focusField: jest.fn(),
-});
-
-/** ViewController of jest spies, with a configurable footer-button list. */
-const makeViewController = (footerButtons: FooterButtonHandle[] = []): ViewController => ({
-  refresh: jest.fn(),
-  fireOnPause: jest.fn(),
-  handleReadOnlyLogic: jest.fn(),
-  handleButtonsStatus: jest.fn(),
-  getSelection: jest.fn(() => []),
-  selectAllRecords: jest.fn(),
-  getFooterButtons: jest.fn(() => footerButtons),
-  setCancelHidden: jest.fn(),
-  setCloseHidden: jest.fn(),
-  isOkButtonEnabled: jest.fn(() => false),
-  enableOkButton: jest.fn(),
-  openProcess: jest.fn(),
-});
-
 /** Reused launch params for the openProcess tests. */
 const OPEN_PROCESS_PARAMS = { processId: "P-1", windowId: "W-1", windowTitle: "Nested" } as const;
 
-/** GridController of jest spies, overridable per test for the read accessors. */
-const makeGridController = (overrides: Partial<GridController> = {}): GridController => ({
-  getSelectedRecords: jest.fn(() => []),
-  selectRecord: jest.fn(),
-  deselectRecord: jest.fn(),
-  selectSingleRecord: jest.fn(),
-  deselectAllRecords: jest.fn(),
-  userSelectAllRecords: jest.fn(),
-  getRows: jest.fn(() => []),
-  getRecord: jest.fn(),
-  getRecordIndex: jest.fn(() => -1),
-  getEditedRecord: jest.fn(),
-  getTotalRows: jest.fn(() => 0),
-  setEditValue: jest.fn(),
-  getEditValues: jest.fn(() => ({})),
-  getEditedCell: jest.fn(),
-  invalidateCache: jest.fn(),
-  fetchData: jest.fn(),
-  getCriteria: jest.fn(),
-  addSelectedIDsToCriteria: jest.fn(),
-  getFieldByColumnName: jest.fn(),
-  setRowActions: jest.fn(),
-  onDataArrived: jest.fn(),
-  onSelectionChanged: jest.fn(),
-  onRecordChange: jest.fn(),
-  onSelectionToggle: jest.fn(),
-  setColumnOnChange: jest.fn(),
-  setColumnValidator: jest.fn(),
-  ...overrides,
-});
-
-/** Casts a proxy method (typed `unknown` through the index signature) to a callable. */
-const call = (fn: unknown) => fn as (...args: unknown[]) => unknown;
+import {
+  call,
+  makeController,
+  makeFormHandle,
+  makeGridController,
+  makeViewController,
+} from "../test-utils/scriptProxyFixtures";
 
 describe("scriptProxies", () => {
   describe("notImplemented", () => {
@@ -257,6 +190,19 @@ describe("scriptProxies", () => {
       expect(valuesByColumnName({ amount: 7 }, PARAMETERS)).toEqual({ amount_col: 7 });
       expect(valuesByColumnName({ amount: 7 }, undefined)).toEqual({});
     });
+
+    it("returns form.getValues() and form.values by form key and by column name, as Classic", () => {
+      const { handle } = makeFormHandle({ amount: 7, currency: "EUR" });
+      const expected = { amount: 7, currency: "EUR", amount_col: 7, c_currency_id: "EUR" };
+
+      expect(createFormProxy(handle, PARAMETERS).getValues()).toEqual(expected);
+      expect(createFormProxy(handle, PARAMETERS, makeController()).values).toEqual(expected);
+    });
+
+    it("lets the column name win over another parameter's form key", () => {
+      const clashing = { total: param("total", "amount"), amount: param("amount", "amount_col") };
+      expect(valuesWithColumnNames({ total: 1, amount: 2 }, clashing)).toEqual({ total: 1, amount: 1, amount_col: 2 });
+    });
   });
 
   describe("findParameter", () => {
@@ -392,6 +338,13 @@ describe("scriptProxies", () => {
 
   describe("createViewProxy", () => {
     const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
+
+    it("exposes the process definition of the dialog", () => {
+      const processDefinition = { id: "4C1D2BE7F6E44CC1B6BD9C8A2D4F7E01", name: "Process" };
+      const { handle } = makeFormHandle();
+      const view = createViewProxy(handle, PARAMETERS, { messageBar, data: { processDefinition } });
+      expect(view.processDefinition).toBe(processDefinition);
+    });
 
     describe("shared script scope (Classic single view object)", () => {
       const UNMATCH_BUTTON = { _buttonValue: "UN" };
@@ -883,13 +836,142 @@ describe("scriptProxies", () => {
       });
     });
 
-    it("keeps grid-owned methods deferred even with a controller", () => {
-      const controller = makeController();
+    it("keeps fetchData deferred without a controller", () => {
       const { handle } = makeFormHandle();
-      const item = createItemProxy(handle, "amount", {}, controller);
+      const item = createItemProxy(handle, "amount");
 
       expect(() => call(item.fetchData)()).toThrow("item.fetchData is not implemented yet");
-      expect(() => call(item.getElementValue)()).toThrow("item.getElementValue is not implemented yet");
+    });
+  });
+
+  describe("Classic item object: scope, title and value map", () => {
+    const OPTIONS: ListOption[] = [
+      { id: "A1B2", value: "CO", label: "Complete" },
+      { id: "C3D4", value: "VO", label: "Void" },
+    ];
+
+    const formWithScope = (scope: Record<string, unknown>, controller = makeController()) =>
+      createFormProxy(makeFormHandle({ amount: 1 }).handle, PARAMETERS, controller, undefined, scope);
+
+    it("keeps a property a script set on an item for later getItem calls and getFields", () => {
+      const form = formWithScope({});
+
+      form.getItem("amount")._loaded = true;
+
+      expect(form.getItem("amount")._loaded).toBe(true);
+      expect(form.getItem("amount_col")._loaded).toBe(true);
+      expect(call(form.getFields)().map((item) => (item as Record<string, unknown>)._loaded)).toEqual([
+        true,
+        undefined,
+      ]);
+    });
+
+    it("shares the item properties through the views of the modal and clears them with the scope", () => {
+      const scope = {};
+      const { handle } = makeFormHandle();
+      const first = createViewProxy(handle, PARAMETERS, {
+        messageBar: { setMessage: jest.fn(), hide: jest.fn() },
+        data: { scriptScope: scope },
+      });
+      const second = createViewProxy(handle, PARAMETERS, {
+        messageBar: { setMessage: jest.fn(), hide: jest.fn() },
+        data: { scriptScope: scope },
+      });
+
+      first.theForm.getItem("amount")._flag = "set";
+      expect(second.theForm.getItem("amount")._flag).toBe("set");
+
+      clearScriptScope(scope);
+      expect(second.theForm.getItem("amount")._flag).toBeUndefined();
+    });
+
+    it("keeps each item's properties apart and drops them without a scope", () => {
+      const form = formWithScope({});
+      form.getItem("amount")._flag = "amount";
+      expect(form.getItem("currency")._flag).toBeUndefined();
+
+      const item = createItemProxy(makeFormHandle().handle, "amount", {}, makeController());
+      item._flag = "lost";
+      expect(createItemProxy(makeFormHandle().handle, "amount", {}, makeController())._flag).toBeUndefined();
+    });
+
+    it("reads item.title as the parameter label until a script sets it", () => {
+      const controller = makeController();
+      const form = formWithScope({}, controller);
+
+      expect(form.getItem("amount").title).toBe("amount");
+      form.getItem("amount").title = "Received From";
+
+      expect(controller.setTitle).toHaveBeenCalledWith("amount", "Received From");
+      expect(form.getItem("amount").title).toBe("Received From");
+    });
+
+    it("refuses to write item.title without a controller", () => {
+      const item = createItemProxy(makeFormHandle().handle, "amount", {}, undefined, undefined, PARAMETERS.amount);
+      expect(item.title).toBe("amount");
+      expect(() => {
+        item.title = "Other";
+      }).toThrow("item.title is not implemented yet");
+    });
+
+    it("reads item.valueMap as a Classic { value: label } object", () => {
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, makeController({ action: OPTIONS }));
+      expect({ ...(item.valueMap as Record<string, string>) }).toEqual({ CO: "Complete", VO: "Void" });
+    });
+
+    it("changes one label, or adds an option, when a script writes a key of item.valueMap", () => {
+      const controller = makeController({ action: OPTIONS });
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, controller);
+
+      (item.valueMap as Record<string, string>).CO = "Completed";
+      expect(controller.setValueMap).toHaveBeenLastCalledWith("action", [
+        { ...OPTIONS[0], label: "Completed" },
+        OPTIONS[1],
+      ]);
+
+      (item.valueMap as Record<string, string>).RE = "Reactivate";
+      expect(controller.setValueMap).toHaveBeenLastCalledWith("action", [
+        ...OPTIONS,
+        { id: "RE", value: "RE", label: "Reactivate" },
+      ]);
+    });
+
+    it("replaces the options when a script assigns item.valueMap", () => {
+      const controller = makeController();
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, controller);
+      item.valueMap = { CO: "Complete" };
+      expect(controller.setValueMap).toHaveBeenCalledWith("action", { CO: "Complete" });
+    });
+
+    it("returns getValueMap() as the options, also readable by value and by id", () => {
+      const item = createItemProxy(makeFormHandle().handle, "action", {}, makeController({ action: OPTIONS }));
+      const map = call(item.getValueMap)() as ListOption[] & Record<string, string>;
+
+      expect(map).toEqual(OPTIONS);
+      expect(map.length).toBe(2);
+      expect(JSON.stringify(map)).toBe(JSON.stringify(OPTIONS));
+      expect(map.CO).toBe("Complete");
+      expect(map.C3D4).toBe("Void");
+    });
+  });
+
+  describe("withLabelLookup", () => {
+    it("never shadows an array index or member", () => {
+      const options: ListOption[] = [
+        { id: "1", value: "1", label: "One" },
+        { id: "length", value: "map", label: "Member" },
+      ];
+      const lookup = withLabelLookup(options) as ListOption[] & Record<string, unknown>;
+
+      expect(lookup[1]).toBe(options[1]);
+      expect(lookup.length).toBe(2);
+      expect(typeof lookup.map).toBe("function");
+    });
+
+    it("leaves the given options unchanged", () => {
+      const options: ListOption[] = [{ id: "A1", value: "CO", label: "Complete" }];
+      withLabelLookup(options);
+      expect((options as unknown as Record<string, unknown>).CO).toBeUndefined();
     });
   });
 
@@ -912,9 +994,9 @@ describe("scriptProxies", () => {
       const form = createFormProxy(handle, PARAMETERS, controller);
 
       const fields = call(form.getFields)() as Array<{ name: string }>;
-      expect(fields.map((f) => f.name)).toEqual(["amount", "currency"]);
-      expect((call(form.getField)(0) as { name: string }).name).toBe("amount");
-      expect(form.values).toEqual({ amount: 1, currency: "USD" });
+      expect(fields.map((f) => f.name)).toEqual(["amount_col", "c_currency_id"]);
+      expect((call(form.getField)(0) as { name: string }).name).toBe("amount_col");
+      expect(form.values).toEqual({ amount: 1, currency: "USD", amount_col: 1, c_currency_id: "USD" });
 
       const field = { name: "extra", reference: "10" };
       call(form.addField)(field);
@@ -925,6 +1007,202 @@ describe("scriptProxies", () => {
 
       call(form.focusInItem)("amount");
       expect(controller.focusField).toHaveBeenCalledWith("amount");
+    });
+
+    it("finds a field by name too, as Classic getField", () => {
+      const { handle } = makeFormHandle({ amount: 1, currency: "USD" });
+      const form = createFormProxy(handle, PARAMETERS, makeController());
+
+      expect((call(form.getField)("c_currency_id") as { getValue: () => unknown }).getValue()).toBe("USD");
+      expect((call(form.getField)("amount") as { name: string }).name).toBe("amount_col");
+      expect(call(form.getField)(5)).toBeUndefined();
+    });
+  });
+
+  describe("grid.data as a Classic ResultSet", () => {
+    const rows = [row("1"), row("2"), row("3")];
+
+    it("reads the total, one row and a range of the loaded rows", () => {
+      const data = buildGridData(rows, 3);
+      expect(data.getLength()).toBe(3);
+      expect(data.get(1)).toBe(rows[1]);
+      expect(data.getRange(1, 3)).toEqual([rows[1], rows[2]]);
+      expect(data.getRange(2, 10)).toEqual([rows[2]]);
+    });
+
+    it("asks for the next page only for a range past the loaded rows while there are more", () => {
+      const loadMore = jest.fn();
+      const partial = buildGridData(rows, 4, loadMore);
+
+      partial.getRange(0, 3);
+      expect(loadMore).not.toHaveBeenCalled();
+      expect(partial.getRange(0, 10)).toEqual(rows);
+      expect(loadMore).toHaveBeenCalledTimes(1);
+
+      buildGridData(rows, 3, loadMore).getRange(0, 10);
+      expect(loadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads it from the controller, which loads the next page", () => {
+      const loadMore = jest.fn();
+      const controller = makeGridController({
+        getRows: jest.fn(() => rows),
+        hasMoreRecords: jest.fn(() => true),
+        loadMore,
+      });
+      const data = createGridProxy({ rows: [], selectedRecords: [] }, controller).data;
+
+      expect(data.getLength()).toBe(4);
+      data.getRange(0, 100);
+      expect(loadMore).toHaveBeenCalled();
+    });
+
+    it("serves a snapshot grid from its rows", () => {
+      const data = createGridProxy({ rows, selectedRecords: [] }).data;
+      expect(data.getLength()).toBe(3);
+      expect(data.getRange(0, 2)).toEqual([rows[0], rows[1]]);
+    });
+  });
+
+  describe("Classic grid reads, actions and script properties", () => {
+    const selected = [row("2"), row("5")];
+
+    it("reads the selected ids and the first selected record", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: selected });
+      expect(grid.selectedIds).toEqual(["2", "5"]);
+      expect(call(grid.getSelectedRecord)()).toBe(selected[0]);
+      expect(call(createGridProxy({ rows: [], selectedRecords: [] }).getSelectedRecord)()).toBeNull();
+    });
+
+    it("does nothing to fit the column widths, as the New UI grid fits them itself", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
+      expect(() => call(grid.setAutoFitFieldWidths)(true)).not.toThrow();
+      expect(() => call(grid.autoFitFieldWidths)()).not.toThrow();
+    });
+
+    it("refreshes, sets the criteria and disables or enables the grid through the controller", () => {
+      const setCriteria = jest.fn();
+      const setDisabled = jest.fn();
+      const controller = makeGridController({ setCriteria, setDisabled });
+      const grid = createGridProxy({ rows: [], selectedRecords: [] }, controller);
+      const criteria = { operator: "and", criteria: [] };
+
+      call(grid.refreshGrid)();
+      call(grid.setCriteria)(criteria);
+      call(grid.disable)();
+      call(grid.enable)();
+
+      expect(controller.invalidateCache).toHaveBeenCalled();
+      expect(setCriteria).toHaveBeenCalledWith(criteria);
+      expect(setDisabled.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it("refreshes as a no-op and defers the other actions before the grid is live", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
+      expect(() => call(grid.refreshGrid)()).not.toThrow();
+      expect(() => call(grid.setCriteria)({})).toThrow("grid.setCriteria is not implemented yet");
+    });
+
+    it("keeps a property a script set on the grid for every handle of the same grid in the modal", () => {
+      const scope = {};
+      const controller = makeGridController();
+      const first = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        controller,
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      first.changedTrxType = true;
+
+      const again = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        controller,
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      const fromCanvas = createItemProxy(
+        makeFormHandle().handle,
+        "grid",
+        { scriptScope: scope },
+        makeController(),
+        () => makeGridController()
+      ).canvas?.viewGrid;
+
+      expect(again.changedTrxType).toBe(true);
+      expect(fromCanvas?.changedTrxType).toBe(true);
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "other"))
+          .changedTrxType
+      ).toBeUndefined();
+
+      clearScriptScope(scope);
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, controller, undefined, gridScopeOf(scope, "grid"))
+          .changedTrxType
+      ).toBeUndefined();
+    });
+
+    it("keeps the view the platform links to a grid on that handle, so fireOnPause defers through it", () => {
+      const scope = {};
+      const fireOnPause = jest.fn();
+      const grid = createGridProxy(
+        { rows: [], selectedRecords: [] },
+        makeGridController(),
+        undefined,
+        gridScopeOf(scope, "grid")
+      );
+      grid.view = { fireOnPause };
+      const action = jest.fn();
+
+      call(grid.fireOnPause)("settle", action, 200);
+
+      expect(fireOnPause).toHaveBeenCalledWith("settle", action, 200);
+      expect(action).not.toHaveBeenCalled();
+      expect(
+        createGridProxy({ rows: [], selectedRecords: [] }, makeGridController(), undefined, gridScopeOf(scope, "grid"))
+          .view
+      ).toBeUndefined();
+    });
+
+    it("has no grid scope without a modal scope", () => {
+      expect(gridScopeOf(undefined, "grid")).toBeUndefined();
+    });
+  });
+
+  describe("Classic item.name", () => {
+    const translated = { ...param("Importe", "amount_col"), id: "P1" } as ProcessParameter;
+
+    it("is the column name, whatever the language of the parameter name", () => {
+      const { handle } = makeFormHandle({ Importe: 5 });
+      const item = createItemProxy(handle, "Importe", {}, undefined, undefined, translated);
+      expect(item.name).toBe("amount_col");
+      expect(item.getValue()).toBe(5);
+    });
+
+    it("finds the same item again by its name", () => {
+      const form = createFormProxy(makeFormHandle({ Importe: 5 }).handle, { amount_col: translated });
+      const item = form.getItem("Importe");
+      expect(form.getItem(item.name).getValue()).toBe(5);
+    });
+
+    it("keeps the form key for an item without a parameter (a grid column)", () => {
+      expect(createItemProxy(makeFormHandle().handle, "amount").name).toBe("amount");
+    });
+  });
+
+  describe("Classic form.getValue and item.getElementValue", () => {
+    it("reads one value with form.getValue, by form key or column name", () => {
+      const form = createFormProxy(makeFormHandle({ amount: "12" }).handle, {
+        amount: { ...param("amount", "amount_col"), reference: "12" },
+      });
+      expect(call(form.getValue)("amount")).toBe(call(form.getItem("amount_col").getValue)());
+    });
+
+    it("returns the text a field shows: the label of a selector, else its value", () => {
+      const { handle } = makeFormHandle({ currency: "102", currency$_identifier: "EUR", amount: 5, empty: null });
+      expect(call(createItemProxy(handle, "currency").getElementValue)()).toBe("EUR");
+      expect(call(createItemProxy(handle, "amount").getElementValue)()).toBe("5");
+      expect(call(createItemProxy(handle, "empty").getElementValue)()).toBe("");
     });
   });
 
@@ -1012,8 +1290,8 @@ describe("scriptProxies", () => {
       expect((grid as Record<string, unknown>).dataArrived).toBe(onArrived);
     });
 
-    it("keeps the filter-editor methods deferred even with a controller", () => {
-      const grid = createGridProxy({ rows: [], selectedRecords: [] }, makeGridController());
+    it("keeps the filter-editor methods deferred without a controller", () => {
+      const grid = createGridProxy({ rows: [], selectedRecords: [] });
       expect(() => (grid.filterByEditor as () => void)()).toThrow("grid.filterByEditor is not implemented yet");
       expect(() => (grid.setFilterEditorCriteria as () => void)()).toThrow(
         "grid.setFilterEditorCriteria is not implemented yet"
@@ -1093,6 +1371,33 @@ describe("scriptProxies", () => {
 
       const viewGrid = view.theForm.getItem("amount").canvas?.viewGrid;
       expect(viewGrid?.getSelectedRecords()).toEqual([row("9")]);
+    });
+
+    it("gives the grid of a form item the view of its form (Classic canvas.viewGrid.view)", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
+      const resolver: GridResolver = jest.fn(() => makeGridController());
+      const view = createViewProxy(handle, PARAMETERS, { messageBar, gridResolver: resolver });
+
+      const viewGrid = view.theForm.getItem("amount").canvas?.viewGrid;
+      expect(viewGrid?.view).toBe(view);
+      expect((viewGrid?.view as ViewProxy).theForm).toBe(view.theForm);
+    });
+
+    it("leaves the item grid without a view when the form belongs to no view", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const resolver: GridResolver = jest.fn(() => makeGridController());
+      const form = createFormProxy(handle, PARAMETERS, undefined, resolver);
+
+      expect(form.getItem("amount").canvas?.viewGrid?.view).toBeUndefined();
+    });
+
+    it("does not read the canvas of an item without a grid resolver", () => {
+      const { handle } = makeFormHandle({ amount: 1 });
+      const messageBar: MessageBarHandle = { setMessage: jest.fn(), hide: jest.fn() };
+      const view = createViewProxy(handle, PARAMETERS, { messageBar });
+
+      expect(() => view.theForm.getItem("amount")).not.toThrow();
     });
   });
 

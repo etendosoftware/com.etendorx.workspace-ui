@@ -208,18 +208,16 @@ export interface GridCellEditorProps {
   col: any;
   fields: any[];
   onRecordChange?: (row: any, changes: any) => void;
-  // biome-ignore lint/suspicious/noExplicitAny: validation object
-  validationError?: any;
   /**
-   * When true, paints the cell as errored even without a `validationError`.
+   * When true, paints the cell as errored.
    * Used by P&E grids to flag empty mandatory fields in a create-row.
    */
   forceError?: boolean;
   /** Notified after each edit; lets parents clear per-cell create-row errors. */
   onCellEdit?: (columnName: string) => void;
   /**
-   * Monotonic counter from the grid context bumped whenever a field-interaction
-   * sibling patch is applied (e.g. mutually-exclusive column zeroed). Not read
+   * Monotonic counter from the grid context bumped whenever a script
+   * writes into a row that is still being created. Not read
    * in the component body — its sole purpose is to invalidate the surrounding
    * `memo` comparator so the cell re-renders and re-reads `row.original`. See
    * `WindowReferenceGridContext.siblingPatchVersion`.
@@ -237,12 +235,19 @@ const GridCellEditorBase = ({
   col,
   fields,
   onRecordChange,
-  validationError,
   forceError,
   onCellEdit,
 }: GridCellEditorProps) => {
-  const { effectiveRecordValuesRef, parametersRef, tabId, tab, session, fieldReadOnlyMap, shouldSendOrg } =
-    useWindowReferenceGridContext();
+  const {
+    effectiveRecordValuesRef,
+    parametersRef,
+    tabId,
+    tab,
+    session,
+    fieldReadOnlyMap,
+    shouldSendOrg,
+    onCellEditEnd,
+  } = useWindowReferenceGridContext();
   const { graph } = useSelected();
   const { language } = useLanguage();
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -457,7 +462,7 @@ const GridCellEditorBase = ({
   // on the inner editor). The previous variant also rendered the message
   // below the input, but that was removed as a UX workaround until a richer
   // indicator (e.g. tooltip) lands.
-  const hasError = !!validationError || forceError === true;
+  const hasError = forceError === true;
 
   const isFieldReadOnly = fieldReadOnlyMap?.[col.columnName] || fieldReadOnlyMap?.[col.accessorKey] || false;
 
@@ -495,7 +500,7 @@ const GridCellEditorBase = ({
             disabled={isFieldReadOnly}
             hasError={hasError}
             showTooltip={false}
-            onBlur={() => {}}
+            onBlur={() => onCellEditEnd?.()}
             id={fieldId}
             name={col.columnName}
             data-testid={`grid-cell-editor-${col.columnName}`}
@@ -531,18 +536,14 @@ const GridCellEditorBase = ({
  * Memoized version of GridCellEditor
  * Only re-renders when cell value or row/column identity changes
  * Context values (effectiveRecordValues, parameters) are handled via refs internally
- *
- * We also compare validationError to trigger re-render on new errors
  */
 export const GridCellEditor = memo(GridCellEditorBase, (prevProps, nextProps) => {
   return (
-    // Important! Re-render if validation status changes
-    // Bumped by field-interactions in the parent grid; forces re-render so the
-    // sibling cell re-reads `row.original` after a mutually-exclusive zeroing.
+    // siblingPatchVersion is bumped when a script writes into a row being created; it forces a re-render so the
+    // cell re-reads `row.original`.
     prevProps.cell.getValue() === nextProps.cell.getValue() &&
     prevProps.row.id === nextProps.row.id &&
     prevProps.col.columnName === nextProps.col.columnName &&
-    prevProps.validationError === nextProps.validationError &&
     prevProps.forceError === nextProps.forceError &&
     prevProps.siblingPatchVersion === nextProps.siblingPatchVersion
   );

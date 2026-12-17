@@ -8,7 +8,7 @@ export const makeParams = (overrides: Record<string, unknown> = {}) => ({
   javaClassName: undefined,
   windowId: "WIN-001",
   tabId: "TAB-001",
-  etmetaOnprocess: undefined,
+  onProcessBody: undefined,
   onRefreshFunction: undefined,
   tab: undefined,
   record: undefined,

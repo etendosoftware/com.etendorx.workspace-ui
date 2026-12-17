@@ -12,7 +12,6 @@ const OTHER_PARAM = "OtherParam";
 
 const makeProcess = (overrides = {}) =>
   ({
-    etmetaOnload: null,
     isMultiRecord: "Y",
     ...overrides,
   }) as any;
@@ -38,8 +37,8 @@ describe("isDocActionParameter", () => {
 });
 
 describe("isBulkCompletionProcess", () => {
-  it("returns true even when etmetaOnload is defined (decoupled from onLoad)", () => {
-    const process = makeProcess({ etmetaOnload: "some script" });
+  it("returns true even when the process has an onLoad (decoupled from onLoad)", () => {
+    const process = makeProcess({ loadFunction: "OB.ACME.onLoad" });
     const params = makeParams([docActionParam]);
     expect(isBulkCompletionProcess(process, params)).toBe(true);
   });

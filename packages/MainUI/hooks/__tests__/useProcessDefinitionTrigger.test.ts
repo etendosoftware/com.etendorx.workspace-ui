@@ -95,17 +95,16 @@ describe("useProcessDefinitionTrigger", () => {
     expect(result.current.processButtonData).toBeNull();
   });
 
-  it("carries etmeta* hook fields from the API response into the process definition", async () => {
+  it("carries the Classic hook names from the API response into the process definition", async () => {
     mockPost.mockResolvedValueOnce({
       ok: true,
       data: {
         name: "Match Statement",
         id: "proc-123",
         javaClassName: "",
-        etmetaOnload: "function(pd, view){ /* onLoad */ }",
-        etmetaOnprocess: "function(pd, view){ /* onProcess */ }",
-        etmetaOnRefresh: "function(view){ /* onRefresh */ }",
-        etmetaPayscriptLogic: "/* shared body */",
+        loadFunction: "OB.APRM.MatchStatement.onLoad",
+        clientSideValidation: "OB.APRM.MatchStatement.onProcess",
+        refreshFunction: "OB.APRM.MatchStatement.onRefresh",
       },
     });
 
@@ -116,10 +115,9 @@ describe("useProcessDefinitionTrigger", () => {
     });
 
     const pd = result.current.processButtonData?.processDefinition as Record<string, unknown>;
-    expect(pd.etmetaOnload).toBe("function(pd, view){ /* onLoad */ }");
-    expect(pd.etmetaOnprocess).toBe("function(pd, view){ /* onProcess */ }");
-    expect(pd.etmetaOnRefresh).toBe("function(view){ /* onRefresh */ }");
-    expect(pd.etmetaPayscriptLogic).toBe("/* shared body */");
+    expect(pd.loadFunction).toBe("OB.APRM.MatchStatement.onLoad");
+    expect(pd.clientSideValidation).toBe("OB.APRM.MatchStatement.onProcess");
+    expect(pd.refreshFunction).toBe("OB.APRM.MatchStatement.onRefresh");
   });
 
   it("does not synthesize legacy onLoad/onProcess keys from the response", async () => {
@@ -128,8 +126,8 @@ describe("useProcessDefinitionTrigger", () => {
       data: {
         name: "Plain Process",
         id: "proc-999",
-        etmetaOnload: "x",
-        etmetaOnprocess: "y",
+        loadFunction: "OB.ACME.onLoad",
+        clientSideValidation: "OB.ACME.onProcess",
       },
     });
 

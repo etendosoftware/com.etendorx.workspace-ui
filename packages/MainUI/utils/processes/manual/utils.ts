@@ -293,7 +293,7 @@ const KEY_MAP: KeyMapConfig = {
   inpcOrderId: { target: "c_order_id", default: null },
   DOCBASETYPE: { target: "DOCBASETYPE", default: "ARR" },
   inpadOrgId: { target: "ad_org_id", default: null },
-  converted_amount: { target: "conversion_rate", default: 0 },
+  converted_amount: { target: "converted_amount", default: null },
   conversion_rate: { target: "conversion_rate", default: 0 },
   "Action Regarding Document": { target: "document_action", default: null },
   reference_no: { target: "reference_no", default: "" },
@@ -318,6 +318,9 @@ function isEmptyDateField(target: string, value: MappedValue): boolean {
   return DATE_TARGETS.has(target) && (value === "" || value === undefined);
 }
 
+/** Whether a mapped parameter already has a value (not null, undefined or ""). */
+const isGiven = (value: unknown): boolean => value !== null && value !== undefined && value !== "";
+
 function recursiveUpdateSelection(obj: NestedObject, parentActualPayment?: number): void {
   if (!obj || typeof obj !== "object") return;
 
@@ -341,8 +344,12 @@ export function mapKeysWithDefaults(source: SourceObject): TargetObject {
   for (const [key, value] of Object.entries(source)) {
     const mappedValue = resolveRawValue(key, value);
     if (KEY_MAP[key]) {
-      if (!isEmptyDateField(KEY_MAP[key].target, mappedValue)) {
-        result[KEY_MAP[key].target] = mappedValue;
+      const target = KEY_MAP[key].target;
+      // Several keys name the same parameter ("Converted Amount" and converted_amount): an empty one does not
+      // replace the value another one already gave.
+      const keepsGivenValue = (mappedValue === null || mappedValue === undefined) && isGiven(result[target]);
+      if (!isEmptyDateField(target, mappedValue) && !keepsGivenValue) {
+        result[target] = mappedValue;
       }
     } else {
       result[key] = mappedValue;

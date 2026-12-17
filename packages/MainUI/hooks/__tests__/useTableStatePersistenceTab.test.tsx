@@ -16,6 +16,7 @@
  */
 
 import { act, renderHook } from "@testing-library/react";
+import type { SummaryType } from "@/components/Table/HeaderContextMenu";
 import WindowProvider from "../../contexts/window";
 import { useTableStatePersistenceTab } from "../useTableStatePersistenceTab";
 import { useWindowStore } from "@/stores/windowStore";
@@ -46,10 +47,15 @@ describe("useTableStatePersistenceTab", () => {
   const tabId = "tab1";
 
   // Helper: Render hook with default window and tab
-  const renderTableHook = (customWindowId = windowId, customTabId = tabId) => {
-    return renderHook(() => useTableStatePersistenceTab({ windowIdentifier: customWindowId, tabId: customTabId }), {
-      wrapper,
-    });
+  const renderTableHook = (
+    customWindowId = windowId,
+    customTabId = tabId,
+    defaultSummaries?: Record<string, SummaryType>
+  ) => {
+    return renderHook(
+      () => useTableStatePersistenceTab({ windowIdentifier: customWindowId, tabId: customTabId, defaultSummaries }),
+      { wrapper }
+    );
   };
 
   // Helper: Test direct value update for any table property
@@ -142,6 +148,24 @@ describe("useTableStatePersistenceTab", () => {
     act(() => result.current.setTableColumnSummaries((prev) => ({ ...prev, column2: "avg" })));
 
     expect(result.current.tableColumnSummaries).toEqual({ column1: "sum", column2: "avg" });
+  });
+
+  it("should start with the default summaries while the tab has none of its own", () => {
+    const defaultSummaries = { column1: "sum" as const };
+    const { result } = renderTableHook(windowId, tabId, defaultSummaries);
+    expect(result.current.tableColumnSummaries).toEqual(defaultSummaries);
+
+    act(() => result.current.setTableColumnSummaries((prev) => ({ ...prev, column2: "avg" })));
+
+    expect(result.current.tableColumnSummaries).toEqual({ column1: "sum", column2: "avg" });
+  });
+
+  it("should keep the summaries the user removed instead of the default ones", () => {
+    const { result } = renderTableHook(windowId, tabId, { column1: "sum" });
+
+    act(() => result.current.setTableColumnSummaries({}));
+
+    expect(result.current.tableColumnSummaries).toEqual({});
   });
 
   it("should expose whether the grid is shown as a tree", () => {

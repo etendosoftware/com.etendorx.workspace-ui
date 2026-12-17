@@ -53,8 +53,8 @@ export function useProcessDefinitionTrigger(field: Field): UseProcessDefinitionT
               description: processData.description || "",
               javaClassName: processData.javaClassName || "",
               parameters: processData.parameters || {},
-              // etmetaOnload / etmetaOnprocess / etmetaOnRefresh / etmetaPayscriptLogic
-              // arrive through the spread below and remain nullable, matching the API contract.
+              // The Classic function names of the hooks (loadFunction, clientSideValidation, refreshFunction)
+              // arrive through the spread below.
               ...processData,
             },
           } as unknown as ProcessDefinitionButton;

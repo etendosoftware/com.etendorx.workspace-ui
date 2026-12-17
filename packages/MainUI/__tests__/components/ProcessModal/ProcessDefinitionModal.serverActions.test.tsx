@@ -42,11 +42,6 @@ jest.mock("@/utils/functions", () => ({
   }),
 }));
 
-// Mock useProcessCallouts hook
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
-}));
-
 jest.mock("@/app/actions/revalidate", () => ({
   revalidateDopoProcess: jest.fn(),
 }));
@@ -86,7 +81,7 @@ jest.mock("@/contexts/window", () => ({
 }));
 
 jest.mock("@/hooks/useSelected", () => ({
-  useSelected: () => ({ graph: { getSelectedMultiple: () => [] } }),
+  useSelected: () => require("@/components/ProcessModal/testUtils").mockSelectedData,
 }));
 
 // ProcessDefinitionModal reads from useUserStore (Zustand) — set state before tests
@@ -162,7 +157,8 @@ jest.mock("react-hook-form", () => ({
   useForm: () => ({
     getValues: () => ({}),
     setValue: jest.fn(),
-    watch: () => ({}),
+    // As react-hook-form: with a callback it subscribes, without one it returns the values.
+    watch: (callback?: unknown) => (typeof callback === "function" ? { unsubscribe: jest.fn() } : {}),
     control: {},
     reset: jest.fn(),
     clearErrors: jest.fn(),
@@ -181,10 +177,6 @@ describe("ProcessDefinitionModal - Server Actions path", () => {
       id: "P123",
       javaClassName: "com.test.Demo",
       parameters: {},
-      etmetaOnload: null,
-      etmetaOnprocess: null,
-      etmetaOnRefresh: null,
-      etmetaPayscriptLogic: null,
     },
   } as any;
 

@@ -56,4 +56,29 @@ describe("CollapsibleSection", () => {
     fireEvent.click(toggle);
     expect(body).toHaveStyle({ display: "block" });
   });
+
+  it("tells assistive technology whether the section is expanded", () => {
+    renderSection();
+
+    const toggle = screen.getByRole("button", { name: SECTION_TITLE });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("applies the expanded state a script asks for, and the user can still toggle it", () => {
+    const { rerender } = renderSection({ expanded: false });
+    const body = screen.getByText(CHILDREN_TEXT).parentElement as HTMLElement;
+    expect(body).toHaveStyle({ display: "none" });
+
+    rerender(
+      <CollapsibleSection title={SECTION_TITLE} data-testid={SECTION_TEST_ID} expanded>
+        <span>{CHILDREN_TEXT}</span>
+      </CollapsibleSection>
+    );
+    expect(body).toHaveStyle({ display: "block" });
+
+    fireEvent.click(screen.getByRole("button", { name: SECTION_TITLE }));
+    expect(body).toHaveStyle({ display: "none" });
+  });
 });

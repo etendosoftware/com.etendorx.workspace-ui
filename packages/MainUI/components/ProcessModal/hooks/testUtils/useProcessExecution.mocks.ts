@@ -27,7 +27,7 @@ jest.mock("@/utils/processes/definition/constants", () => ({
   WINDOW_SPECIFIC_KEYS: {},
 }));
 
-jest.mock("@/components/ProcessModal/Custom/shared/processModalUtils", () => ({
+jest.mock("@/components/ProcessModal/moduleComponents/processModalUtils", () => ({
   parseSmartClientMessage: jest.fn((msg: string) => ({ text: msg, tabId: undefined, recordId: undefined })),
 }));
 

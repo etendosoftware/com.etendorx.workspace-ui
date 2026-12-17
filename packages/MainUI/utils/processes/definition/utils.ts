@@ -24,6 +24,7 @@ import type { OBShim } from "@/utils/ob/types";
 import { dispatchBuiltinAction } from "@/utils/processes/definition/actionDispatcherStore";
 import { dialogScriptApi, type DialogScriptApi } from "@/utils/processes/definition/dialogs";
 import { openParameterDialog } from "@/utils/processes/definition/parameterDialogStore";
+import { createOpenComponent } from "@/utils/processes/definition/moduleComponentStore";
 import { messageBar } from "@/utils/processes/definition/messageBarStore";
 import type {
   FooterButtonAction,
@@ -31,6 +32,7 @@ import type {
   MessageBarHandle,
 } from "@/utils/processes/definition/scriptProxies";
 import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
+import { withNullsForUndefined } from "@/utils/ob/remoteCallManager";
 
 /**
  * Auth credentials required to build the process context.
@@ -49,6 +51,8 @@ export interface ProcessContextCredentials {
    * window-scoped preferences even when the script passes no window id.
    */
   windowId?: string;
+  /** Etendo Classic base URL, for `OB.Application.contextUrl` and `OB.Utilities.getLocationUrlWithoutFragment`. */
+  classicHost?: string | null;
 }
 
 /**
@@ -192,6 +196,13 @@ export interface ProcessScriptContext {
    * `OB.Utilities.Action.set(<name>, ...)` for a data-only custom response action.
    */
   openDynamicForm: typeof openParameterDialog;
+
+  /**
+   * Shows a React component a module registered with `OB.NewUI.components.register(name, Component)` and resolves
+   * with the value the component passes to `onClose`. The module equivalent of a Classic module opening its own
+   * `isc.OBPopup`. See `moduleComponentStore.ts`.
+   */
+  openComponent: (name: string, props?: Record<string, unknown>) => Promise<unknown>;
 }
 
 /**
@@ -223,7 +234,7 @@ export const buildContextResponse = <T>(data: T): ProcessContextResponse<T> => {
  * await executeStringFunction(onLoad, { Metadata, ...ctx }, processDefinition, args);
  */
 export function buildProcessScriptContext(credentials: ProcessContextCredentials): ProcessScriptContext {
-  const { token, getCsrfToken, getLabel, language, user, windowId } = credentials;
+  const { token, getCsrfToken, getLabel, language, user, windowId, classicHost } = credentials;
 
   const authHeaders = (): Record<string, string> => ({
     "Content-Type": "application/json;charset=UTF-8",
@@ -256,7 +267,8 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     const response = await sessionAwareFetch(url, {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify(payload),
+      // An undefined value is sent as null, as Classic does: a handler reading a key JSON dropped would fail.
+      body: JSON.stringify(withNullsForUndefined(payload)),
       handlesOwnError: true,
     });
     return handleResponse<T>(response);
@@ -308,7 +320,21 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     callAction(handler, params, { queryParams });
   const fetchDatasource = (entity: string, payload: Record<string, unknown>) =>
     datasource.get(entity, payload) as Promise<{ data: unknown }>;
-  const OB = createOBShim({ getLabel, language, dispatchBuiltinAction, remoteCall, fetchDatasource, user, windowId });
+  const OB = createOBShim({
+    getLabel,
+    language,
+    dispatchBuiltinAction,
+    remoteCall,
+    warn: (message: string) => dialogScriptApi.warn(message),
+    fetchDatasource,
+    user,
+    windowId,
+    classicHost,
+  });
+
+  // Module components open through the registry of this dialog's OB and use this dialog's kernel call.
+  const openComponent = createOpenComponent(OB.NewUI.components, { callAction, OB });
+  OB.NewUI.openComponent = openComponent;
 
   return {
     callAction,
@@ -319,6 +345,7 @@ export function buildProcessScriptContext(credentials: ProcessContextCredentials
     messageBar,
     BigDecimal,
     openDynamicForm: openParameterDialog,
+    openComponent,
   };
 }
 
@@ -402,6 +429,27 @@ export function applyStaticParameterValues(param: ProcessParameter, rawValues: u
 export function withFlag(prev: Record<string, boolean>, key: string, value: boolean): Record<string, boolean> {
   if (prev[key] === value) return prev;
   return { ...prev, [key]: value };
+}
+
+/** What a script asked of a section (a field group): shown or hidden, expanded or collapsed. Unset keeps the default. */
+export interface ScriptSectionState {
+  displayed?: boolean;
+  expanded?: boolean;
+}
+
+/**
+ * Merges a script's request into a section's state, in an immutable map keyed by field group id. Short-circuits to
+ * the same reference when nothing changes, so a no-op never triggers a re-render.
+ */
+export function withSectionState(
+  prev: Record<string, ScriptSectionState>,
+  groupId: string,
+  change: ScriptSectionState
+): Record<string, ScriptSectionState> {
+  const current = prev[groupId] ?? {};
+  const next = { ...current, ...change };
+  if (next.displayed === current.displayed && next.expanded === current.expanded) return prev;
+  return { ...prev, [groupId]: next };
 }
 
 /**
@@ -551,6 +599,21 @@ export interface GridCriteria extends Record<string, unknown> {
 function normalizeCriteria(criteria: unknown): GridCriteria {
   if (criteria && typeof criteria === "object") return { ...(criteria as GridCriteria) };
   return {};
+}
+
+/**
+ * The criteria of a grid as Classic `grid.getCriteria()` returns them: always an advanced criteria
+ * (`{ _constructor, operator, criteria: [...] }`), empty when the grid has no filter. Scripts test it before
+ * reloading a grid (the settlement grid of Add Payment only reloads when it has criteria), so it is never empty.
+ *
+ * @param criteria - The criteria the grid's datasource sends: a list, an advanced criteria or nothing
+ */
+export function toGridCriteria(criteria: unknown): GridCriteria {
+  if (Array.isArray(criteria)) {
+    return { _constructor: "AdvancedCriteria", operator: CRITERIA_AND_OPERATOR, criteria: [...criteria] };
+  }
+  if (criteria && typeof criteria === "object") return { ...(criteria as GridCriteria) };
+  return { _constructor: "AdvancedCriteria", operator: CRITERIA_AND_OPERATOR, criteria: [] };
 }
 
 /**

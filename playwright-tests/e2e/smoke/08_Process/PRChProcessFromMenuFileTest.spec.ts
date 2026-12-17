@@ -34,8 +34,8 @@ test.describe("Process with a file opened from the menu @smoke @process", () => 
       const response = await route.fetch();
       const definition = await response.json();
       definition.parameters = { activationFile: UPLOAD_PARAMETER };
-      definition.etmetaOnload = null;
-      definition.etmetaOnprocess = null;
+      definition.loadFunction = null;
+      definition.clientSideValidation = null;
       await route.fulfill({ response, json: definition });
     });
     const sent: { url: string; contentType: string; body: Buffer | null }[] = [];

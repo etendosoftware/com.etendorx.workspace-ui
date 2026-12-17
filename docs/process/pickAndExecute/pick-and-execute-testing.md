@@ -66,7 +66,7 @@ they appear once in Section 1 and (deliberately) once again in Section 2.
 | **+** | `ad_tab.em_obuiapp_can_add` (`Y` enables the *Create row* "+" button — local-only rows). |
 | **Sel** | `ad_tab.em_obuiapp_show_select`. `Y` shows checkbox column for explicit selection. `N` is the "always-list" pattern: every row is implicitly selected, no checkbox, often paired with `+` so the user only adds/edits/removes. |
 | **Classname** | The Java action handler that consumes the structured payload from *Done*. Useful for log correlation and backend debugging. |
-| **Notes** | What's particular about this grid (editable columns, payscripts, dimension defaults, post-create read-only fields…). Empty when nothing unusual. |
+| **Notes** | What's particular about this grid (editable columns, module scripts, dimension defaults, post-create read-only fields…). Empty when nothing unusual. |
 
 ---
 
@@ -296,7 +296,7 @@ For windows where the grid has editable columns (most notably **APRM GL Item**,
 
 - Type characters into an editable cell. **No refetch** must fire on each
   keystroke (§8.13).
-- Payscript validations apply the red border without showing the text below
+- Script validations apply the red border without showing the text below
   the input (§8.5).
 - Mutual-exclusion pairs (e.g., GL Item ↔ Order/Invoice in Add Payment):
   editing one side clears the other (§8.10).
@@ -355,7 +355,7 @@ grid, the Java handler will run with the wrong context — file as a regression.
 - Implementation walkthrough: [`README.md`](./README.md).
 - Cell-rendering architecture details: [`README.md §8.5`](./README.md#85-cell-rendering-architecture).
 - Datasource refetch isolation (mandatory for §3 + §4 above): [`README.md §8.13`](./README.md#813-datasource-refetch-isolation).
-- Reactive payscript / mutual exclusion (§4): [`README.md §8.10`](./README.md#810-declarative-field-interactions).
+- Cell-edit reactions / mutual exclusion (§4): [`README.md §8.10`](./README.md#810-cell-edit-reactions-mutual-exclusion).
 
 If a P&E window is added or removed in the model after this document is written,
 re-run the SQL snippets at the top of this file to refresh the matrix — the

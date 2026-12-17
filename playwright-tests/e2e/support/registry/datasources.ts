@@ -42,6 +42,7 @@ export const DATASOURCE = {
   BUSINESS_PARTNER_CATEGORY: { entity: "BusinessPartnerCategory", windowId: "192", tabId: "322" },
   PREFERENCE: { entity: "ADPreference", windowId: "129", tabId: "156" },
   PRODUCT_CATEGORY: { entity: "ProductCategory", windowId: "144", tabId: "189" },
+  COSTING_RULE: { entity: "CostingRule", windowId: WINDOW_IDS.COSTING_RULES, tabId: TABS.COSTING_RULE },
   /** An execution of a process (`AD_Process_Run`), what the Process Monitor window lists. */
   PROCESS_EXECUTION: {
     entity: "ProcessExecution",
@@ -56,7 +57,19 @@ export const DATASOURCE = {
     tabId: TABS.CONVERSION_RATE,
   },
   SALES_INVOICE: { entity: "Invoice", windowId: WINDOW_IDS.SALES_INVOICE, tabId: TABS.SALES_INVOICE_HEADER },
+  PURCHASE_INVOICE: { entity: "Invoice", windowId: WINDOW_IDS.PURCHASE_INVOICE, tabId: TABS.PURCHASE_INVOICE_HEADER },
+  PURCHASE_INVOICE_LINE: {
+    entity: "InvoiceLine",
+    windowId: WINDOW_IDS.PURCHASE_INVOICE,
+    tabId: TABS.PURCHASE_INVOICE_LINES,
+  },
   SALES_INVOICE_LINE: { entity: "InvoiceLine", windowId: WINDOW_IDS.SALES_INVOICE, tabId: TABS.SALES_INVOICE_LINES },
+  PAYMENT_IN: { entity: "FIN_Payment", windowId: WINDOW_IDS.PAYMENT_IN, tabId: TABS.PAYMENT_IN_HEADER },
+  SALES_INVOICE_PAYMENT_PLAN: {
+    entity: "FIN_Payment_Schedule",
+    windowId: WINDOW_IDS.SALES_INVOICE,
+    tabId: TABS.SALES_INVOICE_PAYMENT_PLAN,
+  },
   PRODUCT: { entity: "Product", windowId: WINDOW_IDS.PRODUCT, tabId: TABS.PRODUCT_HEADER },
   /** A value of a product characteristic, what the characteristics filter of the grid reads. */
   PRODUCT_CHARACTERISTIC_VALUE: {

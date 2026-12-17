@@ -19,7 +19,7 @@ import { useMemo } from "react";
 import type { EntityData, Tab } from "@workspaceui/api-client/src/api/types";
 import { useCurrentWindowIdentifier } from "@/contexts/CurrentWindowContext";
 import { useLiveTabValuesStore } from "@/stores/liveTabValuesStore";
-import { overlayLiveValues } from "@/utils/tabDisplayLogic/ancestorContext";
+import { overlayLiveValues } from "@/utils/tabDisplayLogic/ancestorSnapshot";
 
 /**
  * Selected record of a tab with the unsaved values its form is showing on top.

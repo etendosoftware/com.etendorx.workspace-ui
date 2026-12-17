@@ -19,7 +19,14 @@ import { useEffect, useMemo, useRef } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import type { ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { logger } from "@/utils/logger";
+import {
+  type OBOnChangeRegistry,
+  type OnChangeFunction,
+  runOnChangeChain,
+  withDictionaryDefault,
+} from "@/utils/ob/onChangeRegistry";
 import { compileParameterHook, type CompiledParameterHook } from "@/utils/processes/definition/compileParameterHook";
+import { namedHookScope, selectParameterHookBody } from "@/utils/processes/definition/classicFunctionNames";
 import {
   createFormHandle,
   createItemProxy,
@@ -67,9 +74,13 @@ export interface UseParameterChangeHooksParams {
 }
 
 /**
- * Compiles each parameter's `etmetaOnParameterChange` body once and fires it when
+ * Compiles each parameter's onChange hook (the function a module script registered under its Classic
+ * `onChangeFunction` name, see `classicFunctionNames.ts`) once and fires it when
  * the parameter's committed value changes, with the classic signature
  * `(item, view, form, grid)` (grid is `null` for non-grid parameters).
+ *
+ * As in Classic, the dictionary function runs in the chain of `OB.OnChangeRegistry` for the process and the
+ * parameter's column name, with the functions modules registered there (see `onChangeRegistry.ts`).
  *
  * Three guards keep this safe against loops and overload:
  *  - value diff: only fires when the parameter's value actually changed;
@@ -98,8 +109,9 @@ export function useParameterChangeHooks({
 
   const compiledHooks = useMemo(() => {
     const map = new Map<string, CompiledParameterHook>();
+    const ob = namedHookScope(context);
     for (const parameter of Object.values(parameters ?? {})) {
-      const compiled = compileParameterHook(parameter.etmetaOnParameterChange, context);
+      const compiled = compileParameterHook(selectParameterHookBody(parameter, "onParameterChange", ob), context);
       if (compiled) {
         map.set(parameter.name, compiled);
       }
@@ -107,10 +119,20 @@ export function useParameterChangeHooks({
     return map;
   }, [parameters, context]);
 
+  const registry = (context.OB as { OnChangeRegistry?: OBOnChangeRegistry } | undefined)?.OnChangeRegistry;
+  const registryId = viewData?.processDefinition?.id;
+
   useEffect(() => {
-    if (compiledHooks.size === 0) {
+    if (compiledHooks.size === 0 && !registry) {
       return;
     }
+
+    /** The change functions of a parameter, read when it changes: a module may register them at any time. */
+    const chainFor = (name: string): OnChangeFunction[] => {
+      const key = findParameter(name, parameters)?.dBColumnName ?? name;
+      const registered = registryId ? registry?.getEntries(registryId, key) : undefined;
+      return withDictionaryDefault(registered, compiledHooks.get(name));
+    };
 
     const formHandle = createFormHandle(form);
 
@@ -118,13 +140,13 @@ export function useParameterChangeHooks({
     const firing = new Set<string>();
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-    const runHook = (name: string, hook: CompiledParameterHook) => {
+    const runHook = (name: string) => {
       firing.add(name);
       try {
         const item = createItemProxy(
           formHandle,
           name,
-          {},
+          { scriptScope: viewData?.scriptScope },
           fieldController,
           gridResolver,
           findParameter(name, parameters)
@@ -136,7 +158,7 @@ export function useParameterChangeHooks({
           gridResolver,
           data: viewData,
         });
-        hook(item, view, view.theForm, null);
+        runOnChangeChain(chainFor(name), [item, view, view.theForm, null]);
       } catch (error) {
         logger.error(`[useParameterChangeHooks] onParameterChange failed for "${name}"`, error);
       } finally {
@@ -148,8 +170,7 @@ export function useParameterChangeHooks({
       const name = info?.name;
       if (!name) return;
 
-      const hook = compiledHooks.get(name);
-      if (!hook) return;
+      if (chainFor(name).length === 0) return;
 
       const nextValue = (values as Record<string, unknown>)[name];
 
@@ -174,7 +195,7 @@ export function useParameterChangeHooks({
         name,
         setTimeout(() => {
           timers.delete(name);
-          runHook(name, hook);
+          runHook(name);
         }, ONCHANGE_DEBOUNCE_MS)
       );
     });
@@ -186,5 +207,16 @@ export function useParameterChangeHooks({
       }
       timers.clear();
     };
-  }, [compiledHooks, form, parameters, messageBar, fieldController, viewController, viewData, gridResolver]);
+  }, [
+    compiledHooks,
+    registry,
+    registryId,
+    form,
+    parameters,
+    messageBar,
+    fieldController,
+    viewController,
+    viewData,
+    gridResolver,
+  ]);
 }

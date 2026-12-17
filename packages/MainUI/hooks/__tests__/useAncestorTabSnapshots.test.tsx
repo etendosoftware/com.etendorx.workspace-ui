@@ -64,6 +64,14 @@ describe("useAncestorTabSnapshots", () => {
     expect(result.current).toEqual([]);
   });
 
+  it("returns no snapshots without a selection graph (a process opened from the menu)", () => {
+    const noGraph = ({ children }: { children: ReactNode }) => (
+      <SelectContext.Provider value={{ graph: undefined as unknown as Graph<Tab> }}>{children}</SelectContext.Provider>
+    );
+    const { result } = renderHook(() => useAncestorTabSnapshots(linesTab), { wrapper: noGraph });
+    expect(result.current).toEqual([]);
+  });
+
   it("returns the tab and every ancestor with their selected records, closest first", () => {
     const { result } = renderSnapshots(linesTab);
 

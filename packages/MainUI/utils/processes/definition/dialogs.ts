@@ -33,6 +33,9 @@
  * `buildProcessScriptContext` while the visual shell stays in the modal subtree.
  */
 
+import type { SupportedIscMember } from "./iscSupport";
+import { addProperties, clone, isA, shallowClone } from "./iscUtilities";
+import { clearPrompt, showPrompt } from "./promptStore";
 import { logger } from "@/utils/logger";
 import { MESSAGE_BAR_TYPES } from "./messageBarStore";
 
@@ -183,7 +186,38 @@ export function say(
 }
 
 /** Classic `isc` namespace shim, mirroring the standalone helpers. */
-export const isc = { confirm, ask, warn, say, OBMessageBar: MESSAGE_BAR_TYPES };
+/** Name of the Classic dummy criterion; the New UI grids drop it from the criteria they request. */
+export const DUMMY_CRITERION_NAME = "_dummy";
+
+/**
+ * Classic `isc.OBRestDataSource`: scripts add its dummy criterion to force a grid to request its data again. The New
+ * UI grids always request again on `setCriteria`, so the criterion is dropped before the request.
+ */
+const OBRestDataSource = {
+  DUMMY_CRITERION_NAME,
+  getDummyCriterion: () => ({ fieldName: DUMMY_CRITERION_NAME, operator: "iEquals", value: Date.now() }),
+};
+
+/** Classic `isc.OBTextItem.create(props)`: the field descriptor `form.addField` takes. */
+const OBTextItem = {
+  create: (props: Record<string, unknown>) => ({ ...props }),
+};
+
+export const isc = {
+  confirm,
+  ask,
+  warn,
+  say,
+  OBMessageBar: MESSAGE_BAR_TYPES,
+  isA,
+  addProperties,
+  clone,
+  shallowClone,
+  showPrompt,
+  clearPrompt,
+  OBRestDataSource,
+  OBTextItem,
+} satisfies Record<SupportedIscMember, unknown>;
 
 /** Shape of the dialog helpers injected into the process script context. */
 export interface DialogScriptApi {

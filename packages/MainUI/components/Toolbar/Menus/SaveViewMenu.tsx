@@ -99,6 +99,8 @@ export interface SaveViewMenuProps {
   currentLayout?: WindowLayout;
   /** Summary function of each column of the grid. */
   currentSummaries?: Record<string, SummaryType>;
+  /** Summary functions of the dictionary fields: the standard view brings them back, as classic. */
+  defaultSummaries?: Record<string, SummaryType>;
   /** Whether the grid is shown as a tree. */
   currentTreeView?: boolean;
   isImplicitFilterApplied: boolean;
@@ -112,7 +114,10 @@ export interface SaveViewMenuProps {
 const NO_GROUPING: string[] = [];
 
 /** Standard view: metadata defaults for the grid and the default window layout (no `layout`). */
-const getStandardViewState = (implicitFilterApplied: boolean): AppliedViewState => ({
+const getStandardViewState = (
+  implicitFilterApplied: boolean,
+  summaries: Record<string, SummaryType> = DEFAULT_TABLE_SUMMARIES
+): AppliedViewState => ({
   filters: [],
   visibility: {},
   sorting: [],
@@ -121,7 +126,7 @@ const getStandardViewState = (implicitFilterApplied: boolean): AppliedViewState 
   grouping: NO_GROUPING,
   sizing: DEFAULT_COLUMN_SIZING,
   pinning: DEFAULT_COLUMN_PINNING,
-  summaries: DEFAULT_TABLE_SUMMARIES,
+  summaries,
   treeView: false,
 });
 
@@ -139,6 +144,7 @@ const SaveViewMenu: React.FC<SaveViewMenuProps> = ({
   currentPinning,
   currentLayout,
   currentSummaries,
+  defaultSummaries,
   currentTreeView,
   isImplicitFilterApplied,
   defaultImplicitFilterApplied,
@@ -293,10 +299,10 @@ const SaveViewMenu: React.FC<SaveViewMenuProps> = ({
   const handleResetToStandard = useCallback(async () => {
     setOperationError(null);
     if (!(await clearDefaultView())) return;
-    onApplyView(getStandardViewState(defaultImplicitFilterApplied));
+    onApplyView(getStandardViewState(defaultImplicitFilterApplied, defaultSummaries));
     onResetToStandard?.();
     onClose();
-  }, [clearDefaultView, onApplyView, onResetToStandard, onClose, defaultImplicitFilterApplied]);
+  }, [clearDefaultView, onApplyView, onResetToStandard, onClose, defaultImplicitFilterApplied, defaultSummaries]);
 
   const handleApplyView = useCallback(
     (view: ParsedSavedView) => {

@@ -38,7 +38,8 @@ import {
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import {
   buildOpenUrlFallbackAction,
-  openExternalWindow,
+  openExternalWindowHandle,
+  watchWindowClose,
   resolveErpHostedUrl,
 } from "@/utils/processes/definition/openUrl";
 import { useRuntimeConfig } from "@/contexts/RuntimeConfigContext";
@@ -53,6 +54,11 @@ export interface UseActionDispatchContextParams {
    * reopens it and re-runs `onLoad` in an infinite loop.
    */
   refreshParentGrid: () => void;
+  /**
+   * Reloads the launching tab (grid and form) and the tabs above it, as Classic does when the window a script opened
+   * closes (`openUrl` with `refreshOnClose`). Defaults to `refreshParentGrid`.
+   */
+  refreshLaunchingTab?: () => void;
   /** Bumps the modal grid refresh key (classic `refreshGridParameter`). */
   refreshModalGrid: () => void;
   /** Navigates to a tab/record (classic `openDirectTab`). */
@@ -76,7 +82,8 @@ const TOAST_BY_TYPE: Record<string, (message: string) => void> = {
 };
 
 function showViewToast(payload: ProcessActionMessage): void {
-  const text = payload.msgText ?? payload.msgTitle ?? "";
+  // A message with a title and an empty text (Classic `setMessage(type, title, '')`) shows its title.
+  const text = payload.msgText || payload.msgTitle || "";
   if (!text) return;
   const show = TOAST_BY_TYPE[payload.msgType ?? "info"] ?? ((m: string) => toast.info(m));
   show(text);
@@ -90,6 +97,7 @@ function showViewToast(payload: ProcessActionMessage): void {
  */
 export function useActionDispatchContext({
   refreshParentGrid,
+  refreshLaunchingTab,
   refreshModalGrid,
   navigateToTab,
   closeModal,
@@ -144,19 +152,30 @@ export function useActionDispatchContext({
         // The window is opened after an await, so the browser may treat it as a
         // non-gesture popup and block it. Offer a direct click instead of
         // silently losing the hand-off.
-        const opened = openExternalWindow(resolved);
+        const opened = openExternalWindowHandle(resolved);
         if (!opened) {
           messageBar.setMessage("warning", null, t("process.popupBlocked"), [
             buildOpenUrlFallbackAction(resolved, t("process.openLink")),
           ]);
         }
         if (payload.refreshRecord) refreshParentGrid();
+        if (payload.refreshOnClose && opened) watchWindowClose(opened, refreshLaunchingTab ?? refreshParentGrid);
         // Keep the modal open when blocked: closing it would unmount the banner
         // that carries the only remaining way to reach the URL.
         if (payload.closeModal && opened) closeModal();
       },
     };
-  }, [refreshParentGrid, refreshModalGrid, navigateToTab, closeModal, token, t, classicHost, callerField]);
+  }, [
+    refreshParentGrid,
+    refreshLaunchingTab,
+    refreshModalGrid,
+    navigateToTab,
+    closeModal,
+    token,
+    t,
+    classicHost,
+    callerField,
+  ]);
 
   // Registered once per opening, delegating to the latest handlers: the stack follows the order
   // the modals were opened in, and rebuilding the handlers does not move this modal above a

@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useFieldSummaryDefaults } from "@/hooks/table/useFieldSummaryDefaults";
 import { useDatasourceContext, useGridHasRows } from "@/contexts/datasourceContext";
 import { useTabContext } from "@/contexts/tab";
 import { useToolbarContext } from "@/contexts/ToolbarContext";
@@ -140,6 +141,8 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
     isNewRecord,
   });
   const hasParentTab = !!tab?.parentTabId;
+  // The grid's summaries start with the dictionary ones: saved views capture them as the grid shows them.
+  const fieldSummaryDefaults = useFieldSummaryDefaults(tab);
   const {
     tableColumnFilters,
     tableColumnVisibility,
@@ -156,6 +159,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
   } = useTableStatePersistenceTab({
     windowIdentifier,
     tabId: tab?.id ?? "",
+    defaultSummaries: fieldSummaryDefaults,
   });
 
   // Effective implicit-filter value (windowStore state ?? metadata default) and the metadata
@@ -640,6 +644,7 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
           currentPinning={tableColumnPinning}
           currentLayout={currentLayout}
           currentSummaries={tableColumnSummaries}
+          defaultSummaries={fieldSummaryDefaults}
           currentTreeView={tableTreeView}
           isImplicitFilterApplied={effectiveImplicitFilterApplied}
           defaultImplicitFilterApplied={defaultImplicitFilterApplied}

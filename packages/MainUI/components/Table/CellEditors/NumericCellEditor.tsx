@@ -40,6 +40,9 @@ export const normalizeNumericInput = (input: string, decimalSeparator: string): 
 /** Reference id of the Integer columns. */
 const INTEGER_REFERENCE = "11";
 
+/** What the user typed so far is the start of a number, not a number yet: "-", "." or "-.". */
+export const isIncompleteNumber = (input: string): boolean => /^-?\.?$/.test(input.trim()) && input.trim() !== "";
+
 /** Keys accepted while the cell holds an arithmetic expression (`=2*5`). */
 const EXPRESSION_KEY = /^[\d.,+\-*/()=\s]$/;
 
@@ -201,6 +204,12 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
       return;
     }
 
+    // "-" or "." starts a number: it is neither an error nor a value until more is typed (or the cell is left).
+    if (isIncompleteNumber(normalizeNumericInput(newValue, decimalSeparator))) {
+      setValidationError("");
+      return;
+    }
+
     const parsedValue = parseInputValue(newValue);
     emitChange(parsedValue);
   };
@@ -216,6 +225,12 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
         setLocalValue(String(parsed));
         emitChange(parsed);
       }
+      onBlur();
+      return;
+    }
+    // A number left unfinished ("-") is not a number.
+    if (isIncompleteNumber(normalizeNumericInput(localValue, decimalSeparator))) {
+      setValidationError("Invalid number format");
       onBlur();
       return;
     }

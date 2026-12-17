@@ -18,9 +18,12 @@ docs/
 │   │   ├── multi-record-processes.md # One request and one combined result for multi-record processes
 │   │   ├── defaults-action-handler.md
 │   │   └── window-references.md
-│   ├── process-scripts/              # Feature: Dynamic process scripts (onLoad / onProcess / PayScript)
+│   ├── process-scripts/              # Feature: Dynamic process scripts (onLoad / onProcess)
 │   │   └── preferences.md           # Reading ERP preferences in scripts
-│   │   (export of stored process JS: ../process/definition/exporting-process-js.md)
+│   │   (process JS delivered by modules, Classic calling conventions: ../process/definition/module-scripts.md)
+│   │   (process components delivered by modules, kit, styles: ../process/definition/module-components.md)
+│   │   (adapting Classic code: lint, API inventory, skill: ../process/definition/module-scripts-migration.md)
+│   │   (script API reference: ../process/definition/new-javascript-code.md)
 │   ├── form-rendering/               # Feature: Form rendering
 │   │   └── README.md
 │   ├── callout-changed-field-highlight/ # Feature: Brief highlight of the fields a callout changed
@@ -56,6 +59,8 @@ docs/
 │   │   └── README.md                # Shared opener, menu process modal store, cannot-open message
 │   ├── recent-items/                 # Feature: Recently viewed items (drawer + Home widget)
 │   │   └── README.md                # AD_Preference storage, size limit vs UINAVBA_RecentListSize
+│   ├── labels-catalog/               # Feature: ERP texts (/meta/labels) and how their cache stays current
+│   │   └── README.md                # ETag revalidation, no localStorage, new messages seen on reload
 │   ├── unavailable-recent-entries/   # Feature: Recent documents, favorites and recents that can no longer be opened
 │   │   └── README.md                # Deleted record check, role menu filter, ETMETA_RecordNoLongerExists
 │   ├── selector-loading-state/       # Feature: Loading state of selectors while searching
@@ -75,6 +80,8 @@ docs/
 │   ├── profile-menu/                 # Feature: Profile menu feedback, current context and role switch defaults
 │   │   └── README.md                # Password confirmation, context tooltip, accessible password panel
 │   ├── grid-default-sort/            # Feature: Grid default sort as classic (order-by clause or default field)
+│   ├── grid-summaries/               # Feature: Grid summary row from the dictionary, as classic
+│   │   └── README.md                # Dictionary defaults, allowSummaryFunctions, window and process grids
 │   ├── grid-paging-and-record-count/   # Feature: Grid paging without repeated records and the N+ record count
 │   │   └── README.md                # _orderBy as classic, defaultSortField, sort indicator, manual sort precedence
 │   ├── date-column-filter/           # Feature: Date column filter (one date, range, typed dates)

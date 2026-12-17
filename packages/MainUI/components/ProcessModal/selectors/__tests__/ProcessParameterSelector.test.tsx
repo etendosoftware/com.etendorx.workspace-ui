@@ -83,17 +83,21 @@ jest.mock("../LegacySelectorAffix", () => ({
 
 // The search / add buttons are exercised in their own test; here we only assert what
 // ProcessParameterSelector hands them.
+const mockSeenProcessContexts: any[] = [];
 jest.mock("../ProcessSelectorActions", () => ({
   __esModule: true,
-  default: ({ currentTab, processContext, onOpenProcess, children }: any) => (
-    <div
-      data-testid="selector-actions"
-      data-tab={currentTab?.id ?? ""}
-      data-process={processContext?.processId ?? ""}
-      data-can-open={String(Boolean(onOpenProcess))}>
-      {children}
-    </div>
-  ),
+  default: ({ currentTab, processContext, onOpenProcess, children }: any) => {
+    mockSeenProcessContexts.push(processContext);
+    return (
+      <div
+        data-testid="selector-actions"
+        data-tab={currentTab?.id ?? ""}
+        data-process={processContext?.processId ?? ""}
+        data-can-open={String(Boolean(onOpenProcess))}>
+        {children}
+      </div>
+    );
+  },
 }));
 
 jest.mock("../UploadFileSelector", () => ({
@@ -427,6 +431,39 @@ describe("ProcessParameterSelector", () => {
     expect(actions).toHaveAttribute("data-process", "PROCESS-1");
     expect(actions).toHaveAttribute("data-can-open", "true");
     expect(screen.getByTestId("tabledir-selector")).toBeInTheDocument();
+  });
+
+  it("gives the selector the parameter values as they are when it builds a request", () => {
+    const selectorParameter = {
+      ...baseParameter,
+      dBColumnName: "issotrx",
+      name: "Sales Transaction",
+      reference: "Product",
+      selector: { datasourceName: "C_Order", hasTableRelated: true },
+    };
+    let formApi: any;
+    const LiveWrapper = ({ children }: { children: React.ReactNode }) => {
+      const form = useForm({ defaultValues: { "Sales Transaction": false } });
+      formApi = form;
+      return <FormProvider {...form}>{children}</FormProvider>;
+    };
+    mockSeenProcessContexts.length = 0;
+
+    render(
+      <LiveWrapper>
+        <ProcessParameterSelector
+          parameter={selectorParameter}
+          parameters={{ issotrx: selectorParameter } as any}
+          values={{ "Sales Transaction": false }}
+          processId="PROCESS-1"
+        />
+      </LiveWrapper>
+    );
+    const processContext = mockSeenProcessContexts[mockSeenProcessContexts.length - 1];
+    formApi.setValue("Sales Transaction", true);
+
+    expect(processContext.values).toEqual({ issotrx: false });
+    expect(processContext.getValues()).toEqual({ issotrx: true });
   });
 
   it("keeps the legacy search affix, without the search and add buttons, when legacySearchUrl exists", () => {

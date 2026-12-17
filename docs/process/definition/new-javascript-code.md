@@ -9,22 +9,31 @@ execution behind confirmation dialogs, showing in-dialog banners, launching nest
 post-processing the server response. In Classic this JavaScript runs inside the SmartClient runtime.
 
 The new Next.js UI (`client/packages/MainUI`) reproduces that behavior **without SmartClient**. A
-process dialog is a React component; the custom JavaScript is stored as text in metadata columns,
-compiled at runtime, and executed against a curated context that emulates the Classic APIs the scripts
-expect. Combined with a generic metadata endpoint in the `com.etendoerp.metadata` backend, this makes
-the capability **fully metadata-driven and process-agnostic**: any process becomes scriptable by
-populating its columns — no per-process code in the UI.
+process dialog is a React component; the custom JavaScript is delivered as files by
+the modules, compiled at runtime, and executed against a curated context that emulates the Classic APIs the scripts
+expect. Combined with a generic metadata endpoint in the `com.etendoerp.metadata` backend, this makes the
+capability **process-agnostic**: a process becomes scriptable when its module delivers the functions the Application
+Dictionary already names — no per-process code in the UI and no extra columns.
 
 This document describes the **what, why, and how** of that runtime. It is the authoritative reference
 for two audiences:
 
 - **Engineers** maintaining or extending the process-script runtime.
 - **A migration agent** (human or AI) that reads a Classic `.js` file and emits the equivalent
-  migrated code to paste into the metadata columns. Section 10 is the actionable playbook for that
+  module file for the New UI. Section 10 is the actionable playbook for that
   audience.
 
-After changing the stored JavaScript of a process, export it to `com.etendoerp.metadata.template` so it reaches
-other environments: see [exporting-process-js.md](./exporting-process-js.md).
+The code lives in files of the module that owns the process (`web/<javaPackage>/newui/`), bound by the Classic
+function names. How they are delivered, loaded and bound is in [module-scripts.md](./module-scripts.md); this
+document describes what the code can do.
+
+**Two calling conventions.** The signatures this document gives for each hook (`(process, view)` for onLoad and
+onProcess, `(grid, view, parameters)` for onGridLoad) are the **New UI convention**: the one the
+functions registered by identifier under `OB.NewUI` (or marked with `OB.NewUI.newUiSignature`) receive. A function a module file defines under a **Classic
+name** is called with the **Classic convention** instead — the arguments and `this` Classic passes, so a Classic
+function moves to the New UI unchanged (see
+[module-scripts.md › Calling conventions](./module-scripts.md#calling-conventions)). Everything else in this
+document (the `view`, `form`, `item` and `grid` objects, `OB`, the capabilities) is the same in both conventions.
 
 **Companion document.** This file describes the *platform*. The per-process inventory — which
 processes are in scope, which hook points each uses, and the QA acceptance criteria — lives in
@@ -37,25 +46,25 @@ to migrate and test*. This document does not duplicate that inventory.
 
 ### 2.1 The five Classic hook points
 
-A Classic Defined Process attaches behavior at up to five points. The new UI maps each to a metadata
-column (Section 5):
+A Classic Defined Process attaches behavior at up to five points. The new UI runs the same five, found through the
+same Application Dictionary fields (Section 5):
 
-| # | Classic hook | Fires when | Scope |
-|---|---|---|---|
-| 1 | `onLoadFunction` | The process dialog opens | Process |
-| 2 | `onProcessFunction` | The user presses the execute/OK button | Process |
-| 3 | `onRefreshFunction` | The dialog needs to re-pull data (e.g. after a nested process closes) | Process |
-| 4 | `onChangeFunction` | A parameter's value is committed | Parameter |
-| 5 | `onGridLoadFunction` | An embedded grid parameter finishes loading rows | Parameter |
+| # | Hook | Classic field | Fires when | Scope |
+|---|---|---|---|---|
+| 1 | `onLoad` | On Load Function | The process dialog opens | Process |
+| 2 | `onProcess` | Client Side Validation | The user presses the execute/OK button | Process |
+| 3 | `onRefresh` | On Refresh Function | The dialog needs to re-pull data (e.g. after a nested process closes) | Process |
+| 4 | `onChange` | On Change Function | A parameter's value is committed | Parameter |
+| 5 | `onGridLoad` | On Grid Load Function | An embedded grid parameter finishes loading rows | Parameter |
 
 Beyond these entry points, a Classic process file is a *single JavaScript module*: the entry points
-call shared helpers, constants, and closure state declared in the same file by bare name. The new UI
-reproduces this with a dedicated "module scope" column (Section 6.4).
+call shared helpers, constants, and closure state declared in the same file by bare name. A
+New UI module file works the same way (Section 5.6).
 
-### 2.2 Objective: behavioral parity through metadata
+### 2.2 Objective: behavioral parity
 
 The goal is **behavioral parity**: a migrated process behaves the same as its Classic counterpart,
-with the JavaScript living in metadata rather than in a SmartClient module. The runtime therefore
+with its JavaScript in a module file that does not depend on SmartClient. The runtime therefore
 provides, for migrated scripts:
 
 - The same **hook signatures** and firing semantics.
@@ -77,15 +86,18 @@ migration instead of in production.
 │    MetadataFilter ─► ServiceFactory ─► ProcessMetadataService                          │
 │      ProcessDefinitionBuilder.toJSON()                                                  │
 │        DataToJsonConverter  (generic: every entity property ─► JSON key)               │
-│        + key normalization  (eTMETAOnload ─► etmetaOnload, …)                          │
-│  ⇒ JSON: process metadata + parameters[], each carrying its etmeta* hook strings       │
+│        + the Classic function names of its hooks                                       │
+│  ⇒ JSON: process metadata + parameters[], each naming its Classic functions            │
+│  GET /meta/ui-extensions                                                               │
+│    UiExtensionsService  ⇒ JSON: the newui/ files of every active module                │
 └────────────────────────────────────────────────────────────────────────────────────┘
                                         │  (HTTP, via the client's /api proxy)
                                         ▼
 ┌──────────────────────────────── Client: packages/MainUI ──────────────────────────────┐
 │  ProcessDefinitionModal                                                                │
-│    builds one shared scriptHookContext = { Metadata, ...processScriptContext,          │
-│                                            ...moduleScope }                             │
+│    builds one shared scriptHookContext = { Metadata, ...processScriptContext }         │
+│    runs the module files on it (they define functions on the dialog's OB)              │
+│    binds each hook to the function its Classic name points to                          │
 │    compileStringFunction(code, context)  ── new Function(...keys, "return " + code)     │
 │    executeStringFunction(code, context, ...args)  ── compile then call with positional │
 │      args                                                                              │
@@ -104,8 +116,10 @@ migration instead of in production.
 - `packages/MainUI/utils/ob/` — `createOBShim` and one file per `OB.*` namespace.
 - `packages/MainUI/utils/processes/definition/scriptProxies.ts` — the `view` / `form` / `item` / `grid`
   proxies.
+- `packages/MainUI/utils/processes/definition/uiExtensions.ts` and `classicFunctionNames.ts` — load the module files
+  and bind the hooks to their functions.
 - `packages/MainUI/components/ProcessModal/ProcessDefinitionModal.tsx` — compiles and runs `onLoad` /
-  `onRefresh`, evaluates module scope, mounts the dialog/message-bar hosts.
+  `onRefresh`, runs the module files, mounts the dialog/message-bar hosts.
 - `packages/MainUI/components/ProcessModal/hooks/useProcessExecution.ts` — runs `onProcess`.
 - `packages/MainUI/components/ProcessModal/hooks/useParameterChangeHooks.ts` — runs `onChange`.
 
@@ -116,25 +130,18 @@ module is essentially complete. Almost all migration capability lives in the cli
 
 ## 4. Backend metadata emission
 
-### 4.1 The metadata columns
+### 4.1 The function names
 
-Seven custom columns carry the migration data. Four belong to the process entity, two to the parameter
-entity, and one is a rendering flag:
+The process JSON carries the names Classic stores in the Application Dictionary; the New UI adds no fields of its own:
 
-| DB column | Entity | JSON key | Role |
-|---|---|---|---|
-| `EM_Etmeta_Onload` | `OBUIAPP_Process` | `etmetaOnload` | Process `onLoad` body |
-| `EM_Etmeta_Onprocess` | `OBUIAPP_Process` | `etmetaOnprocess` | Process `onProcess` body |
-| `EM_Etmeta_On_Refresh` | `OBUIAPP_Process` | `etmetaOnRefresh` | Process `onRefresh` body |
-| `EM_Etmeta_Payscript_Logic` | `OBUIAPP_Process` | `etmetaPayscriptLogic` | Shared module scope / PayScript DSL |
-| `EM_Etmeta_On_Parameter_Change` | `OBUIAPP_Parameter` | `etmetaOnParameterChange` | Parameter `onChange` body |
-| `EM_Etmeta_On_Grid_Load` | `OBUIAPP_Parameter` | `etmetaOnGridLoad` | Grid parameter `onGridLoad` body |
-| `EM_Etmeta_Custom_Component` | `OBUIAPP_Process` | `etmetaCustomComponent` | Custom-component rendering flag (Section 9) |
-
-In the generated Java entities (`org.openbravo.client.application.Process` and
-`...application.Parameter`) these are properties such as `etmetaOnprocess`, `etmetaOnRefresh`,
-`etmetaPayscriptLogic`, `etmetaCustomComponent`, `etmetaOnParameterChange`, `etmetaOnGridLoad`, and the
-legacy-cased `eTMETAOnload`.
+| Application Dictionary field | Entity | JSON key |
+|---|---|---|
+| On Load Function | `OBUIAPP_Process` | `loadFunction` |
+| Client Side Validation | `OBUIAPP_Process` | `clientSideValidation` |
+| On Refresh Function | `OBUIAPP_Process` | `refreshFunction` |
+| Handler (manual processes) | `OBUIAPP_Process` | `javaClassName` |
+| On Change Function | `OBUIAPP_Parameter` | `onChangeFunction` |
+| On Grid Load Function | `OBUIAPP_Parameter` | `onGridLoadFunction` |
 
 ### 4.2 Generic serialization (no per-process gating)
 
@@ -146,43 +153,30 @@ the response with `com.etendoerp.metadata.builders.ProcessDefinitionBuilder`.
 The builder serializes with `org.openbravo.service.json.DataToJsonConverter` in
 `FULL_TRANSLATABLE` mode. The converter is **fully generic**: it iterates over every persisted property
 of the Hibernate entity and emits each one as a JSON key using the property's own name. There is **no
-special case keyed on a process id or name** anywhere in this path — the `etmeta*` columns ride the
-same generic pass as any other column. The parameters array is built the same way via the parameter
-builder, so every parameter carries `etmetaOnParameterChange` and `etmetaOnGridLoad`.
+special case keyed on a process id or name** anywhere in this path. The parameters array is built the same way via
+the parameter builder.
 
-Consequence: making any process scriptable is **pure data entry**. No backend deployment is required to
-enable a new process.
+Consequence: making a process scriptable needs **no backend change**: its module delivers the functions.
 
-### 4.3 The one normalization: key rename
+### 4.3 History: the `EM_ETMETA_*` fields
 
-`DataToJsonConverter` emits keys from Java property names verbatim, so the legacy-cased property
-`eTMETAOnload` would reach the client as `eTMETAOnload`. `ProcessDefinitionBuilder.toJSON()` performs a
-single, unconditional post-processing rename so the client always reads a normalized camelCase key:
-
-- `eTMETAOnload` → `etmetaOnload` (always).
-- `eTMETACustomComponent` → `etmetaCustomComponent` (only if the legacy-cased key is present).
-
-The other three process keys (`etmetaOnprocess`, `etmetaOnRefresh`, `etmetaPayscriptLogic`) and both
-parameter keys are already correctly cased and pass through unchanged. The rename is **never gated on a
-process id or name**; it applies uniformly.
-
-### 4.4 Null-vs-absent contract
-
-Every `etmeta*` key is **always present** in the JSON, with value `null` when the column is empty
-(never omitted). The client relies on this stable shape: a missing hook is `null`, not an absent
-property. Backend tests in `com.etendoerp.metadata.builders.ProcessDefinitionBuilderTest` and
-`...ProcessDefinitionBuilderCustomComponentTest` lock the rename and the always-present contract.
+Until ETC-86 the code was pasted into fields that `com.etendoerp.metadata` added to the dictionary
+(`EM_ETMETA_ONLOAD`, `EM_ETMETA_ONPROCESS`, `EM_ETMETA_ON_REFRESH`, `EM_ETMETA_PAYSCRIPT_LOGIC`,
+`EM_ETMETA_CUSTOM_COMPONENT`, `EM_ETMETA_ON_PARAMETER_CHANGE`, `EM_ETMETA_ON_GRID_LOAD`) and delivered by
+`com.etendoerp.metadata.template`. Those fields, the code that read them and the PayScript engine were removed: code
+is delivered only in module files.
 
 ---
 
-## 5. The JS-bearing fields (utility of each)
+## 5. The hooks (utility of each)
 
-Each field below holds a string compiled into a function (Section 6). The signatures use the canonical
-**`view`** argument described in Section 7.
+The signatures below are the **New UI convention**, with the canonical **`view`** argument described in Section 7. A
+function bound by its Classic name gets the Classic arguments instead
+([module-scripts.md › Calling conventions](./module-scripts.md#calling-conventions)).
 
-### 5.1 `em_etmeta_onload` — process `onLoad`
+### 5.1 Process `onLoad`
 
-- **JS key:** `etmetaOnload` · **Entity:** process.
+- **Classic name:** On Load Function (`loadFunction`) · **Identifier:** `OB.NewUI.processes[id].onLoad`.
 - **Signature:** `async (process, view) => { … }` — `process` is the process-definition metadata;
   `view` is the canonical view proxy.
 - **Fires:** once per dialog open, before the parameter form is interactive.
@@ -190,16 +184,17 @@ Each field below holds a string compiled into a function (Section 6). The signat
   (`onLoadScripts.length > 0 && tab`). See the nested-modal nuance in Section 6.5.
 - **Returns (optional):** a map applied to the dialog — recognized keys include `_dynamicParameters`,
   `_gridSelection`, `_filterExpressions`, and arbitrary `paramName: value` pairs used to seed fields. A
-  falsy return is a no-op.
+  falsy return is a no-op. `{ type: "directExecute" }` skips the dialog and runs the process at once.
 - **Purpose:** seed/compute default values, hide or require fields, pre-select grid rows, gate opening
-  behind a `confirm`, or (with `etmetaCustomComponent`) return a schema for a custom UI.
+  behind a `confirm`.
 
-### 5.2 `em_etmeta_onprocess` — process `onProcess`
+### 5.2 Process `onProcess`
 
-- **JS key:** `etmetaOnprocess` · **Entity:** process.
+- **Classic name:** Client Side Validation (`clientSideValidation`) · **Identifier:**
+  `OB.NewUI.processes[id].onProcess`.
 - **Signature:** `async (process, view) => { … }`.
 - **Fires:** when the user presses the execute button.
-- **Gating:** early-returns if the body is empty or there is no tab context (`!etmetaOnprocess || !tab`).
+- **Gating:** runs only when a function is bound and there is a tab context (Section 6.5).
 - **Returns (optional):** a result object such as `{ success, msgText, msgType, linkTabId, … }` and/or
   response actions dispatched through the action pipeline (Section 8.9).
 - **Purpose:** client-side validation before submit, calling the backend (via `view.executeProcess()`
@@ -249,8 +244,8 @@ process's own Java class.
 For a process whose `uipattern` is `OBUIAPP_PickAndExecute` **or** which has a Window Reference grid
 parameter (`hasWindowReference === true`), the Done button does **not** run the standard `onProcess`
 execution path: the platform posts the grid selection directly to the Java handler
-(`handleWindowReferenceExecute` in `useProcessExecution.ts`). For these processes the migrated
-`em_etmeta_onprocess` runs as a **pre-submit validation hook** — it is evaluated *before* the platform
+(`handleWindowReferenceExecute` in `useProcessExecution.ts`). For these processes `onProcess`
+runs as a **pre-submit validation hook** — it is evaluated *before* the platform
 submits, and is the faithful equivalent of the Classic `clientSideValidationFail()` guards:
 
 ```js
@@ -278,29 +273,19 @@ Rules for this case (`runPreSubmitValidation` + `resolvePreSubmitOutcome`,
 
 (On non-Window-Reference processes, `onProcess` keeps its full Section 5.2.1 behavior.)
 
-### 5.3 `em_etmeta_on_refresh` — process `onRefresh`
+### 5.3 Process `onRefresh`
 
-- **JS key:** `etmetaOnRefresh` · **Entity:** process.
+- **Classic name:** On Refresh Function (`refreshFunction`) · **Identifier:** `OB.NewUI.processes[id].onRefresh`.
 - **Signature:** `(view) => { … }`.
 - **Behavior:** compiled once and attached to the view as `view.onRefreshFunction`. Scripts call
   `view.onRefreshFunction(view)` to re-pull data; the nested-process stack auto-invokes it on the
   parent when a child closes (Section 8.3).
 - **Purpose:** refresh grid/form data after an external change.
 
-### 5.4 `em_etmeta_payscript_logic` — shared module scope / PayScript DSL
+### 5.4 Parameter `onChange`
 
-- **JS key:** `etmetaPayscriptLogic` · **Entity:** process.
-- **Dual role, resolved by a classifier (Section 6.4):**
-  - **JS module body** — declarations, constants, closure state, and helper functions, ending with
-    `return { helperA, helperB, … };`. Evaluated once per dialog open; the returned helpers are spread
-    into the context of *all five* hooks so they resolve by bare name.
-  - **PayScript DSL** — a JSON-like configuration object registered with the PayScript engine
-    (`packages/MainUI/payscript/engine/LogicEngine.ts`), loaded dynamically by the process UUID.
-- **Purpose:** hold everything a Classic file declared at module level that the entry points share.
-
-### 5.5 `em_etmeta_on_parameter_change` — parameter `onChange`
-
-- **JS key:** `etmetaOnParameterChange` · **Entity:** parameter.
+- **Classic name:** On Change Function (`onChangeFunction`) · **Identifier:**
+  `OB.NewUI.parameters[id].onParameterChange`.
 - **Signature:** `(item, view, form, grid) => { … }` — `item` is the changed field proxy; `grid` is
   `null` for scalar parameters.
 - **Fires:** when the parameter's value is *committed* (Section 6.6 covers the diff + re-entrancy +
@@ -308,9 +293,10 @@ Rules for this case (`runPreSubmitValidation` + `resolvePreSubmitOutcome`,
 - **Purpose:** react to a value change — recompute dependent fields, toggle required/disabled, refresh
   a value map, show a banner.
 
-### 5.6 `em_etmeta_on_grid_load` — parameter `onGridLoad`
+### 5.5 Parameter `onGridLoad`
 
-- **JS key:** `etmetaOnGridLoad` · **Entity:** parameter.
+- **Classic name:** On Grid Load Function (`onGridLoadFunction`) · **Identifier:**
+  `OB.NewUI.parameters[id].onGridLoad`.
 - **Signature:** `(grid, view, parameters) => { … }` (the Classic `function(grid)` form also works).
 - **Fires:** each time the embedded grid parameter receives a **delivered datasource result** — i.e. once
   a real fetch has completed, then again whenever the row content changes (e.g. paging, refetch). It does
@@ -321,57 +307,55 @@ Rules for this case (`runPreSubmitValidation` + `resolvePreSubmitOutcome`,
 - **Purpose:** post-process loaded rows — default selection, per-row components, derived columns — or react
   to an empty grid (e.g. show an info banner when no rows match).
 
-### 5.7 `em_etmeta_custom_component` — rendering flag
+### 5.6 Shared helpers, constants and state
 
-- **JS key:** `etmetaCustomComponent` · **Entity:** process · **Type:** boolean.
-- **Behavior:** when `true`, the dialog renders a **custom component** built from the schema returned by
-  `onLoad`, instead of the standard parameter form. When `false`/absent, the standard form renders. See
-  Section 9.
+A module file is one JavaScript module, as its Classic counterpart: the functions the dictionary names call helpers
+and constants declared in the same file by bare name. Keep the ones private to a process in its own function, so
+processes in the same file never collide:
+
+```js
+OB.ACME = OB.ACME || {};
+(() => {
+  const PENDING = 'PE';
+  const total = (rows) => rows.reduce((sum, row) => sum + row.amount, 0);
+
+  OB.ACME.Invoice = {
+    onLoad(view) { /* … total(…) … PENDING … */ },
+    onProcess(view, actionHandlerCall, clientSideValidationFail) { /* … */ },
+  };
+})();
+```
+
+The file runs again on every opening of a dialog, so closure state (caches, "already warned" flags) lasts as long as
+the dialog.
 
 ---
 
 ## 6. Execution model
 
-### 6.1 The bare-arrow-function contract
+### 6.1 How a hook body runs
 
-A column value is compiled by `compileStringFunction(code, context)`
-(`packages/MainUI/utils/functions.ts`):
+Every hook path of the dialog runs a string body. For a bound function, the body is a small delegating one the
+platform generates (`(...args) => __runClassicHook(kind, path, args, convention)`, `classicFunctionNames.ts`), which
+finds the function on the dialog's `OB` and calls it with the arguments of its convention. Bodies are compiled by
+`compileStringFunction(code, context)` (`packages/MainUI/utils/functions.ts`), which makes each key of `context` an
+in-scope identifier.
 
-```ts
-const factory = new Function(...Object.keys(context), `return ${code.trim()}`);
-const fn = factory(...Object.values(context));
-// fn must be a function, or a TypeError is thrown.
-```
-
-Therefore a column value **must be a bare arrow-function expression**, e.g.
-`async (process, view) => { … }`. It must **not** be an IIFE (`(async () => { … })()`) or an object
-literal — anything that does not evaluate to a function throws:
-*"Script did not return a callable function … Ensure the script is a bare arrow-function expression,
-not an IIFE or object literal."*
-
-`executeStringFunction(code, context, ...args)` compiles then calls the function with positional
-arguments and `await`s the result, so hooks may be `async`.
-
-The keys of `context` become **in-scope identifiers inside the body** — this is how globals like `OB`,
-`callAction`, and `messageBar` (Section 7) are injected. Parameter-level hooks are compiled through the
-same primitive via `packages/MainUI/utils/processes/definition/compileParameterHook.ts`, which logs and
-returns `null` on a compile error instead of throwing.
+The module files are compiled with the same context, so globals like `OB`, `callAction` and `messageBar`
+(Section 7) are in scope in the whole file. Hooks may be `async`: their result is awaited. A function that throws is
+reported, never silent ([module-scripts.md › Errors](./module-scripts.md#errors)).
 
 ### 6.2 One shared context for all hooks
 
 `ProcessDefinitionModal` builds a single `scriptHookContext`:
 
 ```
-scriptHookContext = { Metadata, ...processScriptContext, ...moduleScope }
+scriptHookContext = { Metadata, ...processScriptContext }
 ```
 
-- `processScriptContext` comes from `buildProcessScriptContext` (HTTP helpers, the `OB` shim, dialog
-  helpers, message bar — Section 7).
-- `moduleScope` is the evaluated `etmetaPayscriptLogic` helper object (spread **last**, so helpers
-  resolve by bare name).
-
-This same object feeds all five hooks, so a helper declared in module scope is reachable from `onLoad`,
-`onProcess`, `onRefresh`, `onChange`, and `onGridLoad` identically.
+`processScriptContext` comes from `buildProcessScriptContext` (HTTP helpers, the `OB` shim, dialog helpers, message
+bar — Section 7). The module files and all five hooks use this same object, so what a file defines on `OB` is
+reachable from every hook.
 
 ### 6.3 Where each hook is compiled and run
 
@@ -383,26 +367,11 @@ This same object feeds all five hooks, so a helper declared in module scope is r
 | `onChange` | `hooks/useParameterChangeHooks.ts` (one `form.watch` subscription) |
 | `onGridLoad` | bound to the embedded grid's data-arrived effect (`WindowReferenceGrid.tsx`) |
 
-### 6.4 Module-scope evaluation & the PayScript classifier
+### 6.4 Evaluation of the module files
 
-`etmetaPayscriptLogic` may be either a JS module body or a PayScript DSL object. The runtime decides
-with `classifyPayscriptBody(body)` in
-`packages/MainUI/utils/processes/definition/moduleScope.ts`, using two tiers:
-
-1. **Explicit marker (wins):** a first significant line of `// @payscript` (or block form) forces DSL;
-   `// @module-scope` forces module body.
-2. **Structural fallback:** strip leading whitespace/comments and inspect the first significant
-   character. `{`, `(`, or a leading `export` → **DSL**; anything else (`const`, `let`, `function`,
-   `class`, `"use strict"`, …) → **module body**.
-
-A module body is evaluated **once per dialog open** by `evaluateModuleScope(body, context)` via
-`new Function(...keys, body)(...values)`; it must `return { … }`. A non-object/no-return result yields
-an empty scope and a logged warning (it never throws). Re-evaluating per open means module-level state
-does not leak across dialog sessions.
-
-**Edge case:** a module body that *starts* with a parenthesized expression (e.g. a leading IIFE) is
-misclassified as DSL by tier 2; add `// @module-scope` to disambiguate. This is rare — migrated bodies
-start with declarations.
+The files of every module run **once per dialog open** on that dialog's own `OB`
+([module-scripts.md › Loading and cache](./module-scripts.md#loading-and-cache)), so state does not leak across
+dialog sessions.
 
 ### 6.5 Lifecycle & the nested-modal tab gating
 
@@ -423,15 +392,15 @@ selection; free text commits per keystroke). Four guards make this faithful and 
 1. **Value diff** — fire only when the committed value actually changed.
 2. **Re-entrancy guard** — a hook's own `item.setValue` does not recursively re-fire that parameter.
 3. **Trailing ~250 ms debounce** — coalesces free-text keystroke bursts.
-4. **Seeding guard** — `on_parameter_change` hooks **do not fire during the initial default/FIC seeding**
+4. **Seeding guard** — `onChange` hooks **do not fire during the initial default/FIC seeding**
    (while the dialog is still loading defaults). Classic only fires onChange on a *user* change, never
    while the FIC seeds initial values; the new substrate now matches that. During seeding the watcher
    still **absorbs** values into its diff baseline, so the first genuine user change afterwards fires
    correctly. Internally the hook takes an `enabled` flag wired to `open && !loading && !initializationLoading`
    (the same steady-state signal the callout hooks use). This is essential for any process whose onChange
    handlers reset/cascade dependent fields — without it, seeding a default would run the reset handler at
-   load and wipe the value ("value flashes then blanks"). Do load-time computation in `em_etmeta_onload`,
-   not in `on_parameter_change`.
+   load and wipe the value ("value flashes then blanks"). Do load-time computation in `onLoad`,
+   not in `onChange`.
 
 Net effect: discrete selectors fire once immediately, numeric on blur, text once typing settles,
 seeding never triggers onChange, and script-driven value writes cannot cause infinite loops.
@@ -544,6 +513,11 @@ Beyond the seeding guard (§6.6), the substrate keeps the *open* of a process di
   requests succeed. Payloads without the flag — every external hand-off (OAuth consent, document pickers) —
   are opened exactly as before, never rewritten. Building the URL against the new UI's `/api/erp/` proxy
   does **not** work: that proxy requires a `Bearer` header a new tab cannot send.
+- **An `openUrl` can refresh the launching tab when the opened window closes.** With `refreshOnClose: true` the
+  platform watches the window it opened (every second, as Classic scripts poll `popup.closed`) and, once the user
+  closes it, refreshes the tab the process was launched from — e.g. a bank authorization that changes the payment
+  the user comes back to. `windowFeatures` sets the size and position of that window (the Classic `window.open`
+  feature string). Nothing is watched when the browser blocked the window.
 - **The direct-execute overlay yields to a message.** A `directExecute` process shows only a bare loading
   overlay, which has no message bar. As soon as a message exists — one a script raised, or the platform's
   own "popup blocked / Open link" banner — the full chrome renders so the message is visible and
@@ -586,7 +560,7 @@ Beyond the seeding guard (§6.6), the substrate keeps the *open* of a process di
 ### 7.1 Injected globals
 
 `buildProcessScriptContext` (`packages/MainUI/utils/processes/definition/utils.ts`) provides these
-identifiers inside every hook body (alongside `Metadata` and any module-scope helpers):
+identifiers inside every hook body and module file (alongside `Metadata`):
 
 | Global | What it is |
 |---|---|
@@ -596,10 +570,9 @@ identifiers inside every hook body (alongside `Metadata` and any module-scope he
 | `callServlet(path, payload?, options?)` | POST/GET to an arbitrary servlet. |
 | `OB` | The `OB.*` shim (Section 8.6). |
 | `confirm` / `warn` / `say` | Promise-based modal dialogs (Section 8.1). |
-| `isc` | Classic alias namespace: `{ confirm, ask, warn, say, OBMessageBar }`. |
+| `isc` | Classic alias namespace: the dialogs `confirm`, `ask`, `warn`, `say`; `OBMessageBar`; the utilities `isA`, `addProperties`, `clone`, `shallowClone`; the processing prompt `showPrompt` / `clearPrompt` (Section 8.13); the data helpers `OBRestDataSource.getDummyCriterion()` and `OBTextItem.create(props)`. Any other member is SmartClient and is not offered. |
 | `messageBar` | In-dialog banner handle (Section 8.2); also reachable as `view.messageBar`. |
 | `BigDecimal` | Decimal arithmetic class mirroring the Classic global (Section 8.11). |
-| module-scope helpers | Whatever `etmetaPayscriptLogic` returned (Section 6.4). |
 
 All HTTP helpers attach auth headers (bearer token + CSRF) automatically. They are routed through the
 client's `/api` proxy, which injects the CSRF token server-side.
@@ -613,18 +586,31 @@ client's `/api` proxy, which injects the CSRF token server-side.
 
 - **Read-only environment — always present:** `view.theForm`, `view.messageBar`, `view.viewGrid`,
   `view.windowId`, `view.callerField`, `view.parentWindow`, `view.sourceView`, `view.activeView.tabId`,
-  `view.getContextInfo()`, `view.getView(tabId?)`. The parent context is reachable both as
-  `view.getContextInfo()` and through the Classic SmartClient idiom
-  `view.parentWindow.view.getContextInfo()` (alias of the same accessor; `view.parentWindow.view` also
-  exposes `getView`), so a migrated script can keep the literal Classic call. `getContextInfo()` returns
-  the launching record's fields (keyed by `inputName`, e.g. `inpbpCurrencyId`) overlaid with the current
-  parameter values.
+  `view.getContextInfo()`, `view.getView(tabId?)`. `getContextInfo()` returns the launching record's fields
+  (keyed by `inputName`, e.g. `inpbpCurrencyId`) overlaid with the current parameter values.
+  - **The launching tab, as Classic.** `view.parentWindow.view`, `view.parentWindow.activeView`,
+    `view.processOwnerView` and `view.sourceView` are the Classic view of the tab the process was launched from
+    (`buildLaunchingView`): its metadata and `tabId`, `getContextInfo()` (the launching record's Classic context,
+    below), `viewGrid.getSelectedRecords()` / `getSelectedRecord()` and `lastRecordSelected` (its selection),
+    `messageBar.setMessage(type, title, text)` (a window message), `refresh()` / `viewGrid.refreshGrid()` /
+    `viewForm.refresh()` (reload its grid and form) and `parentView` (its context; `refresh()` reloads the tabs
+    above it). `view.parentWindow.view.standardWindow.openProcess(...)` opens a nested process and
+    `view.parentWindow.windowId` is the launching window. `view.parentWindow.views[0].getParentRecord()` is the
+    record the process was opened from when exactly one is selected (else `null`), as the Classic Pick and Execute
+    view returns its parent record (Modify Payment Plan, Doubtful Debt). Without a launching tab (plain tests) they
+    alias the process view's context accessors.
   `view.sourceView` is the launching tab: it keeps every property of the tab metadata and adds the
   Classic `view.sourceView.getContextInfo()`, built from the launching record by `buildSourceView`
   (`packages/MainUI/utils/processes/definition/sourceView.ts`). Unlike `view.getContextInfo()` it carries
   no parameter values, only the record values by `inputName` plus the tab's standard properties
   (`inpTabId`, `inpwindowId`, `inpTableId`, `inpKeyName`, `keyColumnName`) and the key column under its
   DB column name (e.g. `Fin_Financial_Account_ID`), as Classic `OBStandardView.getContextInfo()` does.
+  Like Classic it leaves out the display data of the record (`_identifier`, `*$_identifier`, `*$_entries`, `$ref`):
+  scripts send this context in the request URL (Match Statement's `MatchStatementOnLoadActionHandler`), and with
+  that data it went over the server's header size limit ("Request header is too large", 400), so the matching
+  algorithm never ran. It also carries the **auxiliary inputs** the tab computed for the record (Classic adds the
+  view form's `auxInputs` by name, e.g. `ReturnLocator`, which RM Receipt's selection function reads), taken from the
+  tab context of the form or from the selection context of the grid row.
 - **Action methods — live only when a controller is injected by the modal:** `view.refresh()`,
   `view.handleReadOnlyLogic()`, `view.handleButtonsStatus()`, `view.fireOnPause()`,
   `view.selectAllRecords()`, `view.getSelection()`, `view.openProcess(params)`,
@@ -648,10 +634,13 @@ client's `/api` proxy, which injects the CSRF token server-side.
     force-enables it. The button already enables itself reactively once mandatory parameters have values,
     so `enable()` exists for parity with Classic (e.g. `ProcessOrders.onLoad`) and overrides **only** the
     "mandatory empty" reason — it does not bypass `isPending` / submit-in-progress / final-success states.
-- **onLoad data fields.** An `onLoad` script reads the launch context directly off `view`:
+- **onLoad data fields.** An `onLoad` script also reads the launch context directly off `view`:
   `view.selectedRecords` (the launching grid's selection), `view.tabId`, `view.tableId`,
-  `view.parentRecord`. Use these instead of the Classic `view.parentWindow.view.viewGrid
-  .getSelectedRecords()` / `view.processOwnerView.tabId` DOM walks.
+  `view.parentRecord`. The Classic `view.parentWindow.view.viewGrid.getSelectedRecords()` /
+  `view.processOwnerView.tabId` reach the same data.
+- **Classic dialog chrome.** `view.parentElement.parentElement.closeClick()` closes the dialog without running
+  the process (Validate Costing Rule on a declined confirm), and `view.popupButtons.members[0].members` lists the
+  footer buttons as Classic nests them (the New UI list is flat, so `popupButtons.members` lists them too).
 - **Server execution — live only in the `onProcess` path:** `await view.executeProcess(actionValue?)`.
   This is the new-UI reproduction of Classic's `actionHandlerCall()` (see Section 5.2.1). It is deferred
   (throws `"view.executeProcess is not implemented yet"`) in the other hooks, where pressing the execute
@@ -661,17 +650,35 @@ This deferral is intentional: read-only data is always safe, and any unported ac
 
 ### 7.3 `form`, `item`, and `grid` proxies
 
-- **Form** (`view.theForm`): `getItem(name)`, `getValues()`/`values`, `getField(i)`/`getFields()`,
-  `hideItem(name)`, `addField(field)`/`removeField(target)`, `focusInItem(name)`,
+- **Form** (`view.theForm`): `getItem(name)`, `getValue(name)`, `getValues()`/`values`,
+  `getField(nameOrIndex)`/`getFields()`, `hideItem(name)`, `addField(field)`/`removeField(target)`, `focusInItem(name)`,
   `redraw()`/`markForRedraw()`. Mutations delegate to the modal's `FieldController` and reuse the
   existing reactive mechanisms (e.g. `setRequired` → the parameter's `mandatory`, `show`/`hide` → the
   script-logic field store, where the script wins).
-- **Item** (`form.getItem(name)`): `getValue()`/`setValue(v)`, `setValueFromRecord(record)`,
+  - **`getValues()` / `values` carry the column names, as Classic.** Each value is keyed by the form key and also
+    by the parameter's column name (`dBColumnName`), as a Classic parameter form keys its values; when a column
+    name equals another parameter's form key, the column name wins. `form.getValue(name)` reads one field like
+    `form.getItem(name).getValue()`.
+- **Item** (`form.getItem(name)`): `getValue()`/`setValue(v)`, `getElementValue()`, `setValueFromRecord(record)`,
   `setValueProgrammatically(v)`, `getFirstOptionValue()`, `setRequired(bool)`/`setDisabled(bool)`,
-  `setTitle(title)`, `show()`/`hide()`/`isVisible()`, `setValueMap(map)`/`getValueMap()`, `clearValue()`,
-  `name`, and `canvas.viewGrid` for grid parameters. Items resolve by `name`, `dBColumnName`, or the parameter map key, so
+  `setTitle(title)`/`title`, `show()`/`hide()`/`isVisible()`, `setValueMap(map)`/`getValueMap()`/`valueMap`,
+  `clearValue()`, `name`, `paramId`, and `canvas.viewGrid` for grid parameters. Items resolve by `name`,
+  `dBColumnName`, or the parameter map key, so
   `getItem('Column1')` and `getItem('<Display Name>')` both work — and `setValueMap` / `getValueMap` /
   `setRequired` update the parameter under its real map key regardless of which form you address it by.
+  - **`item.name` is the column name, as Classic.** It is the parameter's `dBColumnName` (e.g. `depositamt`), the
+    name Classic gives the form items, so a Classic comparison such as `item.name === 'depositamt'` works and does
+    not change with the user's language. (It used to be the translated display name.)
+  - **The item is the same object in every hook of the modal.** A property a script assigns to an item
+    (`item._loaded = true`) is kept for that parameter in the modal's script scope and read back from any later
+    `getItem` of the same parameter, in any hook, as Classic keeps one item object. The scope is emptied when the
+    modal opens.
+  - **`item.title` and `item.valueMap` are properties, as Classic.** Reading `title` returns the last title a
+    script set in this modal, or the parameter label; assigning it retitles the field like `setTitle`. Reading
+    `valueMap` returns the options as a Classic `{ id: label }` object; assigning it replaces the options like
+    `setValueMap`, and assigning one key (`item.valueMap[id] = label`) changes that option's label or adds it.
+  - **`item.getElementValue()`** returns the text the field shows: the label of a selector's value, or the value
+    as text for any other field.
   - **`getValue()` is type-faithful to Classic.** For numeric parameters (Integer / Number / Quantity /
     Decimal references) it returns a **`number`**, mirroring SmartClient — so a migrated comparison like
     `a < b` is numeric, not lexicographic (`90 < 120`, never `"90" < "120"`). Empty/`null` values pass
@@ -679,21 +686,35 @@ This deferral is intentional: read-only data is always safe, and any unported ac
     numeric reads in `Number(...)`; the platform already coerces.
   - **Setting a selector value + its label.** To set a reference/selector field to a value that is not in
     the loaded option list (e.g. a value resolved by an action handler), use
-    `item.setValueFromRecord({ id, _identifier })`. This sets both the value and the displayed identifier
-    in one call — the new-UI equivalent of the Classic `item.valueMap[id] = label; item.setValue(id)`
-    idiom. A bare `setValue(id)` only sets the value, so the selector would not render a label for an
-    unknown id.
+    `item.setValueFromRecord({ id, _identifier })`, or the Classic `item.valueMap[id] = label; item.setValue(id)`
+    (in either order): `setValue` shows the label the selector's entries or the script's value map give the
+    value. A bare `setValue(id)` of an id neither knows shows no label.
+  - **Classic members of an item.** `item.visible` reads the visibility and, assigned, shows or hides the field;
+    `item.textBoxStyle` is kept as a plain value (scripts append `Required` to it); `refreshDisplayValue()` does
+    nothing (the label is always in sync); `resetValue()` restores the value the field had when the dialog opened;
+    `setDateParameterValue(date)` writes a `Date` as the form keeps dates (`yyyy-MM-dd`); and, on a selector,
+    `fetchData(callback)` asks it for its options again with the current form values and calls
+    `callback(item, dsResponse, data, dsRequest)` (`dsResponse.totalRows` is how many there are; a field that is
+    not a selector calls back with none).
+  - **A multi selector's value is an array, as Classic.** `getValue()` returns the selected ids (`[]` when none);
+    the form keeps them as a comma-separated text.
+  - **Sections.** `form.getItem('<fieldGroupId>')` (a field group's id, when no parameter has that name) is the
+    Classic section item: `show()` / `hide()` show or hide the section whatever its fields (without them, a section
+    whose fields are all hidden is hidden), `expandSection()` / `collapseSection()` open or close it and
+    `isVisible()` reads it. `form.focusInItem(item)` takes the item or its name.
   - **Selecting an existing option / reading the first option.** `item.setValueProgrammatically(value)`
     selects an option already present in the field's value map (sets value + label, like Classic's
     homonym); `item.getFirstOptionValue()` returns the `value` of the first option in the current value
     map (or `undefined` when there are none). Both are the new-UI equivalents used by the `processRecords`
     family (`ProcessOrders/Invoices/Shipment.onLoad`).
-  - **`getValueMap()` returns a `ListOption[]` array** (`{ id, value, label }`), **not** a Classic
-    `{ id: label }` object. Port the Classic lookup `valueMap[action]` to
-    `getValueMap().find(o => o.value === action || o.id === action)`. `setValueMap(map)` still accepts
-    either an array or a plain `{ id: label }` object and normalizes it.
-  - **Runtime relabeling (`item.setTitle(title)`).** Replaces the field's label at runtime — the new-UI
-    equivalent of the Classic `form.getItem(name).title = '<text>'` assignment (e.g. the
+  - **`getValueMap()` returns a `ListOption[]` array** (`{ id, value, label }`) that can also be read as a
+    Classic `{ id: label }` object: each option's `value` and `id` are non-enumerable keys holding its label, so
+    the Classic lookup `getValueMap()[action]` works and `.find(...)`, iteration, spreading and JSON are
+    unchanged. A key that would read an array index or member (`"0"`, `"length"`) is not added; for those use
+    `getValueMap().find(o => o.value === action || o.id === action)`. `setValueMap(map)` still accepts either
+    an array or a plain `{ id: label }` object and normalizes it.
+  - **Runtime relabeling (`item.setTitle(title)` or `item.title = title`).** Replaces the field's label at
+    runtime — the Classic `form.getItem(name).title = '<text>'` assignment works as it is (e.g. the
     `AddPaymentReloadLabelsActionHandler` callback retitling *Received From* / *Deposit To* per the
     selected document type). Live only when a `FieldController` is injected; the override is held in the
     modal's label store (reset on close) and merged over the static parameter label, so leaving it unset
@@ -738,22 +759,102 @@ This deferral is intentional: read-only data is always safe, and any unported ac
   subscriptions it registers (`onDataArrived`, `onSelectionChanged`, `onRecordChange`, `onSelectionToggle`)
   replace the ones its previous execution registered (`runWithScopedSubscriptions`) instead of piling up.
   Subscriptions made from other hooks (e.g. onLoad) are kept.
+- **The grid keeps script properties too.** A property a script assigns to a grid (`grid.refreshUnmatchVisibility
+  = fn` in onGridLoad) is kept per grid parameter in the modal's script scope and read back from every later
+  handle of that grid — the next onGridLoad, the selection function, a row action — as Classic keeps one grid
+  object. The grid's own platform properties (`view`, `ID`, `parameterName`) stay per handle.
 - **Grid values in the context:** the `onProcess` view's `getContextInfo()` also carries the grid
   parameters' values, `{ <gridParam>: { _selection, _allRows } }` (`ViewData.getGridValues`), as Classic
   `getContextInfo()` does.
 - **Grid** (`view.theForm.getItem('<param>').canvas.viewGrid`, or the `grid` argument of `onGridLoad`):
-  selection (`getSelectedRecords`, `selectRecord`, `deselectRecord`, `selectSingleRecord`,
-  `deselectAllRecords`, `userSelectAllRecords`), row access (`getRecord`, `getRecordIndex`,
+  selection (`getSelectedRecords`, `getSelectedRecord`, `selectedIds`, `selectRecord`, `deselectRecord`,
+  `selectSingleRecord`, `deselectAllRecords`, `userSelectAllRecords`), row access (`getRecord`, `getRecordIndex`,
   `getEditedRecord`), edit values (`setEditValue`, `getEditValues`, `getEditedCell`), data/lifecycle
-  (`invalidateCache`, `fetchData`, `getCriteria`, `addSelectedIDsToCriteria`, `data.{localData,
-  allRows, totalRows}`, `getTotalRows`), **visibility (`show()` / `hide()`)**, per-row plugins
+  (`invalidateCache`, `refreshGrid`, `fetchData`, `getCriteria`, `setCriteria`, `addSelectedIDsToCriteria`,
+  `getTotalRows`, `disable()` / `enable()`), **visibility (`show()` / `hide()`)**, per-row plugins
   (`setRowActions`/`setRecordComponent`), and chained lifecycle callbacks (`dataArrived`,
   `selectionChanged`). Methods backed by the grid controller are live only when a `GridController` is
   present; the read-only subset (selection/row reads) always works. `show()` / `hide()` are live when a
   `FieldController` is present (the modal injects one for both the `onGridLoad` grid arg and
   `canvas.viewGrid`); they toggle the grid **parameter's** visibility through the same field-display
-  store as `item.show()/hide()` — see Section 8.5. A few filter-editor methods (`filterByEditor`,
-  `setFilterEditorCriteria`, `removeRecordClick`, `transformData`) are best-effort.
+  store as `item.show()/hide()` — see Section 8.5.
+  - **Classic selection members.** `selectRecord` / `deselectRecord` take a row index or the record;
+    `selectAllRecords()` / `getSelection()` are the Classic names of `userSelectAllRecords` / `getSelectedRecords`;
+    `pneSelectedRecords` lists the selected records with the values edited in them; `parentElement.messageBar` is
+    the dialog's message bar; and `grid.data.localData.find('id', x)` also takes the SmartClient form.
+  - **Selection functions, as Classic.** A row a script selects or deselects (`selectRecord`, `deselectRecord`)
+    notifies the selection function and the `onSelectionToggle` subscribers **inside that call**, as Classic fires
+    `selectionChanged` inside `selectRecord`: a flag the script sets around the call (Add Payment's
+    `preventDistributingOnSelectionChanged`) is still set when they run. The user's toggles are notified after the
+    grid updates. Each toggle receives a third argument `{ bulk }`, `true` when several rows changed at once
+    (select all, clear all), so a script can recompute once, as Classic scripts do from their
+    `userSelectAllRecords` override.
+  - **Every toggle of a run counts.** Each `selectRecord` / `deselectRecord` applies at once, as Classic: the next
+    toggle of the same run starts from it, not from the selection the grid last rendered (every selection write
+    goes through `applyRowSelection`, which keeps `rowSelectionRef` current). Before, only the last toggle of a run
+    survived: Add Payment's distribution of the actual payment over several documents selected none of them, and
+    Expected Payment did not follow.
+  - **The record of the launching context arrives selected.** When the dialog opens from a record the grid lists
+    (Add Payment from an invoice), that row is selected before `onGridLoad` and is in `getSelectedRecords()` when the
+    rows settle, like a row the datasource marks `obSelected` (`selectContextRecord`). The script then seeds it, as
+    Classic, instead of distributing a zero amount over the grid. The row is matched by the id of the launching
+    record only (`findMatchingRecord`), never by document number: a payment and an invoice can share one, and a
+    Payment In opening Add Details selected the invoice with its number instead of distributing its amount.
+  - **A filter keeps the selection.** Rows selected and then left out by a column filter stay selected and are
+    submitted. Classic also keeps them on screen (`addSelectedIDsToCriteria` adds them to every request); the New UI
+    hides them until the filter is removed (difference, pending).
+  - **A column that cannot be updated is only editable in a new record.** As Classic (`FormItem.isDisabled` with
+    `updatable: false`), a selected row the grid loaded shows such a column as plain text
+    (`isLoadedRowCellReadOnly`); the create row still edits it. Remittance's Select Payments, Match Statement and
+    the Picking List grid have columns like these.
+  - **One message bar.** An `onProcess` that shows a message while it runs (a "Processing" warning) and then
+    returns an error leaves only the error, as Classic's single bar, where each message replaces the previous one.
+  - **Writes and validators, as Classic.** A script's `setEditValue` writes the value without running the column's
+    change function (Classic `setEditValue` never runs it); the `onRecordChange` subscribers are still notified. A
+    value a column validator rejects is kept, its cell is marked as an error and Done stays disabled while a
+    selected row has one; a later accepted value clears it. The validator receives a validator object (`{}`) as
+    its second argument, where a script may leave its `errorMessage`.
+  - **Filter editor.** `grid.filterEditor.getEditForm().getValues()` reads the column filters by field name,
+    `setFilterEditorCriteria(values)` puts values in it and `filterByEditor()` applies them and requests the data
+    (also when they did not change), as Classic (Add Payment filters its documents by payment method so).
+  - **Holding the requests.** `grid.dataSource = null` holds the grid's requests until the script restores it
+    (`grid.dataSource = grid.dataSourceOrig`); then the grid requests its data. Match Statement holds its grid so
+    until the matching algorithm has run. A hold set before the grid exists (onLoad) waits in the grid's script
+    scope.
+  - **`grid.dataProperties.transformData = fn`.** Every delivery of rows goes through the script's function before
+    the grid shows it, called as Classic calls it on the ResultSet: `fn(newData)` with `this.dataSource.view
+    .viewGrid` the grid and `this.Super(...)` returning nothing. A row it marks `obSelected` arrives selected. Add
+    Payment sorts its document lists and selects again the documents of a transaction type change so. Set it in
+    onLoad, as Classic: a transform set before the grid exists waits in its script scope and applies from the first
+    delivery, so every delivery is transformed alike (a transform set later would change, for instance, row ids
+    between deliveries). `viewGrid` is the grid of the script scope, so the properties a script set on the grid
+    from another hook (Add Payment's `changedTrxType`) are read there. Only the rows a request brings count as a
+    delivery: the rows emptied while a request is in flight do not reach the transform, `dataArrived` or
+    `onGridLoad`.
+- **Deleting a script property** (`delete grid.flag`, `delete view.flag`) removes it from the modal's script scope,
+  as on a Classic object.
+  - **Row functions.** The tab's Classic new-row function (`AD_Tab.EM_OBUIAPP_NewFn`, `newFn(grid)`) gives the
+    values of a row the user adds (without the `id` of a row it copies), and its remove function
+    (`EM_OBUIAPP_Removefn`, `removeFn(grid, rowNum, record)`) may keep a row the user removes by returning
+    `false`. A script may also assign `grid.removeRecordClick = function (rowNum, record) { … }`: it runs when the
+    user removes a row, and `this.Super('removeRecordClick', rowNum, record)` removes it, as Classic. `grid.Super`
+    runs the grid's own behavior of `removeRecordClick` and does nothing for other names.
+  - **Classic grid reads and actions.** `getSelectedRecord()` is the first selected record (or `null`) and
+    `selectedIds` the ids of the selection. `getEditedRecord(target)` takes a row index or a record, as Classic.
+    `rowHasErrors(record)` tells whether a column validator rejected a cell of that row. `refreshGrid()` fetches the records again (like `invalidateCache`);
+    `setCriteria(criteria)` replaces the grid's criteria and fetches again; `disable()` / `enable()` block the grid
+    while a script works on it. `setAutoFitFieldWidths` / `autoFitFieldWidths` are accepted and do nothing (the
+    New UI sizes its columns itself).
+  - **`grid.data` reads like the SmartClient ResultSet.** `localData` / `allRows` are the loaded rows,
+    `cachedRows` how many are loaded and `totalRows` the total; while more records remain to load, `totalRows` is
+    one more than `cachedRows`, so the Classic test `cachedRows < totalRows` tells a partial load. `getLength()`
+    returns the total, `get(index)` one loaded row, and `getRange(start, end)` the loaded rows of that range — a
+    range past the loaded rows also asks the grid for its next page, as the ResultSet does. The rows of the next
+    page are not returned (Classic returns a loading marker for them): they arrive later, and `onGridLoad` runs
+    again on that delivery, which is where a script continues (Add Payment distributes an amount over several
+    pages this way).
+  - **Dictionary functions by Classic name.** The selection function of the grid tab, and the validator and
+    change function of its columns, bind by their Classic names: see Section 8.5.
 
 ### 7.4 `callerField` and nested launches
 
@@ -814,7 +915,7 @@ Anything not implemented throws a clear error rather than failing silently.
 - **Setting a message from `onGridLoad` (load-time banners).** A message set from an `onGridLoad` body
   (e.g. an info banner when the grid loads zero rows) survives the modal's clear-on-open: the bar is
   cleared once when the modal opens, and `onGridLoad` fires later, on the first **delivered** datasource
-  result (Section 5.6) — never on the pre-fetch empty placeholder. Because the firing is gated on a real
+  result (Section 5.5) — never on the pre-fetch empty placeholder. Because the firing is gated on a real
   fetch completing, an empty result set reaches the hook exactly once, so a `recordCount === 0` banner is
   set after the clear and stays visible. (The host `ProcessMessageBar` may mount/unmount during loading
   transitions; the store owns the message lifetime, so a message set before the host mounts is still shown
@@ -900,7 +1001,44 @@ and does not replace, the full-array `selectionChanged` subscriber. A `setColumn
 `grid.setEditValue(...)`; the platform guards against re-entrancy so a recompute that writes sibling
 columns does not loop. There is **no** new DB column for the per-column hooks — they are registered at
 runtime from the existing `onGridLoad` body. `grid.getEditedCell(...)` accepts either a row index or a
-record, and either a column name (string) or a Classic field object.
+record, and either a column name (string) or a Classic field object. `grid.getFieldByColumnName(column)` returns
+the grid field as Classic does: `name` is the record property and `title` the label, so
+`grid.getEditedCell(row, grid.getFieldByColumnName('discountsAmt'))` reads the value even on an HQL table, whose
+property (`discountsAmount`) differs from the column name. The grid of a form item
+(`form.getItem('<param>').canvas.viewGrid`) has `view`, the view of its form, as the grid `onGridLoad` receives.
+
+**The dictionary functions of the grid, by Classic name.** Classic binds three more functions of a grid
+parameter from the Application Dictionary. The New UI binds them by the same names, to the functions a module file
+defines ([module-scripts.md](./module-scripts.md)), and calls them with the Classic arguments — so a Classic
+function moves unchanged and needs no `onGridLoad` registration:
+
+| Dictionary field | Called | Classic arguments |
+|---|---|---|
+| Selection function of the grid tab (`AD_Tab.EM_OBUIAPP_Selection`) | on every row selected or deselected | `(grid, record, state)` |
+| Validator of a column (`AD_Field.EM_OBUIAPP_Validator`) | on a user edit of the cell; `false` rejects the value | `(item, validator, value, record)` |
+| Change function of a column (`AD_Field.OnChangeFunction`) | after an edit of the cell | `(item, view, form, grid)` |
+
+- A function registered from the script's own code for a column (`grid.setColumnValidator`,
+  `grid.setColumnOnChange`) **replaces** the dictionary one for that column, so existing `onGridLoad`
+  registrations keep their behavior.
+- The column change functions run in the `OB.OnChangeRegistry` chain (Section 8.6) of the grid: its registry id is
+  the grid's `grid.ID` and each column is keyed `<grid parameter>$<column>`, as Classic. The dictionary function
+  takes part as the `'default'` entry.
+- A column function is found by the key of its field in the tab metadata as well as by its `hqlName`: the grid
+  names its columns by that key, which differs from `hqlName` in an HQL-based table (`realpayment` vs
+  `realPayment` in Select Invoices and Orders).
+- The `item` of a column function is the Classic grid edit item: `item.columnName` is the DB column of the field
+  (`received_in` for the `receivedIn` column), `item.name` the column of the grid and `item.rowNum` the index of
+  the edited row. Read a cell by its DB column through the field, as Classic:
+  `grid.getEditedCell(item.rowNum, grid.getFieldByColumnName('received_in'))`.
+- A row the user is adding and has not confirmed yet is, for its column functions, the row after the delivered
+  ones (`item.rowNum` is `grid.getData().getLength()`): `getEditedCell`, `getEditValues` and `setEditValue` read and
+  write it there. It joins the grid's rows when the user confirms it.
+- The rows the datasource delivers selected (`obSelected`) are already the grid's selection when `onGridLoad` and
+  `dataArrived` run (`grid.getSelectedRecords()`), as Classic.
+- A name binds only when a module file defines it; the registrations from `onGridLoad` are unchanged.
+- Do not also register the same behavior from `onGridLoad` (`grid.onSelectionToggle(...)`) when the dictionary
+  names a function for it: both would run.
 
 **A cell-edit hook sees the just-typed value.** When a `setColumnOnChange` (or `onRecordChange`) body
 reads the grid back through `grid.getEditValues(index)` / `grid.getEditedCell(...)`, those reads reflect
@@ -910,14 +1048,12 @@ which committed the cell value before invoking the change handler.) So a recompu
 `amountChange` — which re-sums `settlementAmount` over the selected rows on every edit — is correct on
 every keystroke-commit, with no stale-by-one lag. No script change is required.
 
-**Read-only amount columns survive selection changes.** When the selection changes, the substrate zeroes
-the editable amount field of every **unselected** row (correct for payment grids, where an unselected row
-pays nothing). It now skips any `amount`/`paymentAmount` column that is **read-only** for the grid (per the
-grid's read-only logic), on **both** paths that reset a row: the initial-load sync *and* an explicit
-deselect. So a migrated validation that reads `record.amount` as a read-only cap (e.g. *Add Invoices*,
-where `amount` is the invoice amount and `settlementAmount` is the editable field) keeps seeing the real
-value on every row — it is not forced to `0` on open, nor when the user deselects and reselects a row.
-No script change is required to opt in; it follows the field's read-only metadata.
+**Amount columns keep the delivered values.** As Classic, the platform never zeroes the `amount` /
+`paymentAmount` of a row: an unselected row keeps the value the datasource delivered, and a deselected row gets it
+back with its other edits (Classic `discardEdits`). A payment grid's datasource delivers `0` for the unselected rows
+and its selection script writes the paid amount; a grid whose `amount` is a value of the row (a read-only invoice
+amount in *Add Invoices*, the line amount in *Service Order Line Relation*) shows it on every row. No script change is
+required.
 
 **Row-click selection registers in the canonical store.** A user can select a grid row either by ticking
 its checkbox or by clicking the row body. Both paths now feed the same canonical selection store, so
@@ -967,13 +1103,18 @@ React-free `OB` per modal:
 | `OB.Utilities.Number` | `JSToOBMasked(value, mask, …)` for standard `#,##0.00` masks. Accepts a `number` **or** a decimal-like value (a `BigDecimal`/`BigNumber`, via `toNumber()`); any other input is returned unchanged. |
 | `OB.Utilities.Action` | `set(name, fn)`, `execute(name, params)`, `executeJSON(...)` (Section 8.9). |
 | `OB.Utilities.generateRandomString(length)` | utility. |
+| `OB.Utilities.encodeXMLEscape(text)` | escapes `&`, `<`, `>`, `"` and `'`, as Classic. |
+| `OB.Utilities.getLocationUrlWithoutFragment()` | the Classic application URL (context path ending in `/`), to build ERP URLs as Classic scripts do; open them with an `openUrl` marked `erpHosted` (Section 6.7). |
+| `OB.Application` | `contextUrl`: the Classic context URL (e.g. `https://host/etendo/`). |
 | `OB.Styles` | style constants (`MessageBar`, module styles). |
-| `OB.Constants` | Classic SmartClient identifiers: `FIELDSEPARATOR` (`"$"`) and `IDENTIFIER` (`"_identifier"`), used to build compound display-field keys (e.g. `'currency' + OB.Constants.FIELDSEPARATOR + OB.Constants.IDENTIFIER` → `'currency$_identifier'`). |
+| `OB.Constants` | the Classic constants: `FIELDSEPARATOR` (`"$"`) and `IDENTIFIER` (`"_identifier"`), used to build compound display-field keys (e.g. `'currency' + OB.Constants.FIELDSEPARATOR + OB.Constants.IDENTIFIER` → `'currency$_identifier'`), plus `ID`, `TITLE`, `WINTITLE`, `SUCCESS`, `ERROR`, the request parameter names (`WHERE_PARAMETER`, `ORDERBY_PARAMETER`, `SORTBY_PARAMETER`, `FILTER_PARAMETER`, `SQL_*`, `ORG_PARAMETER`, `CALCULATE_ORGS`, `IS_PICK_AND_EDIT`, `SELECTED_PROPERTIES`, `EXTRA_PROPERTIES`, `TEXT_MATCH_PARAMETER_OVERRIDE`, `OR_EXPRESSION`) and `DBL_CLICK_DELAY`, `TREE_DS_DEFAULT_FETCH_LIMIT`, with the Classic values. |
+| `OB.OnChangeRegistry` | the Classic registry of change functions per parameter: `register(processId, '<column name>', fn, id?)`, `getEntries`, `hasOnChange`, `call`. It belongs to the dialog's `OB`, so a module file registers its functions when it runs (once per opening). The functions run after a change in ascending `fn.sort` (100 when not set) with `(item, view, form, grid)`; one returning `false` stops the rest; registering an `id` again replaces it. The dictionary change function takes part as `'default'` with sort 50, so a module runs before or after it, or replaces it. Grid columns are keyed `<grid parameter>$<column>` under the grid's `grid.ID` (Section 8.5). |
+| `OB.NewUI` | `processes` / `parameters`: the functions registered by identifier ([module-scripts.md](./module-scripts.md)); `newUiSignature(fn)`: marks a function written with the New UI arguments, so it gets them even when bound by a Classic name. |
 | `OB.MessageBar` | severity constants (Section 8.2). |
 | `OB.RemoteCallManager` | `call(...)` callback↔Promise adapter (Section 8.7). |
 | `OB.Datasource` | `create(config)` datasource façade (Section 8.8). |
 | `OB.User` | Session user identity: `id` (= `AD_User_ID`), `name`, `userName` — mapped 1:1 from classic `OB.User`. Sourced from the already-loaded session user; empty strings when none is injected. Only `id` is read by any migrated process script today (`ETRX_GetToken.js`), so no other classic `OB.User.*` field (`clientId`, `roleId`, `csrfToken`, …) is exposed — add on measured need, not speculatively. |
-| `OB.TestRegistry` | `register(...)` no-op. |
+| `OB.TestRegistry` | `register(...)` no-op; `registry` is always empty, so Classic code that skips its confirmations in tests (`isc.isA.emptyObject(OB.TestRegistry.registry)`) does not. |
 | `OB.<Module>.<Process>` | module-namespace writes are tolerated, so a module body can self-register `OB.APRM.AddPayment = {…}`. |
 
 ### 8.7 `OB.RemoteCallManager.call` — callback↔Promise adapter
@@ -983,7 +1124,19 @@ Classic scripts call a server action handler with a callback `(response, data, r
 `callAction`: on resolve it invokes `callback({ status: 0 }, data, { clientContext })`; on a transport
 or non-OK HTTP failure it invokes the error callback (or the callback) with `{ status: -1 }`. A
 *business* error (HTTP 200 with `data.message.severity === "error"`) takes the success path so the
-script inspects `data`. This adapter is preferred over rewriting every call site to `await`, because
+script inspects `data`.
+
+When the action handler throws, the kernel answers with its error script
+(`OB.KernelUtilities.handleSystemException('<message>')`), which Classic runs: a warning "Error occured:
+<message>", then the callback with `status: 0` and no data (not the error callback). The ERP proxy turns that
+script into an error response (`{ "error": "Backend error: <message>" }`). The adapter recognizes it, shows the
+same warning with the script dialog (`isc.warn`) and calls `callback({ status: 0 }, null, …)` when the user closes
+it. Classic calls the callback at once; the New UI waits because the warning lives in the process dialog, which
+a script that finishes in its callback closes. A script therefore does not show its own message for this case: a
+"no data" branch is only a fallback, as in Classic. The user-exception variant
+(`OB.KernelUtilities.handleUserException`) is not recognized yet and takes the `status: -1` path.
+
+This adapter is preferred over rewriting every call site to `await`, because
 `new Function`-compiled bodies cannot use top-level `await` cleanly and it enables near line-for-line
 ports.
 
@@ -1015,7 +1168,11 @@ iterates and dispatches each by its key. The pure parser/router lives in
 in a singleton store (`packages/MainUI/utils/processes/definition/actionDispatcherStore.ts`) that the
 modal registers on mount and clears on unmount.
 `executeJSON` is **registry-first**: an entry runs a function registered via `OB.Utilities.Action.set`
-if present, else the built-in handler. Built-in action types map to new-UI effects:
+if present, else the built-in handler. As Classic, `executeJSON(actions, threadId, delay, processView)` hands a
+registered action the view and thread of the call in its payload (`paramObj._processView`, `paramObj._threadId`),
+and the `responseActions` a process execution answers with are run with the dialog's view: an action such as VAT
+Regularization's `showVATGrid` reaches the form through `paramObj._processView`. Built-in action types map to
+new-UI effects:
 
 | Action type | New-UI effect |
 |---|---|
@@ -1033,13 +1190,9 @@ Migrated scripts can call `executeJSON` directly (e.g. inside a `RemoteCallManag
 `onProcess` return path also dispatches returned actions, but **excludes** `message` and `openDirectTab`
 to avoid double effects with the existing flow.
 
-### 8.10 Shared module scope for `etmetaPayscriptLogic`
+### 8.10 Shared helpers
 
-As described in Sections 5.4 and 6.4: a Classic file is one module mixing entry points with shared
-helpers, constants, and closure state. The new UI evaluates the module body once per open and spreads
-the returned helpers into every hook's context, so entry points call helpers by bare name; the body may
-also self-register `OB.<Module>.<Process>` so namespaced calls keep working. There is no cross-process
-global namespace — each process owns its module scope (see the cloning rule in Section 10.5).
+See Section 5.6: helpers, constants and state live in the module file, next to the functions that use them.
 
 ### 8.11 Decimal arithmetic — the `BigDecimal` global
 
@@ -1083,15 +1236,17 @@ global namespace — each process owns its module scope (see the cloning rule in
 - **New UI:** `openDynamicForm({ title?, fields })` opens a dialog hosting a parameter form built from
   the server field descriptors, reusing the standard parameter selectors (no SmartClient primitives). It
   returns a `Promise<CollectedValue[] | null>` — the collected values, or `null` when the user cancels.
-  `fields` are `{ name, inputType: 'TEXT' | 'CHECK', defaultText?, defaultCheck?, id? }`. It is injected
-  as a top-level global (Section 7.1) and also exposed as `view.openDynamicForm(...)`.
+  `fields` are `{ name, label?, inputType: 'TEXT' | 'CHECK' | 'LIST', defaultText?, defaultCheck?, refList?,
+  defaultValue?, id? }` (`LIST` is a combo of `refList` `{ value, label }` options with `defaultValue`
+  preselected; `name` is the form key, so use an id there and the text in `label`). It is injected as a
+  top-level global (Section 7.1) and also exposed as `view.openDynamicForm(...)`. For a popup that is more than a
+  list of fields, write a module component (Section 9).
 - **Data-only custom response actions.** A backend `responseActions` entry with a custom key (e.g.
   `EAPM_Popup`) carrying field descriptors is dispatched **registry-first** through
   `OB.Utilities.Action.executeJSON` (Section 8.9). Register a builder for it from
-  `em_etmeta_payscript_logic` (module scope), which opens the form and submits the result:
+  the module file, which opens the form and submits the result:
 
   ```js
-  // @module-scope
   OB.Utilities.Action.set('EAPM_Popup', async function (actionData) {
     const collected = await openDynamicForm({ title: actionData.executionProcessName, fields: actionData.processParameters });
     if (!collected) return;                       // cancelled → no-op
@@ -1111,21 +1266,58 @@ global namespace — each process owns its module scope (see the cloning rule in
   an additive extension. No change to the response-action dispatcher is required — an unregistered custom
   key is still dropped exactly as before.
 
+### 8.13 `isc` utilities and the processing prompt
+
+- **Utilities.** `isc.isA` (type checks such as `isc.isA.String(x)`, `isc.isA.Array(x)`, `isc.isA.Function(x)`),
+  `isc.addProperties(target, ...sources)` (copies the properties of each source onto the target and returns it),
+  `isc.clone(value)` (deep copy of arrays, plain objects and dates) and `isc.shallowClone(value)` (one level). They
+  are plain JavaScript (`utils/processes/definition/iscUtilities.ts`), with the SmartClient behavior.
+- **Processing prompt.** `isc.showPrompt(message)` shows the dialog's busy indicator with the message while a
+  script waits for the server; `isc.clearPrompt()` hides it. A React-free store
+  (`utils/processes/definition/promptStore.ts`) drawn by `ProcessDialogHost`; the indicator is announced to screen
+  readers.
+- **Classic data helpers.** `isc.OBRestDataSource.getDummyCriterion()` (and `DUMMY_CRITERION_NAME`) builds the
+  dummy criterion Classic scripts add to force a grid to request again; the New UI grids always request again on
+  `setCriteria`, so they drop it. `isc.OBTextItem.create(props)` returns the field descriptor `form.addField` takes.
+- **Anything else under `isc` is SmartClient** (classes, `isc.OBPopup`, `isc.DynamicForm`, `isc.ClassFactory`…) and
+  is not offered: it is `undefined`, so using it throws a `TypeError`. The migration lint reports it (see
+  [module-scripts.md › Writing a module file](./module-scripts.md#writing-a-module-file)).
+
 ---
 
-## 9. Custom UI component path
+## 9. Custom UI: module components
 
-When `etmetaCustomComponent` is `true`, the process does **not** render the standard parameter form.
-Instead, `onLoad` returns a schema describing a bespoke UI, and the new UI renders a custom component
-from that schema. This is the rendering path for processes whose dialog is not a flat list of fields
-(e.g. a specialized picker). When the flag is `false`/absent, the standard metadata-driven parameter
-form renders. The flag is read uniformly from the process JSON — there is no per-process gating.
+A process whose UI is not a list of parameters (a barcode scanner, a provider chooser, a grid with its own logic)
+renders a **module component**: a React function component written in the module's `newui/` JavaScript, as a
+Classic module writes its own `isc.OBPopup`. The module registers it by name and the process code opens it:
+
+```js
+OB.NewUI.components.register('ACME_Scanner', function (props) {
+  const { html, ui } = props.kit;
+  return html`<${ui.Button} variant="filled" onClick=${() => props.onClose({ ok: true })}>OK</${ui.Button}>`;
+});
+
+OB.ACME.Process.scan = async function (params, view) {           // the Classic handler of a manual process
+  const result = await openComponent('ACME_Scanner', { recordId: params.button.contextView.viewGrid.getSelectedRecords()[0].id });
+  if (result && result.ok) params.button.contextView.refresh();
+};
+```
+
+`openComponent(name, props)` (a script-scope global, also `OB.NewUI.openComponent`) resolves with the value the
+component passes to `props.onClose`. The component receives `props.kit`: React and its hooks, `html` (JSX-like
+templates without a build), the New UI building blocks (`kit.ui`), `callAction`, `OB`, `labels`, `notify` and
+`openTab`. Styles, the kit reference and a complete example: [module-components.md](./module-components.md).
+
+The New UI used to carry its own components for Validate Picking List, Create Packing, Create Packing Header and
+GetMiddlewareToken. They moved to their modules (2026-12-09).
 
 ---
 
 ## 10. Migration playbook (human & agent)
 
-This section is the operational guide for translating one Classic `.js` file into the metadata columns.
+This section is the operational guide for adapting one Classic `.js` file to a New UI module file
+(`web/<javaPackage>/newui/`). The rules of the file itself are in
+[module-scripts.md › Writing a module file](./module-scripts.md#writing-a-module-file).
 
 ### 10.1 Step sequence
 
@@ -1133,51 +1325,64 @@ This section is the operational guide for translating one Classic `.js` file int
    per-parameter `onChange` / `onGridLoad` entry points, and the shared helpers/constants/state they
    call. (Cross-check the process's expected hook points in
    [`process-definition-js-testing.md`](./process-definition-js-testing.md).)
-2. **Map each entry point to its column** (Section 5) and write it as a **bare arrow function** with the
-   correct signature (Section 6.1). Do not wrap in an IIFE or return an object.
-3. **Move shared code into `em_etmeta_payscript_logic`** as a module body ending in
-   `return { …helpers… };` (Section 10.4). Reference helpers from hooks by bare name.
+2. **Copy each entry point under its Classic name**, with its Classic signature, to the module's `newui/` file, and
+   list the file in `manifest.json`.
+3. **Copy the helpers, constants and state they use** next to them (Section 5.6).
 4. **Replace Classic APIs** using the equivalence table (Section 10.2). Most calls map 1:1.
 5. **Rewrite inline-onclick links** in messages as structured `actions` entries (Section 8.2).
 6. **Keep Classic callbacks or switch to `await`** — both are supported by the dialog and
    `RemoteCallManager`/`Datasource` adapters. Prefer keeping callbacks for line-for-line fidelity.
-7. **Drop dead code** (Section 10.3) and **clone shared cluster code** where required (Section 10.5).
-8. **Validate** (Section 10.6).
+7. **Drop dead code** (Section 10.3).
+8. **Validate** (Section 10.5).
 
 ### 10.2 Classic → new equivalence table
 
+The rows that change a hook's signature (`(process, view)`, `return await view.executeProcess()`, `return {
+severity: 'error' }`) apply only to functions registered by identifier or marked with
+`OB.NewUI.newUiSignature`. A function a module file defines under its Classic name keeps the Classic signature and `this`
+([module-scripts.md › Calling conventions](./module-scripts.md#calling-conventions)); every other row applies to
+both.
+
 | Classic | New UI |
 |---|---|
-| `function onLoad(view) { … }` | `em_etmeta_onload`: `async (process, view) => { … }` |
-| `function onProcess(view) { … }` | `em_etmeta_onprocess`: `async (process, view) => { … }` |
-| `onProcess(view, actionHandlerCall, …)` → `actionHandlerCall()` | `return await view.executeProcess()` (Section 5.2.1) — platform builds the standard payload + submits to the configured Java class |
-| `onProcess(…, …, clientSideValidationFail)` → `clientSideValidationFail()` | `return { severity: 'error', text }` (aborts; modal stays open) |
-| `clientsidevalidation` on a Pick&Execute / Window-Reference process | `em_etmeta_onprocess` as a **pre-submit hook** (Section 5.2.2): `return { severity: 'error', text }` to abort, `undefined` to proceed; do **not** call `view.executeProcess()` |
-| `grid.selectionChanged = function(record, state) { … }` (per-toggle) | `grid.onSelectionToggle((record, state) => …)` registered from `onGridLoad` (Section 8.5) |
+| `function onLoad(view) { … }` | identical; by identifier, `async (process, view) => { … }` |
+| `function onProcess(view) { … }` | identical; by identifier, `async (process, view) => { … }` |
+| `onProcess(view, actionHandlerCall, …)` → `actionHandlerCall()` | identical; in the New UI convention, `return await view.executeProcess()` (Section 5.2.1) — platform builds the standard payload + submits to the configured Java class |
+| `onProcess(…, …, clientSideValidationFail)` → `clientSideValidationFail()` | identical; in the New UI convention, `return { severity: 'error', text }` (aborts; modal stays open) |
+| `clientsidevalidation` on a Pick&Execute / Window-Reference process | identical; in the New UI convention it is a **pre-submit hook** (Section 5.2.2): `return { severity: 'error', text }` to abort, `undefined` to proceed |
+| Selection function of the grid tab (`AD_Tab.EM_OBUIAPP_Selection`), `fn(grid, record, state)` | identical in a module file: define it under its Classic name (Section 8.5). It can also be registered from code: `grid.onSelectionToggle((record, state) => …)` registered from `onGridLoad` |
+| `grid.selectionChanged = function(record, state) { … }` (per-toggle, assigned by a script) | `grid.onSelectionToggle((record, state) => …)` registered from `onGridLoad` (Section 8.5) |
 | `button.action = function () { … }` (footer Button-List button, reassigned in `onLoad`) | `member.action = () => { … }` on a `view.popupButtons.members` handle (Section 7.2) — runs the closure instead of the standard submit; reads live state at click time |
 | `this.fireOnPause(id, fn, ms)` (on the grid) | `grid.fireOnPause(id, fn, ms)` (Section 8.5) |
-| `AD_FIELD.ONCHANGEFUNCTION` on a grid column | `grid.setColumnOnChange('<col>', (item, view, form, grid) => …)` from `onGridLoad` (Section 8.5) |
-| `AD_FIELD.EM_OBUIAPP_VALIDATOR` on a grid column | `grid.setColumnValidator('<col>', (item, validator, value, record) => boolean)` from `onGridLoad` (Section 8.5) |
+| `AD_FIELD.ONCHANGEFUNCTION` on a grid column | identical in a module file (Classic name, Section 8.5); or from code, `grid.setColumnOnChange('<col>', (item, view, form, grid) => …)` from `onGridLoad` |
+| `AD_FIELD.EM_OBUIAPP_VALIDATOR` on a grid column | identical in a module file (Classic name, Section 8.5); or from code, `grid.setColumnValidator('<col>', (item, validator, value, record) => boolean)` from `onGridLoad` |
+| `OB.OnChangeRegistry.register(processId, '<column>', fn, id)` | identical (Section 8.6) |
+| `isc.isA.*` / `isc.addProperties` / `isc.clone` / `isc.showPrompt` / `isc.clearPrompt` | identical (Section 8.13) |
+| `grid.data.getRange(start, end)` / `cachedRows < totalRows` on a partial grid | identical — a range past the loaded rows asks for the next page; continue in the next `onGridLoad` (Section 7.3) |
+| `item.name === '<column name>'` | identical — `item.name` is the column name (Section 7.3) |
+| `form.getValues().<column name>` / `form.getValue(name)` | identical (Section 7.3) |
 | field-level cell `onchangefunction` recompute (e.g. `realPaymentOnChange`) | `grid.onRecordChange((record, changes) => …)` from `onGridLoad` (Section 8.5) |
 | `grid.pneSelectedRecords[i].x = …` (staging edited amounts) | drop — the edit is already merged; recompute from `grid.getSelectedRecords()` + the `changes` arg |
 | `unitPrice.multiply(qty)` / `.setScale(2, BigDecimal.prototype.ROUND_HALF_UP)` | identical — `multiply` is exact; `setScale` accepts the rounding mode (Section 8.11) |
 | `view.parentWindow.activeView.getContextInfo(...)` (+ `.parentView` fallback) | identical — both alias the single context, which carries `inpTabId` (Section 7.2) |
 | `grid.getEditedCell(record, fieldObject)` / `(rowIndex, fieldObject)` | identical — `getEditedCell` accepts a record or index, and a column name or field object |
+| `grid.getEditedCell(row, grid.getFieldByColumnName('<column>'))` | identical — the field's `name` is the record property, also on HQL tables |
+| `form.getItem('<param>').canvas.viewGrid.view.parentWindow…` | identical — the item's grid has the view of its form |
 | backend custom popup action (`isc.DynamicForm` in `isc.OBPopup`) | register a builder via `OB.Utilities.Action.set('<key>', …)` calling `openDynamicForm({ fields })` (Section 8.12) |
-| `function onRefresh(view) { … }` | `em_etmeta_on_refresh`: `(view) => { … }`; call via `view.onRefreshFunction(view)` |
-| `onchangefunction(item, view, form, grid)` | `em_etmeta_on_parameter_change`: `(item, view, form, grid) => { … }` |
-| `ongridloadfunction(grid, view, parameters)` | `em_etmeta_on_grid_load`: `(grid, view, parameters) => { … }` |
+| `function onRefresh(view) { … }` | identical; call via `view.onRefreshFunction(view)` |
+| `onchangefunction(item, view, form, grid)` | identical |
+| `ongridloadfunction(grid, view, parameters)` | identical (`fn(grid)`, the view is `grid.view`) |
 | `form.getItem('<numeric>').getValue()` → number | identical — numeric params return a `number` (Section 7.3); keep Classic comparisons (`a < b`) as-is, do not add `Number(...)` |
 | `gl.valueMap[id] = label; gl.setValue(id)` | `gl.setValueFromRecord({ id, _identifier: label })` — sets value **and** display label (Section 7.3) |
-| `form.getItem('<f>').title = '<text>'` (runtime relabel, e.g. `AddPaymentReloadLabelsActionHandler`) | `form.getItem('<f>').setTitle('<text>')` (Section 7.3) |
+| `form.getItem('<f>').title = '<text>'` (runtime relabel, e.g. `AddPaymentReloadLabelsActionHandler`) | identical, or `form.getItem('<f>').setTitle('<text>')` (Section 7.3) |
 | `item.setValueProgrammatically(v)` | identical — selects an existing option (value + label), Section 7.3 |
 | `item.getFirstOptionValue()` | identical — returns the first option `value` of the current value map |
-| `var m = item.getValueMap(); m[action]` | `item.getValueMap().find(o => o.value === action \|\| o.id === action)` — `getValueMap()` is a `ListOption[]` array, not an `{id:label}` object |
+| `var m = item.getValueMap(); m[action]` | identical — the `ListOption[]` array is also readable by key (Section 7.3); `item.valueMap[id] = label` works too |
 | `view.okButton.isEnabled()` / `view.okButton.enable()` | identical — `enable()` force-enables, overriding only the "mandatory empty" reason (Section 7.2) |
 | `view.parentWindow.view.viewGrid.getSelectedRecords()` (onLoad) | `view.selectedRecords` (onLoad `hookData`) |
 | `view.processOwnerView.tabId` / `view.parentWindow.tabId` (onLoad) | `view.tabId` (onLoad `hookData`) |
-| `documentStatuses.add(x)` (SmartClient Array) | `documentStatuses.push(x)` — plain JS arrays |
-| module-level helpers/state | `em_etmeta_payscript_logic` module body ending in `return { … }` |
+| `documentStatuses.add(x)` (SmartClient Array) | `documentStatuses.push(x)` — plain JS arrays. The same holds for every SmartClient method on arrays and strings (`contains`, `addList`, `find('id', x)`…): see the list and the lint in [module-scripts.md › Writing a module file](./module-scripts.md#writing-a-module-file) |
+| module-level helpers/state | identical, in the same file (Section 5.6) |
 | `isc.confirm(msg, cb)` / `isc.warn` / `isc.say` | `confirm(msg, cb)` / `warn` / `say` (or `await confirm(msg)`) |
 | `view.parentWindow.view.getContextInfo()` | identical (also `view.getContextInfo()`) — parent record fields by `inputName` overlaid with the current parameter values |
 | `view.messageBar.setMessage(OB.MessageBar.TYPE_X, t, html)` | same; `html` is sanitized; links → `actions` |
@@ -1195,7 +1400,7 @@ This section is the operational guide for translating one Classic `.js` file int
 | `standardWindow.openProcess({...})` | `view.openProcess({...})` |
 | `getField('<grid>').canvas.viewGrid.hide()` / `.show()` | `getItem('<grid>').canvas.viewGrid.hide()` / `.show()` (or `getItem('<grid>').hide()` / `.show()`) — toggles the grid parameter's visibility |
 | per-row `isc.ClassFactory.defineClass` component | `grid.setRowActions(renderer)` returning `{ buttons }` |
-| `OB.<Module>.<Process> = {}` namespace | tolerated; self-register inside the module body |
+| `OB.<Module>.<Process> = {}` namespace | identical (`OB.<Module> = OB.<Module> \|\| {}` first) |
 
 ### 10.3 Dead-code rule
 
@@ -1205,38 +1410,16 @@ reference search across the Classic tree and the in-scope process bodies; when i
 conservative). The objective is 100% behavioral reproduction of in-scope processes, not a 1:1 port of
 every legacy line.
 
-### 10.4 Module-scope conventions
-
-- End the body with `return { helperA, helperB, CONST_C, … };` to expose helpers by bare name.
-- For namespaced access (`OB.APRM.AddPayment.updateTotal(...)`), self-register the namespace inside the
-  body, exactly as the Classic file does — the shim tolerates `OB.<NS>` writes.
-- Do not redeclare reserved context names (`OB`, `callAction`, `messageBar`, `confirm`, …) as helpers.
-- If the body must begin with a parenthesized expression, prefix it with `// @module-scope` so the
-  classifier treats it as a module body, not DSL (Section 6.4).
-
-### 10.5 Per-process self-containment & cloning
-
-There is no shared-loading mechanism across processes; each process owns its code:
-
-- **Self-contained files** clone straight into their own `em_etmeta_*` columns.
-- **The `processRecords` family** (Create Inverse Invoice/Order, Process Orders/Shipment/Invoices):
-  clone the migrated body into each of the five process rows.
-- **Namespace-sharing clusters** — ETFRA (4 files), OBFBPS (2 files), REM (2 files): produce one
-  canonical merged body per cluster and replicate it into each member process's
-  `em_etmeta_payscript_logic`. These clusters share *namespace objects*, not function calls, so once
-  each process owns its scope the sharing pattern disappears.
-- **Trade-off (accepted):** a future fix to cluster/family logic must be applied to each member row.
-
-### 10.6 Out of scope
+### 10.4 Out of scope
 
 Processes whose only frontend code lives in minified `dist.js` bundles that turn out to be **React
 Native** mobile-app code (various `ETAWIM_*` and `ETCRM_*` processes) are **out of scope** — they have
 no Classic SmartClient JavaScript to migrate. They appear in `OBUIAPP_PROCESS` only because the mobile
 module reuses the Defined-Process registration; their UI lives in a separate application stack.
 
-### 10.7 Validation
+### 10.5 Validation
 
-- The compiled body must be a **bare arrow function** (Section 6.1) — verify it evaluates to a function.
+- Run `migrate.cjs lint` on the module ([module-scripts-migration.md](./module-scripts-migration.md)).
 - Exercise each migrated hook in the running dialog; confirm parity with Classic behavior.
 - For a representative validation matrix and acceptance criteria, use
   [`process-definition-js-testing.md`](./process-definition-js-testing.md).
@@ -1255,7 +1438,7 @@ been retired** and Add Payment runs on the generic, metadata-driven path like ev
 | 1 | `packages/MainUI/utils/processes/definition/constants.ts` | `ADD_PAYMENT_ORDER_PROCESS_ID` + its `PROCESS_DEFINITION_DATA` entry | **Removed.** Other entries (Copy-From-Order, etc.) are untouched. |
 | 2 | `packages/MainUI/components/ProcessModal/hooks/useProcessPayload.ts` | `if (processId === ADD_PAYMENT_ORDER_PROCESS_ID)` bypassed parameter-name mapping | **Removed.** Add Payment uses the standard `getMappedFormValues` + `resolveDocAction` path. |
 | 3 | `packages/MainUI/hooks/Toolbar/useToolbar.ts` | `SINGLE_RECORD_ONLY_PROCESSES` hardcoded `"EM_APRM_AddPayment"` | **Entry removed** (the generic guard remains, now empty, for any future backend-misconfigured `isMultiRecord` process). |
-| 4 | `packages/MainUI/components/ProcessModal/callouts/processCallouts.ts` | `PROCESS_CALLOUTS` static registry whose only entry was Add Payment | **Registry emptied** + dead `@deprecated calculateAddPayment` removed. The generic PayScript-DSL fallback (`getPayScriptRules` → `genericPayScriptCallout`) is **kept** — it is shared (e.g. `GenericWarehouseProcess`). |
+| 4 | `packages/MainUI/components/ProcessModal/callouts/processCallouts.ts` | `PROCESS_CALLOUTS` static registry whose only entry was Add Payment | **Registry emptied** + dead `@deprecated calculateAddPayment` removed. The PayScript engine behind it was removed later (ETC-86). |
 
 **Capabilities added to unblock the migration** (all additive, non-regressive — Sections 7.3 & 8.11):
 `BigDecimal.divide`/`signum`/`negate`/`abs`/`prototype.ONE`; `item.setTitle(title)` (runtime relabeling).
@@ -1263,10 +1446,6 @@ The server-driven display/read-only-logic recalc (`recalcDisplayLogicOrReadOnlyL
 API** — it is reproduced with the existing `OB.RemoteCallManager.call` adapter, the live `item.setValue`/
 `setValueMap`, and `view.handleReadOnlyLogic()`/`handleButtonsStatus()`, since display/readonly logic
 re-evaluates reactively from the form values (Section 10.2).
-
-**Note.** `packages/MainUI/payscript/rules/AddPaymentRulesClean.js` and
-`packages/MainUI/payscript/examples/simpleExample.ts` are development/test fixtures only — imported by
-tests and an unused example, never by the live modal path — so they carry no runtime coupling.
 
 ---
 
@@ -1287,20 +1466,25 @@ tests and an unused example, never by the live modal path — so they carry no r
 | Parameter-hook compiler | `utils/processes/definition/compileParameterHook.ts` |
 | Script context (HTTP helpers, OB, dialogs, message bar) | `utils/processes/definition/utils.ts` |
 | `view` / `form` / `item` / `grid` proxies, `CallerField` | `utils/processes/definition/scriptProxies.ts` |
-| Module-scope evaluation & classifier | `utils/processes/definition/moduleScope.ts` |
+| Module files: loading, binding of the Classic names | `utils/processes/definition/uiExtensions.ts`, `classicFunctionNames.ts` |
 | Dialog queue | `utils/processes/definition/dialogs.ts` |
 | Message-bar store + severity constants | `utils/processes/definition/messageBarStore.ts` |
 | Nested-process stack | `utils/processes/definition/processStack.ts` |
 | Response-action dispatcher | `components/ProcessModal/utils/responseActionDispatcher.ts`, `utils/processes/definition/actionDispatcherStore.ts` |
 | `OB.*` shim | `utils/ob/obShim.ts` (+ `i18n.ts`, `format.ts`, `action.ts`, `datasource.ts`, `remoteCallManager.ts`, `styles.ts`, number utilities) |
-| Modal: onLoad/onRefresh, module scope, hosts | `components/ProcessModal/ProcessDefinitionModal.tsx` |
+| Modal: onLoad/onRefresh, module files, hosts | `components/ProcessModal/ProcessDefinitionModal.tsx` |
 | Nested-process host (root layout) | `components/ProcessModal/ProcessStackHost.tsx` |
 | In-dialog banner host | `components/ProcessModal/ProcessMessageBar.tsx` |
 | onProcess | `components/ProcessModal/hooks/useProcessExecution.ts` |
 | onChange | `components/ProcessModal/hooks/useParameterChangeHooks.ts` |
 | onRefresh compiler | `components/ProcessModal/processView.ts` |
 | Embedded grid + onGridLoad binding | `components/ProcessModal/WindowReferenceGrid.tsx` |
-| PayScript engine (DSL) | `payscript/engine/LogicEngine.ts` |
+| Grid dictionary functions by Classic name (selection, column validator and change) | `utils/processes/definition/gridDictionaryHooks.ts` |
+| Calling conventions of bound functions (Classic, New UI, manual) | `utils/processes/definition/hookConventions.ts`, `manualHandler.ts` |
+| `OB.OnChangeRegistry` | `utils/ob/onChangeRegistry.ts` |
+| `OB.Constants` | `utils/ob/constants.ts` |
+| `isc` utilities and processing prompt | `utils/processes/definition/iscUtilities.ts`, `iscSupport.ts`, `promptStore.ts` |
+| `openUrl` results (`refreshOnClose`, `windowFeatures`) | `utils/processes/definition/openUrl.ts`, `components/ProcessModal/hooks/useActionDispatchContext.ts` |
 
 **Backend (`erp/modules/com.etendoerp.metadata`)**
 
@@ -1308,6 +1492,6 @@ tests and an unused example, never by the live modal path — so they carry no r
 |---|---|
 | Process metadata endpoint routing | `src/com/etendoerp/metadata/http/MetadataFilter.java`, `src/com/etendoerp/metadata/service/ServiceFactory.java` |
 | Process metadata service | `src/com/etendoerp/metadata/service/ProcessMetadataService.java` |
-| Process JSON builder + key rename | `src/com/etendoerp/metadata/builders/ProcessDefinitionBuilder.java` |
+| Process JSON builder | `src/com/etendoerp/metadata/builders/ProcessDefinitionBuilder.java` |
 | Generic entity → JSON converter | `org.openbravo.service.json.DataToJsonConverter` (core) |
-| Builder tests | `src-test/.../builders/ProcessDefinitionBuilderTest.java`, `...ProcessDefinitionBuilderCustomComponentTest.java` |
+| Builder tests | `src-test/.../builders/ProcessDefinitionBuilderTest.java` |

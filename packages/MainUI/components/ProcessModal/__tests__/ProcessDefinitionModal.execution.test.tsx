@@ -4,6 +4,16 @@ import type React from "react";
 // Keep imports for things used in the test body
 import { mockExecuteStringFunctionResponse, mockFetchResponseOk, clickExecuteButton, mockFormData } from "../testUtils";
 import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
+import { buildDelegatingBody } from "@/utils/processes/definition/classicFunctionNames";
+import { CLASSIC_VALIDATION_FAILED, HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
+import { DIRECT_EXECUTE_BODY } from "@/utils/processes/definition/manualHandler";
+import { resetUiExtensions } from "@/utils/processes/definition/uiExtensions";
+
+// Module extension scripts served by the ERP: none unless a test says otherwise.
+const mockFetchUiExtensions = jest.fn().mockResolvedValue([]);
+jest.mock("@workspaceui/api-client/src/api/uiExtensions", () => ({
+  fetchUiExtensions: (...args: unknown[]) => mockFetchUiExtensions(...args),
+}));
 
 // Mock executeStringFunction
 const mockExecuteStringFunction = jest.fn().mockResolvedValue(mockExecuteStringFunctionResponse);
@@ -73,10 +83,6 @@ jest.mock("@/hooks/datasource/useProcessDatasourceConfig", () => ({
 
 jest.mock("@/utils/processes/definition/constants", () => require("../testUtils").mockProcessDefinitionConstants);
 
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
-}));
-
 // Mock Components
 // File the parameter selector hands to the modal when its "pick-file" button is clicked.
 let mockFileToPick: File | null = null;
@@ -135,6 +141,33 @@ jest.mock("react-hook-form", () => ({
   useFormState: () => require("../testUtils").mockFormState,
 }));
 
+// Functions a module script registers under the Classic names of the dictionary.
+const ON_PROCESS_NAME = "OB.ACME.onProcess";
+const ON_LOAD_NAME = "OB.ACME.onLoad";
+const MANUAL_HANDLER_NAME = "OB.ACME.send";
+const REGISTERING_CODE = "OB.ACME = { onProcess: () => undefined, onLoad: () => undefined, send: () => undefined };";
+const acmeModules = [
+  {
+    javaPackage: "com.acme",
+    version: "1.0.0",
+    apiVersion: 1,
+    files: [{ path: "acme.js", code: REGISTERING_CODE }],
+  },
+];
+
+/** Serves the module that registers the hooks above, for the tests of the enclosing describe. */
+const useModuleScripts = () => {
+  beforeEach(() => {
+    resetUiExtensions();
+    mockFetchUiExtensions.mockResolvedValue(acmeModules);
+  });
+
+  afterEach(() => {
+    mockFetchUiExtensions.mockResolvedValue([]);
+    resetUiExtensions();
+  });
+};
+
 describe("ProcessDefinitionModal Execution Flows", () => {
   const mockClose = jest.fn();
   const mockSuccess = jest.fn();
@@ -147,7 +180,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
     return render(<ProcessDefinitionModal button={button} open={true} onClose={mockClose} onSuccess={mockSuccess} />);
   };
 
-  test("Direct Java Process Execution (no etmetaOnprocess, javaClassName present)", async () => {
+  test("Direct Java Process Execution (no onProcess, javaClassName present)", async () => {
     const directJavaButton = {
       name: "Java Process",
       processDefinition: {
@@ -155,7 +188,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         name: "Test Java Process",
         javaClassName: "com.test.TestProcess",
         parameters: {},
-        etmetaOnprocess: null, // No JS handler
       },
     };
 
@@ -264,14 +296,15 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   });
 
   describe("onLoad seed timing", () => {
-    const ON_LOAD_CODE = "view.theForm.getItem('payment_method').hide();";
+    useModuleScripts();
+
     const onLoadButton = {
       name: "OnLoad Process",
       processDefinition: {
         id: "TEST_ONLOAD_ID",
         name: "Test OnLoad",
         parameters: {},
-        etmetaOnload: ON_LOAD_CODE,
+        loadFunction: ON_LOAD_NAME,
       },
     };
 
@@ -298,7 +331,7 @@ describe("ProcessDefinitionModal Execution Flows", () => {
 
       await waitFor(() => {
         expect(mockExecuteStringFunction).toHaveBeenCalledWith(
-          ON_LOAD_CODE,
+          buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC),
           expect.anything(),
           expect.anything(),
           expect.anything()
@@ -314,14 +347,16 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   // overlay would stay up forever. When the popup is blocked, the "Open link"
   // banner is the only remaining way to reach the URL and must be visible.
   describe("direct-execute overlay and the message bar", () => {
+    useModuleScripts();
+
     const openUrlButton = {
       name: "Open Swagger",
       processDefinition: {
         id: "TEST_OPENURL_ID",
         name: "Open Swagger",
         parameters: {},
-        etmetaOnload: "() => ({ type: 'directExecute' })",
-        etmetaOnprocess: "async () => ({ type: 'openUrl', url: 'https://example.test' })",
+        loadFunction: ON_LOAD_NAME,
+        clientSideValidation: ON_PROCESS_NAME,
       },
     };
 
@@ -382,13 +417,15 @@ describe("ProcessDefinitionModal Execution Flows", () => {
   // (`setMessage(TYPE_ERROR, data.message.title, data.message.text)`), so the
   // in-modal banner must use it whenever the response carries one.
   describe("error banner heading", () => {
+    useModuleScripts();
+
     const errorButton = {
       name: "Recalculate Permissions",
       processDefinition: {
         id: "TEST_BANNER_ID",
         name: "Recalculate Role Permissions",
         parameters: {},
-        etmetaOnprocess: "async () => ({})",
+        clientSideValidation: ON_PROCESS_NAME,
       },
     };
 
@@ -431,6 +468,20 @@ describe("ProcessDefinitionModal Execution Flows", () => {
 
       expect(await container.findByText("process.processError")).toBeInTheDocument();
     });
+
+    test("shows no result when a Classic onProcess failed its own validation", async () => {
+      mockExecuteStringFunction.mockResolvedValueOnce(CLASSIC_VALIDATION_FAILED);
+
+      const container = renderModal(errorButton);
+      await clickExecuteButton(container);
+
+      await waitFor(() => expect(mockExecuteStringFunction).toHaveBeenCalled());
+      expect(container.queryByText("process.processError")).not.toBeInTheDocument();
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
+        expect.anything()
+      );
+    });
   });
 
   // Classic's OBProcessFileUpload rejects a file above OBUIAPP_ProcessFileUploadMaxSize (10 MB when the
@@ -444,7 +495,6 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         name: "Add Certificate",
         javaClassName: "com.test.AddCertificate",
         parameters: { certificate: { name: "Certificado", dBColumnName: "etsg_certificate_file", reference: "14" } },
-        etmetaOnprocess: null,
       },
     };
 
@@ -518,6 +568,120 @@ describe("ProcessDefinitionModal Execution Flows", () => {
           expect.objectContaining({ body: expect.any(FormData) })
         );
       });
+    });
+  });
+
+  // Hooks bound to the functions module scripts register under the Classic names of the dictionary.
+  describe("hooks bound to module scripts", () => {
+    const namedButton = (processDefinition: Record<string, unknown>) => ({
+      name: "Named Process",
+      processDefinition: {
+        id: "TEST_NAMED_ID",
+        name: "Named Process",
+        javaClassName: "com.test.TestProcess",
+        parameters: {},
+        ...processDefinition,
+      },
+    });
+
+    const calledWithCode = (code: string) =>
+      mockExecuteStringFunction.mock.calls.some(([calledCode]) => calledCode === code);
+
+    useModuleScripts();
+
+    test("runs the onProcess a module registered under the Classic name instead of the Java handler", async () => {
+      const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME }));
+      await clickExecuteButton(container);
+
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
+    });
+
+    test("runs it as the Pick & Execute pre-submit validation too", async () => {
+      const container = renderModal(
+        namedButton({ clientSideValidation: ON_PROCESS_NAME, uIPattern: "OBUIAPP_PickAndExecute" })
+      );
+      await clickExecuteButton(container);
+
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", ON_PROCESS_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
+    });
+
+    test("keeps the script's own message when a Classic Pick & Execute onProcess fails its validation", async () => {
+      const scriptMessage = "Select at least one line";
+      mockExecuteStringFunction.mockImplementationOnce(async () => {
+        messageBar.setMessage("error", null, scriptMessage);
+        return CLASSIC_VALIDATION_FAILED;
+      });
+      const container = renderModal(
+        namedButton({ clientSideValidation: ON_PROCESS_NAME, uIPattern: "OBUIAPP_PickAndExecute" })
+      );
+      await clickExecuteButton(container);
+
+      await waitFor(() => expect(mockExecuteStringFunction).toHaveBeenCalled());
+      expect(getMessageBarState()?.html).toBe(scriptMessage);
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
+        expect.anything()
+      );
+    });
+
+    test("keeps the Java handler when no module implements the name", async () => {
+      mockFetchUiExtensions.mockResolvedValue([]);
+      const container = renderModal(namedButton({ clientSideValidation: ON_PROCESS_NAME }));
+      await clickExecuteButton(container);
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
+          expect.objectContaining({ method: "POST" })
+        )
+      );
+      expect(mockExecuteStringFunction).not.toHaveBeenCalled();
+    });
+
+    test("waits for the module scripts before running the onLoad", async () => {
+      let deliver: (modules: unknown) => void = () => undefined;
+      mockFetchUiExtensions.mockReturnValue(
+        new Promise((resolve) => {
+          deliver = resolve;
+        })
+      );
+      mockExecuteStringFunction.mockResolvedValueOnce(undefined);
+      renderModal(namedButton({ loadFunction: ON_LOAD_NAME }));
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mockExecuteStringFunction).not.toHaveBeenCalled();
+
+      await act(async () => {
+        deliver(acmeModules);
+      });
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC))).toBe(true)
+      );
+    });
+
+    test("executes a Manual process directly with the handler a module defines under its Classic name", async () => {
+      mockExecuteStringFunction.mockResolvedValueOnce({ type: "directExecute" });
+      renderModal(namedButton({ uIPattern: "M", javaClassName: MANUAL_HANDLER_NAME }));
+
+      await waitFor(() => expect(calledWithCode(DIRECT_EXECUTE_BODY)).toBe(true));
+      await waitFor(() =>
+        expect(calledWithCode(buildDelegatingBody("onProcess", MANUAL_HANDLER_NAME, HOOK_CONVENTION.MANUAL))).toBe(true)
+      );
+    });
+
+    test("does not bind the hooks of a Manual process whose handler no module defines", async () => {
+      const container = renderModal(
+        namedButton({ uIPattern: "M", javaClassName: "OB.ACME.unknown", loadFunction: ON_LOAD_NAME })
+      );
+      await clickExecuteButton(container);
+
+      await Promise.resolve();
+      expect(calledWithCode(buildDelegatingBody("onLoad", ON_LOAD_NAME, HOOK_CONVENTION.CLASSIC))).toBe(false);
     });
   });
 });

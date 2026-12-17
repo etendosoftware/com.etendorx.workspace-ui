@@ -72,11 +72,7 @@ jest.mock("@/stores/windowStore", () => ({
 }));
 
 jest.mock("@/hooks/useSelected", () => ({
-  useSelected: () => ({
-    graph: {
-      getSelectedMultiple: jest.fn(() => []),
-    },
-  }),
+  useSelected: () => require("../testUtils").mockSelectedData,
 }));
 
 jest.mock("@/hooks/useTranslation", () => ({
@@ -122,11 +118,6 @@ jest.mock("@/utils/processes/definition/constants", () => ({
   BUTTON_LIST_REFERENCE_ID: "FF80818132F94B500132F9575619000A",
   BUTTON_REFERENCE_ID: "28",
   OBUIAPP_REPORT_UI_PATTERN: "OBUIAPP_Report",
-}));
-
-// Mock useProcessCallouts hook
-jest.mock("@/components/ProcessModal/callouts/useProcessCallouts", () => ({
-  useProcessCallouts: jest.fn(),
 }));
 
 jest.mock("@/components/ProcessModal/selectors/ProcessParameterSelector", () => ({
@@ -177,7 +168,7 @@ jest.mock("react-hook-form", () => ({
   useForm: () => ({
     getValues: () => ({}),
     setValue: jest.fn(),
-    watch: () => ({}),
+    watch: (callback?: unknown) => (typeof callback === "function" ? { unsubscribe: jest.fn() } : {}),
     control: {},
     reset: jest.fn(),
   }),
@@ -217,10 +208,6 @@ describe("ProcessDefinitionModal token handling", () => {
       description: "Test process description",
       javaClassName: "com.test.TestProcess",
       parameters: {},
-      etmetaOnload: null,
-      etmetaOnprocess: null,
-      etmetaOnRefresh: null,
-      etmetaPayscriptLogic: null,
     },
   } as any;
 

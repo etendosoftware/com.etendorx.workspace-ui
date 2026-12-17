@@ -15,6 +15,10 @@
  *************************************************************************
  */
 
+import type { ModuleComponentRegistry } from "@/utils/processes/definition/moduleComponentStore";
+import type { OB_CONSTANTS } from "./constants";
+import type { OBOnChangeRegistry } from "./onChangeRegistry";
+
 /**
  * Shared type definitions for the `OB.*` shim exposed to migrated
  * "Defined Process" scripts in the new UI. See `obShim.ts` for the composition.
@@ -54,6 +58,11 @@ export interface OBShimDeps {
     queryParams?: Record<string, string>
   ) => Promise<{ data: unknown }>;
   /**
+   * Shows a warning dialog and resolves when the user closes it (e.g. the modal's `warn`). `RemoteCallManager.call`
+   * shows the kernel error message with it, as Classic does.
+   */
+  warn?: (message: string) => Promise<unknown>;
+  /**
    * Performs the datasource fetch backing `OB.Datasource.create(...).fetchData`
    * (e.g. the modal's `callDatasource`). Injected so `utils/ob` stays free of
    * any React / fetch layer. Resolves with the parsed response body as `data`.
@@ -67,6 +76,8 @@ export interface OBShimDeps {
    * still resolves the window-scoped entry, as classic does through the view.
    */
   windowId?: string;
+  /** Etendo Classic base URL, for `OB.Application.contextUrl` and `OB.Utilities.getLocationUrlWithoutFragment`. */
+  classicHost?: string | null;
 }
 
 /** Where classic `OB.I18N.getLabelFromServer` delivers a label: `object[property] = label`, or a call when a function. */
@@ -125,6 +136,9 @@ export interface OBUtilities {
     allowDigits?: boolean,
     allowSpecialChars?: boolean
   ) => string;
+  encodeXMLEscape: (text: unknown) => string;
+  /** URL of the Classic context, ending in `/` (see `classicContextUrl`). */
+  getLocationUrlWithoutFragment: () => string;
 }
 
 export interface OBPropertyStore {
@@ -147,11 +161,12 @@ export interface OBPropertyStore {
  * compound display-field keys, e.g. `'currency' + OB.Constants.FIELDSEPARATOR + OB.Constants.IDENTIFIER`
  * → `'currency$_identifier'`.
  */
-export interface OBConstants {
-  /** SmartClient compound-field separator (`"$"`); joins a field with a sub-property. */
-  FIELDSEPARATOR: string;
-  /** Suffix of the display column holding an FK's identifier (`"_identifier"`). */
-  IDENTIFIER: string;
+export type OBConstants = typeof OB_CONSTANTS;
+
+/** Classic `OB.Application`: the data of the Etendo Classic application the scripts read. */
+export interface OBApplication {
+  /** URL of the Classic context, ending in `/`. */
+  contextUrl: string;
 }
 
 /** Classic `OB.User` identity, mapped 1:1 from the session user (`OB.User.id` is `AD_User_ID`). */
@@ -164,6 +179,8 @@ export interface OBUser {
 export interface OBTestRegistry {
   /** No-op: test infrastructure is not migrated. */
   register: (name: string, obj?: unknown) => void;
+  /** The registered test objects: always empty, so Classic code that skips confirmations in tests does not. */
+  registry: Record<string, unknown>;
 }
 
 /** Minimal classic RPC response sentinel; scripts check `status < 0` for errors. */
@@ -232,6 +249,22 @@ export interface OBDatasource {
  * tolerates module-namespace writes such as `OB.APRM = OB.APRM || {}` performed
  * by migrated scripts.
  */
+/**
+ * `OB.NewUI`: the New UI namespace of the module files. Module files add the hooks registered by identifier under it
+ * (`processes`, `parameters`).
+ */
+export interface OBNewUI extends Record<string, unknown> {
+  /** Marks a hook bound by its Classic name as written with the New UI signature; returns the same function. */
+  newUiSignature: <T>(fn: T) => T;
+  /** The React components the module files register by name (`OB.NewUI.components.register(name, Component)`). */
+  components: ModuleComponentRegistry;
+  /**
+   * Shows a registered component and resolves with the value it passes to `onClose`. Set on the `OB` of a process
+   * script context; the same function is the script-scope `openComponent`.
+   */
+  openComponent?: (name: string, props?: Record<string, unknown>) => Promise<unknown>;
+}
+
 export interface OBShim {
   PropertyStore: OBPropertyStore;
   I18N: OBI18N;
@@ -239,6 +272,7 @@ export interface OBShim {
   Utilities: OBUtilities;
   /** Classic `OB.Constants.*` identifiers (e.g. `FIELDSEPARATOR`, `IDENTIFIER`). */
   Constants: OBConstants;
+  Application: OBApplication;
   Styles: Record<string, unknown>;
   /** Classic `OB.MessageBar.TYPE_*` severity constants. */
   MessageBar: Record<string, string>;
@@ -247,5 +281,8 @@ export interface OBShim {
   Datasource: OBDatasource;
   /** Classic `OB.User.*` session identity (Section 8.6). */
   User: OBUser;
+  /** Classic `OB.OnChangeRegistry`: change functions per field, besides the dictionary one. */
+  OnChangeRegistry: OBOnChangeRegistry;
+  NewUI: OBNewUI;
   [namespace: string]: unknown;
 }

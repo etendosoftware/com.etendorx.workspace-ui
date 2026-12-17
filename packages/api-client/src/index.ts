@@ -25,6 +25,7 @@ export * from "./api/dashboard";
 export * from "./api/processMonitor";
 export * from "./api/instancePurpose";
 export * from "./api/formPersonalization";
+export * from "./api/uiExtensions";
 
 // Export column filter utilities and hooks
 export * from "./utils/column-filter-utils";

@@ -22,6 +22,7 @@ import GlobalLoading from "./Layout/GlobalLoading";
 import ProcessStackHost from "./ProcessModal/ProcessStackHost";
 import HelpDrawer from "./HelpDrawer/HelpDrawer";
 import InstancePurposeModal from "./InstancePurpose/InstancePurposeModal";
+import UiExtensionsPreloader from "./UiExtensionsPreloader";
 import { useMemo, useState } from "react";
 import { useUserStore } from "@/stores/userStore";
 import ThemeToggle from "./ThemeToggle";
@@ -76,6 +77,8 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         <ProcessStackHost data-testid="ProcessStackHost__519d5c" />
         {/* First-login modal asking system administrators for the purpose of the instance. */}
         <InstancePurposeModal data-testid="InstancePurposeModal__519d5c" />
+        {/* Module extension scripts (web/<javaPackage>/newui/), loaded once per session like Classic's global JS. */}
+        <UiExtensionsPreloader data-testid="UiExtensionsPreloader__519d5c" />
       </div>
     </TopBarSlotsContext.Provider>
   );

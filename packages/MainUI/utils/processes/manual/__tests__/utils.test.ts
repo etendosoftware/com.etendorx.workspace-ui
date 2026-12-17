@@ -129,9 +129,20 @@ describe("mapKeysWithDefaults", () => {
     expect(result2.payment_documentno).toBe("DOC-002");
   });
 
-  it("maps converted_amount and conversion_rate to the same target", () => {
-    const result = mapKeysWithDefaults({ conversion_rate: 1.5 });
+  it("keeps conversion_rate and converted_amount apart, as Classic sends them", () => {
+    const result = mapKeysWithDefaults({ conversion_rate: 1.5, converted_amount: 148.1 });
     expect(result.conversion_rate).toBe(1.5);
+    expect(result.converted_amount).toBe(148.1);
+
+    const reversed = mapKeysWithDefaults({ converted_amount: 148.1, conversion_rate: 1 });
+    expect(reversed.conversion_rate).toBe(1);
+    expect(reversed.converted_amount).toBe(148.1);
+  });
+
+  it("does not let an empty alias replace the value of the same parameter", () => {
+    expect(mapKeysWithDefaults({ converted_amount: 148.1, "Converted Amount": null }).converted_amount).toBe(148.1);
+    expect(mapKeysWithDefaults({ "Converted Amount": "", converted_amount: 148.1 }).converted_amount).toBe(148.1);
+    expect(mapKeysWithDefaults({}).converted_amount).toBeNull();
   });
 });
 

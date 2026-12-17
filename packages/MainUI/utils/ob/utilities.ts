@@ -75,3 +75,31 @@ export function generateRandomString(
     .map((index) => chars.charAt(index))
     .join("");
 }
+
+/** The characters Classic `OB.Utilities.encodeXMLEscape` replaces, with their XML entities. */
+const XML_ENTITIES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&apos;",
+};
+
+/** Classic `OB.Utilities.encodeXMLEscape`: the text with its XML special characters escaped. */
+export function encodeXMLEscape(text: unknown): string {
+  return String(text ?? "").replace(/[&<>"']/g, (character) => XML_ENTITIES[character]);
+}
+
+/**
+ * The URL of the Etendo Classic context, ending in `/`. Classic scripts build ERP URLs from it
+ * (`OB.Utilities.getLocationUrlWithoutFragment() + 'web/...'`, `OB.Application.contextUrl + '...'`). Classic is served
+ * from that context, so it reads the page address; the New UI is a separate application, so it is the Classic host it
+ * is configured with, or the page address without its fragment when there is none.
+ */
+export function classicContextUrl(classicHost?: string | null): string {
+  if (classicHost) {
+    return classicHost.endsWith("/") ? classicHost : `${classicHost}/`;
+  }
+  const page = typeof window === "undefined" ? "" : window.location.href;
+  return page.split("#")[0];
+}

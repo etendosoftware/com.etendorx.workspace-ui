@@ -22,8 +22,9 @@ const UPLOAD_ONLY_DEFINITION = {
       active: true,
     },
   },
-  etmetaOnload: null,
-  etmetaOnprocess: null,
+  // The module files bind Add Payment's scripts by their Classic names: no names, no scripts.
+  loadFunction: null,
+  clientSideValidation: null,
 };
 
 /**

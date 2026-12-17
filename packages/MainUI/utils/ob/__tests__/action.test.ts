@@ -73,6 +73,34 @@ describe("createAction", () => {
       expect(fn).toHaveBeenCalledWith({ x: 1 });
     });
 
+    it("hands a registered action the view and thread of the call, as Classic (_processView, _threadId)", () => {
+      const action = createAction();
+      const fn = jest.fn();
+      const view = { theForm: {} };
+      action.set(ACTION_NAME, fn);
+
+      action.executeJSON([{ [ACTION_NAME]: { x: 1 } }], "thread-1", undefined, view);
+
+      expect(fn).toHaveBeenCalledWith({ x: 1, _processView: view, _threadId: "thread-1" });
+    });
+
+    it("keeps the view and thread across a delayed call", () => {
+      jest.useFakeTimers();
+      try {
+        const action = createAction();
+        const fn = jest.fn();
+        const view = { theForm: {} };
+        action.set(ACTION_NAME, fn);
+
+        action.executeJSON([{ [ACTION_NAME]: {} }], undefined, 10, view);
+        jest.advanceTimersByTime(10);
+
+        expect(fn).toHaveBeenCalledWith({ _processView: view });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it("normalizes a single object argument into a one-entry array", () => {
       const action = createAction();
       const fn = jest.fn();

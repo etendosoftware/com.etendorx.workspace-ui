@@ -29,6 +29,9 @@ const NUMERIC_COLUMN_TYPES: readonly string[] = ["integer", "number", "quantity"
 const BASE_SUMMARY_TYPES: SummaryType[] = ["min", "max", "count"];
 const ALL_SUMMARY_TYPES: SummaryType[] = [...BASE_SUMMARY_TYPES, "sum", "avg"];
 
+/** Summary functions the grids support (classic `OBViewGrid.SUPPORTED_SUMMARY_FUNCTIONS`). */
+export const SUPPORTED_SUMMARY_TYPES: readonly SummaryType[] = ALL_SUMMARY_TYPES;
+
 /** Whether a column holds numbers, so it also accepts the sum and average summary functions. */
 export const isNumericSummaryColumn = (columnDef: { type?: string }): boolean =>
   NUMERIC_COLUMN_TYPES.includes(columnDef.type ?? "");
