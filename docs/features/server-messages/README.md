@@ -60,6 +60,9 @@ JSONObject result = getResponseBuilder()
 
 The `openDirectTab` **response action** of a process accepts the same `command` and `criteria`.
 
+A `showMsgInView` listed after that action is a message for the window it opens, as in *Cancel and Replace*. It is shown
+in its own toast, after the result of the process.
+
 ## Decisions
 
 | Decision | Reason |

@@ -253,6 +253,33 @@ describe("openDirectTab auto-navigation", () => {
   });
 });
 
+describe("message for the window that openDirectTab opens", () => {
+  const openTab = { openDirectTab: { tabId: "TAB-X", recordId: "REC-Y" } };
+  const viewMessage = { showMsgInView: { msgType: "success", msgText: "Order in temporal status" } };
+
+  const shownMessages = () =>
+    (toast.success as jest.Mock).mock.calls.map(([content, options]) => {
+      const element = options?.description ?? content;
+      return element.props.message;
+    });
+
+  beforeEach(() => (toast.success as jest.Mock).mockClear());
+
+  it("is shown after the result of the process", async () => {
+    await runDirectTabProcess([
+      { showMsgInProcessView: { msgType: "success", msgText: "Order created" } },
+      openTab,
+      viewMessage,
+    ]);
+    expect(shownMessages()).toEqual(["Order created", "Order in temporal status"]);
+  });
+
+  it("is shown once when it is the only message", async () => {
+    await runDirectTabProcess([openTab, viewMessage]);
+    expect(shownMessages()).toEqual(["Order in temporal status"]);
+  });
+});
+
 describe("links inside the text of the message", () => {
   it.each(["success", "warning"] as const)("wait for the click in a %s toast that stays open", async (msgType) => {
     (toast[msgType] as jest.Mock).mockClear();

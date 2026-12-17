@@ -87,7 +87,8 @@ const TOAST_BY_TYPE: Record<string, ToastFunction> = {
   info: (m, options) => toast.info(m, options),
 };
 
-function showViewToast(payload: ProcessActionMessage): void {
+/** Shows a message for the active view (classic `showMsgInView`). */
+export function showViewToast(payload: ProcessActionMessage): void {
   // A message with a title and an empty text (Classic `setMessage(type, title, '')`) shows its title.
   const text = payload.msgText || payload.msgTitle || "";
   if (!text) return;

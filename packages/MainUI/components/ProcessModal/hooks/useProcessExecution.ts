@@ -54,6 +54,7 @@ import {
   dispatchResponseActions,
   findFirstMessage,
   findFirstOpenDirectTab,
+  findOpenedTabMessage,
   readOpenDirectTabView,
   type ProcessActionMessage,
   readDispatchableResponseActions,
@@ -79,6 +80,7 @@ import { messageBar } from "@/utils/processes/definition/messageBarStore";
 import { isManualProcess } from "@/utils/processes/definition/pickAndExecute";
 import { isCloseModalResult } from "@/utils/processes/definition/directExecute";
 import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
+import { showViewToast } from "./useActionDispatchContext";
 
 // ---------------------------------------------------------------------------
 // Internal types for response action shapes
@@ -376,7 +378,8 @@ export function useProcessExecution({
       const { message, messageType, isHtml } = extractMessageFromProcessView(res) ?? extractMessageFromData(res);
       // Only the structured `openDirectTab` action navigates by itself, as in Classic, whatever message comes with it.
       // A link inside the message HTML stays in its text and waits for the click (see `ServerMessage`).
-      const openTab = findFirstOpenDirectTab(dispatchResponseActions(res.data));
+      const actions = dispatchResponseActions(res.data);
+      const openTab = findFirstOpenDirectTab(actions);
 
       return {
         success: res.success && messageType === "success",
@@ -387,6 +390,7 @@ export function useProcessExecution({
         linkTabId: openTab?.tabId,
         linkRecordId: openTab?.recordId,
         linkView: readOpenDirectTabView(openTab),
+        openedTabMessage: findOpenedTabMessage(actions) ?? undefined,
       };
     },
     [extractMessageFromProcessView, extractMessageFromData]
@@ -547,7 +551,7 @@ export function useProcessExecution({
 
   const handleJavaProcessResult = useCallback(
     async (parsedResult: ReturnType<typeof parseProcessResponse>) => {
-      const { messageType, linkTabId, linkRecordId, linkView } = parsedResult;
+      const { messageType, linkTabId, linkRecordId, linkView, openedTabMessage } = parsedResult;
       if (messageType === "success" || messageType === "warning") {
         await revalidateDopoProcess();
         const message =
@@ -561,6 +565,7 @@ export function useProcessExecution({
           showProcessToast({ isSuccess: messageType === "success", message });
           onSuccess?.();
           await handleNavigateToTab(linkTabId, linkRecordId ?? "", linkView);
+          if (openedTabMessage) showViewToast(openedTabMessage);
         } else {
           // Classic `handleResponse` shows a message only when the handler returns one: a
           // response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
