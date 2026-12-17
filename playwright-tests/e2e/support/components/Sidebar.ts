@@ -18,6 +18,8 @@ const FOLDER_TITLE_SELECTOR = `[data-testid^="MenuTitle__"]:not(${OPENABLE_ENTRY
 
 const MENU_ENTRY_TIMEOUT = 10_000;
 const TOGGLE_TIMEOUT = 2_000;
+/** After a role change the menu of the new role is built again: the big one of System Administrator is slow on CI. */
+const SIDEBAR_OPEN_TIMEOUT = 30_000;
 /** A window loads its metadata the first time it opens: up to a minute on a busy CI. */
 const LANDING_TIMEOUT = 60_000;
 /** Grid header of a list-only view: proves the window opened when it has no breadcrumb form tab. */
@@ -76,15 +78,16 @@ export class Sidebar {
 
   /**
    * Opens the sidebar when it is closed and returns the search input. Retried: right after login
-   * the drawer may still be settling, and a toggle click at that moment can close it again.
+   * or a role change the drawer may still be settling, and a toggle click at that moment can close it again.
+   * Each attempt is short, so a sidebar that opens at once costs nothing and a slow one is waited for.
    */
   async open(): Promise<Locator> {
     await expect(async () => {
       if (!(await this.searchInput.isVisible())) {
-        await this.page.getByTestId(SIDEBAR_TEST_IDS.toggle).click();
+        await this.page.getByTestId(SIDEBAR_TEST_IDS.toggle).click({ timeout: TOGGLE_TIMEOUT });
       }
       await expect(this.searchInput).toBeVisible({ timeout: TOGGLE_TIMEOUT });
-    }).toPass({ timeout: MENU_ENTRY_TIMEOUT });
+    }).toPass({ timeout: SIDEBAR_OPEN_TIMEOUT });
     return this.searchInput;
   }
 
