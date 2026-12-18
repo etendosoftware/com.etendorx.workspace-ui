@@ -14,6 +14,18 @@ export type DateFilterMode = "One date" | "Range";
 /** Text field of the window: "Date" in one-date mode, "From" and "To" in range mode. */
 export type DateFilterField = "Date" | "From" | "To";
 
+/** The relative dates of Classic the window offers; "today" is a fixed one, the others ask for a quantity. */
+export type RelativeDateOption =
+  | "today"
+  | "yesterday"
+  | "tomorrow"
+  | "daysAgo"
+  | "weeksAgo"
+  | "monthsAgo"
+  | "daysFromNow"
+  | "yearsFromNow"
+  | "yearsAgo";
+
 /** Year, month (1–12) and day of an ISO date ("2011-07-01"), read without any time zone. */
 const isoParts = (iso: string): [number, number, number] => {
   const [year, month, day] = iso.split("-").map(Number);
@@ -48,6 +60,24 @@ export class DateFilter {
   /** Text field of the window. */
   field(name: DateFilterField): Locator {
     return this.dialog.getByRole("textbox", { name });
+  }
+
+  /** List of relative dates of a field: its first entry is the fixed date typed or picked in the calendar. */
+  relativeSelect(name: DateFilterField): Locator {
+    return this.dialog.getByRole("combobox", { name: `${name}: Relative date` });
+  }
+
+  /** Quantity (N) of the relative date of a field that asks for one. */
+  quantity(name: DateFilterField): Locator {
+    return this.dialog.getByRole("spinbutton", { name: `${name}: Quantity` });
+  }
+
+  /** Chooses a relative date for a field and, when it asks for N, types the quantity. */
+  async chooseRelative(name: DateFilterField, option: RelativeDateOption, quantity?: number): Promise<void> {
+    await this.relativeSelect(name).selectOption(option);
+    if (quantity !== undefined) {
+      await this.quantity(name).fill(String(quantity));
+    }
   }
 
   modeButton(mode: DateFilterMode): Locator {

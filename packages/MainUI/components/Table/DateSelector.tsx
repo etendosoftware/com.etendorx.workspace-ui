@@ -2,6 +2,7 @@ import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import { useState, useEffect, useRef } from "react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
+import type { RelativeDate } from "@workspaceui/api-client/src/utils/relative-date";
 import DateRangeModal from "../../../ComponentLibrary/src/components/RangeDateModal/RangeDateModal";
 import {
   buildDateFilterValue,
@@ -90,8 +91,19 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
     setIsModalOpen(false);
   };
 
-  const handleDateConfirm = (start: Date | null, end: Date | null, mode: DateFilterMode) => {
-    const confirmed: DateFilterSelection = { mode, start, end };
+  const handleDateConfirm = (
+    start: Date | null,
+    end: Date | null,
+    mode: DateFilterMode,
+    relatives?: { startRelative: RelativeDate | null; endRelative: RelativeDate | null }
+  ) => {
+    const confirmed: DateFilterSelection = {
+      mode,
+      start,
+      end,
+      startRelative: relatives?.startRelative ?? null,
+      endRelative: relatives?.endRelative ?? null,
+    };
     debouncedApply.cancel();
     typedValueRef.current = undefined;
     isEditingRef.current = false;
@@ -134,6 +146,8 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
         onConfirm={handleDateConfirm}
         initialStartDate={selection?.start ?? undefined}
         initialEndDate={selection?.end ?? undefined}
+        initialStartRelative={selection?.startRelative}
+        initialEndRelative={selection?.endRelative}
         initialMode={selection?.mode}
         t={translate}
         data-testid="DateRangeModal__72491e"

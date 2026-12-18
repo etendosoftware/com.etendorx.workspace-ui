@@ -45,4 +45,15 @@ describe("Tag styles", () => {
     });
     expect(getLabelRules("small")).toMatchObject({ fontSize: "0.75rem", fontWeight: 400, lineHeight: "1rem" });
   });
+
+  it("keeps the icon at the same size however long the text is", () => {
+    const { result } = renderHook(() => useStyle());
+    const icon = result.current.getColoredIcon(<svg data-testid="icon" />, TEXT_COLOR);
+
+    expect(icon.props.style).toMatchObject({ width: "1rem", height: "1rem", minWidth: "1rem", flexShrink: 0 });
+  });
+
+  it("lets the text, and not the icon, give way when it does not fit", () => {
+    expect(getLabelRules()).toMatchObject({ minWidth: 0 });
+  });
 });
