@@ -122,7 +122,7 @@ function TreeColumnFilterCmp({
   onSearch,
   onFocus,
   loading: externalLoading = false,
-  placeholder = "Select options...",
+  placeholder: placeholderProp,
   column,
   entityName,
   tabId,
@@ -130,6 +130,7 @@ function TreeColumnFilterCmp({
   appliedOptions,
 }: TreeColumnFilterProps) {
   const { t } = useTranslation();
+  const placeholder = placeholderProp ?? t("common.selectOptions");
   const [searchTerm, setSearchTerm] = useState("");
   const [isDebouncing, setIsDebouncing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);

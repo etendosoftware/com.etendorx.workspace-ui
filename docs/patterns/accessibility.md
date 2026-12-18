@@ -9,7 +9,7 @@ work: use them instead of rebuilding the behaviour.
 1. **Everything interactive has an accessible name.** A button with only an icon needs `aria-label` (or the
    `tooltip` of `IconButton`, which it takes as its name). An image next to a text is decorative: `alt=""`. Never
    put a made-up text such as "icon" in an `alt`. Names are translated: add the key to
-   `packages/ComponentLibrary/src/locales/en.ts` **and** `es.ts`.
+   `packages/ComponentLibrary/src/locales/en.ts` and its `AD_MESSAGE` (see `docs/features/translations`).
 2. **Use the right element or role.** A control is a `<button>` or `<a href>`, not a `div` with `onClick`. If a
    `div` must act as one, it needs `role`, `tabIndex={0}` and Enter and Space handlers. A state attribute (such
    as `aria-expanded`, `aria-pressed`) goes on the element that has that role, never on a wrapper.

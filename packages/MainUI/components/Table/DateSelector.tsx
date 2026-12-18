@@ -1,3 +1,4 @@
+import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import { useState, useEffect, useRef } from "react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
@@ -123,7 +124,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
         title={hasInvalidDate ? invalidDateMessage : undefined}>
         <input
           type="text"
-          placeholder={`Filter ${columnLabel}...`}
+          placeholder={formatMessage(t("table.placeholders.filterBy"), columnLabel)}
           value={inputValue}
           aria-invalid={hasInvalidDate}
           onChange={handleInputChange}
@@ -135,7 +136,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
           type="button"
           onClick={handleDatePickerClick}
           className="flex-shrink-0 text-xl hover:opacity-70 transition-opacity"
-          title={`Open date picker for ${columnLabel}`}>
+          title={formatMessage(t("table.actions.openDatePickerFor"), columnLabel)}>
           <CalendarIcon className={"fill-(--color-baseline-110)"} data-testid="CalendarIcon__72491e" />
         </button>
       </div>

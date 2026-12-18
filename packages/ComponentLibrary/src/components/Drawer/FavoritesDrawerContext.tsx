@@ -21,6 +21,10 @@ import type { Menu } from "@workspaceui/api-client/src/api/types";
 export interface FavoritesDrawerContextType {
   isFavorite: (windowId: string) => boolean;
   toggle: (item: Menu) => void;
+  /** Title of the star of a window that is not a favorite; the English text when the provider gives none. */
+  addLabel?: string;
+  /** Title of the star of a favorite window; the English text when the provider gives none. */
+  removeLabel?: string;
 }
 
 export const FavoritesDrawerContext = createContext<FavoritesDrawerContextType | undefined>(undefined);

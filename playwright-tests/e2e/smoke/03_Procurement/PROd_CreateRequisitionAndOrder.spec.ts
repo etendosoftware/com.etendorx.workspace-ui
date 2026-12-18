@@ -6,10 +6,10 @@ const POST_REQUISITION = "Post Requisition";
 /** Dropdown portal of the product selector, left open when the callout is slow. */
 const PRODUCT_DROPDOWN = '[data-dropdown-portal="dropdown-product"]';
 
-/** Today in the MM/DD/YYYY format of the date inputs. */
+/** Today in the DD-MM-YYYY pattern of the installation (dateFormat.java), the one the date inputs use. */
 const todayAsInputDate = (): string => {
   const d = new Date();
-  return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
 };
 
 test.describe("Requisition flow - Create and generate Purchase Order @smoke", () => {

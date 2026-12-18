@@ -15,20 +15,29 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import React, { useEffect, useRef, useState } from "react";
 import { FieldType } from "@workspaceui/api-client/src/api/types";
-import { useLanguage } from "@/contexts/language";
+import { getRegionalDecimalSeparator, getRegionalLocale } from "@/utils/regionalFormat";
 import { evaluateMathExpression, isMathExpression } from "@/utils/form/mathExpression";
 import { isSameNumericValue } from "@/utils/form/numericValue";
 import type { CellEditorProps } from "../types/inlineEditing";
 import { useKeyboardNavigation } from "../utils/keyboardNavigation";
 import { rejectsNegativeValues } from "../utils/validationUtils";
 
-/** Decimal separator of the user's language, the same rule the form view's numeric fields use. */
-export const getDecimalSeparator = (language?: string | null): string => {
-  const locale = (language || "en_US").replace("_", "-");
-  return new Intl.NumberFormat(locale).formatToParts(1.1).find((part) => part.type === "decimal")?.value ?? ".";
-};
+/** Decimal separator of the regional settings of the browser, the same rule the form view's numeric fields use. */
+export const getDecimalSeparator = (): string => getRegionalDecimalSeparator();
+
+/**
+ * A quantity as the cell shows it once edited: the decimal symbol of the regional settings (the one the user types
+ * and the cell parses back) and up to 3 decimals, as the quantities of Classic.
+ */
+export const formatQuantityForInput = (value: number): string =>
+  new Intl.NumberFormat(getRegionalLocale(), {
+    useGrouping: false,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 3,
+  }).format(value);
 
 /**
  * Turns what the user typed into a dot-decimal string: with a "," separator "1.234,5" is 1234.5,
@@ -58,8 +67,9 @@ export const formatNumberForInput = (numValue: unknown): string => {
     return "";
   }
 
-  // Return as string for input display
-  return String(num);
+  // Return as string for input display, with the decimal symbol the user types and the cell parses back: a "22.77"
+  // shown to a user whose symbol is "," would be read as 2277
+  return String(num).replace(".", getDecimalSeparator());
 };
 
 /**
@@ -79,6 +89,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   // Seeded with the value: the cell that is auto-focused on mount (the first editable column) skips the
   // sync effect below because it is already focused, so an empty seed left it blank (the Line No. default).
@@ -92,7 +103,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
     lastEmittedRef.current = next;
     onChange(next);
   };
-  const decimalSeparator = getDecimalSeparator(useLanguage().language);
+  const decimalSeparator = getDecimalSeparator();
 
   // Keyboard navigation hook
   const { handleKeyDown: handleNavigationKeyDown, setFocused } = useKeyboardNavigation(
@@ -213,7 +224,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
         // Keep the text so it can be corrected; an integer column rejects a result with decimals.
         setValidationError((current) => current || "Invalid expression");
       } else {
-        setLocalValue(String(parsed));
+        setLocalValue(formatNumberForInput(parsed));
         emitChange(parsed);
       }
       onBlur();
@@ -224,8 +235,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
       const num = Number.parseFloat(normalizeNumericInput(localValue, decimalSeparator));
       if (!Number.isNaN(num)) {
         // Format with appropriate decimal places
-        const formatted = isQuantity ? num.toFixed(2) : String(num);
-        setLocalValue(formatted);
+        setLocalValue(isQuantity ? formatQuantityForInput(num) : formatNumberForInput(num));
       }
     }
     onBlur();
@@ -324,13 +334,13 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
    * Increment or decrement the current value
    */
   const incrementValue = (delta: number) => {
-    const currentNum = Number.parseFloat(localValue) || 0;
+    const currentNum = Number.parseFloat(normalizeNumericInput(localValue, decimalSeparator)) || 0;
     const newNum = currentNum + delta;
 
     // Apply the same validation as normal input
     const parsedValue = parseInputValue(String(newNum));
     if (parsedValue !== null) {
-      setLocalValue(String(newNum));
+      setLocalValue(formatNumberForInput(newNum));
       emitChange(parsedValue);
     }
   };
@@ -372,7 +382,7 @@ const NumericCellEditorComponent: React.FC<CellEditorProps> = ({
           }
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
         `}
-        title={hasValidationError ? validationError || "This field has validation errors" : field.name}
+        title={hasValidationError ? validationError || t("table.cellEditor.hasValidationErrors") : field.name}
         aria-label={field.name}
         aria-invalid={hasValidationError}
         aria-describedby={hasValidationError ? `${field.name}-error` : undefined}

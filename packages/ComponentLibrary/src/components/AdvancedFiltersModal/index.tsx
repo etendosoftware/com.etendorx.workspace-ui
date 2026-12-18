@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import FilterIconSVG from "../../assets/icons/filter.svg";
 import ChevronDownIconSVG from "../../assets/icons/chevron-down.svg";
@@ -6,6 +6,7 @@ import TrashIconSVG from "../../assets/icons/trash.svg";
 import PlusIconSVG from "../../assets/icons/plus.svg";
 import RefreshIconSVG from "../../assets/icons/refresh-cw.svg";
 import CheckIconSVG from "../../assets/icons/check.svg";
+import DatePickerInput from "../DatePickerInput";
 
 // ============================================
 // HOOKS
@@ -156,17 +157,26 @@ interface SelectProps {
   onFocus?: () => void;
 }
 
+/** Texts of the selects of the filter, which have no `t` of their own; each one defaults to its Spanish text. */
+const SelectTextsContext = createContext({
+  search: "Buscar...",
+  noOptions: "No se encontraron opciones",
+  select: "Seleccionar...",
+});
+
 const Select = ({
   options,
   value,
   onChange,
-  placeholder = "Seleccionar...",
+  placeholder: placeholderProp,
   disabled = false,
   searchable = true,
   size = "normal",
   onSearch = undefined,
   onFocus = undefined,
 }: SelectProps) => {
+  const texts = useContext(SelectTextsContext);
+  const placeholder = placeholderProp ?? texts.select;
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -287,7 +297,7 @@ const Select = ({
                 onSearch?.(e.target.value);
               }}
               onKeyDown={handleKeyDown}
-              placeholder="Buscar..."
+              placeholder={texts.search}
               className="w-full px-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
             />
           </div>
@@ -323,7 +333,7 @@ const Select = ({
               </li>
             ))
           ) : (
-            <li className="px-4 py-3 text-sm text-gray-400">No se encontraron opciones</li>
+            <li className="px-4 py-3 text-sm text-gray-400">{texts.noOptions}</li>
           )}
         </ul>
       </Menu>
@@ -457,6 +467,18 @@ const FilterConditionRow = memo(
         );
       }
       const inputBaseClasses = `w-full rounded-t border-0 border-b-2 transition-all ${inputSizeClasses}`;
+      if (selectedColumn?.type === "date") {
+        return (
+          <DatePickerInput
+            value={condition.value}
+            onChange={(v) => onUpdate(condition.id, { value: v })}
+            disabled={!condition.operator}
+            label={t("advancedFilters.value")}
+            t={t}
+            className={getInputClassesHelper(!condition.operator, inputBaseClasses)}
+          />
+        );
+      }
       return (
         <input
           type={getInputTypeHelper(selectedColumn)}
@@ -519,7 +541,7 @@ const FilterConditionRow = memo(
           type="button"
           onClick={() => onDelete(condition.id)}
           className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors flex-shrink-0"
-          aria-label="Eliminar">
+          aria-label={t("advancedFilters.remove")}>
           <TrashIconSVG className="w-3.5 h-3.5 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
         </button>
       </div>
@@ -594,6 +616,18 @@ const FilterRow = memo(({ condition, columns, isFirst, onUpdate, onDelete, onLoa
       );
     }
     const inputBaseClasses = "w-full h-10 px-3 text-sm rounded-t border-0 border-b-2 transition-all";
+    if (selectedColumn?.type === "date") {
+      return (
+        <DatePickerInput
+          value={condition.value}
+          onChange={(v) => onUpdate(condition.id, { value: v })}
+          disabled={!condition.operator}
+          label={t("advancedFilters.value")}
+          t={t}
+          className={getInputClassesHelper(!condition.operator, inputBaseClasses)}
+        />
+      );
+    }
     return (
       <input
         type={getInputTypeHelper(selectedColumn)}
@@ -653,7 +687,7 @@ const FilterRow = memo(({ condition, columns, isFirst, onUpdate, onDelete, onLoa
         type="button"
         onClick={() => onDelete(condition.id)}
         className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors flex-shrink-0"
-        aria-label="Eliminar">
+        aria-label={t("advancedFilters.remove")}>
         <TrashIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
       </button>
     </div>
@@ -765,7 +799,7 @@ const FilterGroup = ({
         type="button"
         onClick={() => onDelete(group.id)}
         className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors flex-shrink-0 self-start mt-1"
-        aria-label="Eliminar grupo">
+        aria-label={t("advancedFilters.removeGroup")}>
         <TrashIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
       </button>
     </div>
@@ -935,117 +969,128 @@ const TableFilter = ({ columns, onApplyFilters, onClear, onLoadOptions, initialF
     onApplyFilters(result);
   };
 
+  const selectTexts = useMemo(
+    () => ({
+      search: t("advancedFilters.search"),
+      noOptions: t("advancedFilters.noOptions"),
+      select: t("advancedFilters.select"),
+    }),
+    [t]
+  );
+
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden font-sans">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-3 pb-2">
-        <div
-          className={
-            "flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-900 shadow-sm"
-          }>
-          <FilterIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
-          {t("advancedFilters.title")}
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className="p-4">
-        {/* Headers */}
-        <div className="flex items-center gap-3 pb-2 mb-2">
-          <div className="w-20 flex-shrink-0" />
-          <div className="flex-1 min-w-[120px]">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-              {t("advancedFilters.column")}
-            </span>
+    <SelectTextsContext.Provider value={selectTexts}>
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden font-sans">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+          <div
+            className={
+              "flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-900 shadow-sm"
+            }>
+            <FilterIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
+            {t("advancedFilters.title")}
           </div>
-          <div className="flex-1 min-w-[120px]">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-              {t("advancedFilters.condition")}
-            </span>
-          </div>
-          <div className="flex-1 min-w-[120px]">
-            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-              {t("advancedFilters.value")}
-            </span>
-          </div>
-          <div className="w-10 flex-shrink-0" />
         </div>
 
-        {/* Filter Items (conditions and groups) */}
-        <div className="space-y-1">
-          {items.map((item, index) => {
-            if (item.type === "condition") {
+        {/* Content */}
+        <div className="p-4">
+          {/* Headers */}
+          <div className="flex items-center gap-3 pb-2 mb-2">
+            <div className="w-20 flex-shrink-0" />
+            <div className="flex-1 min-w-[120px]">
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                {t("advancedFilters.column")}
+              </span>
+            </div>
+            <div className="flex-1 min-w-[120px]">
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                {t("advancedFilters.condition")}
+              </span>
+            </div>
+            <div className="flex-1 min-w-[120px]">
+              <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                {t("advancedFilters.value")}
+              </span>
+            </div>
+            <div className="w-10 flex-shrink-0" />
+          </div>
+
+          {/* Filter Items (conditions and groups) */}
+          <div className="space-y-1">
+            {items.map((item, index) => {
+              if (item.type === "condition") {
+                return (
+                  <FilterRow
+                    key={item.id}
+                    condition={item}
+                    columns={columns}
+                    isFirst={index === 0}
+                    onUpdate={handleUpdateCondition}
+                    onDelete={handleDeleteCondition}
+                    onLoadOptions={onLoadOptions}
+                    t={t}
+                  />
+                );
+              }
               return (
-                <FilterRow
+                <FilterGroup
                   key={item.id}
-                  condition={item}
-                  columns={columns}
+                  group={item}
                   isFirst={index === 0}
-                  onUpdate={handleUpdateCondition}
-                  onDelete={handleDeleteCondition}
+                  columns={columns}
+                  onUpdate={handleUpdateGroup}
+                  onDelete={handleDeleteGroup}
+                  onUpdateCondition={handleUpdateGroupCondition}
+                  onDeleteCondition={handleDeleteGroupCondition}
+                  onAddCondition={handleAddGroupCondition}
                   onLoadOptions={onLoadOptions}
                   t={t}
                 />
               );
-            }
-            return (
-              <FilterGroup
-                key={item.id}
-                group={item}
-                isFirst={index === 0}
-                columns={columns}
-                onUpdate={handleUpdateGroup}
-                onDelete={handleDeleteGroup}
-                onUpdateCondition={handleUpdateGroupCondition}
-                onDeleteCondition={handleDeleteGroupCondition}
-                onAddCondition={handleAddGroupCondition}
-                onLoadOptions={onLoadOptions}
-                t={t}
-              />
-            );
-          })}
+            })}
+          </div>
+
+          {/* Add buttons */}
+          <div className="flex items-center gap-4 mt-4 pt-4 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={handleAddCondition}
+              className="flex items-center gap-1 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
+              {t("advancedFilters.addCondition")}{" "}
+              <PlusIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
+            </button>
+            <button
+              type="button"
+              onClick={handleAddGroup}
+              className="flex items-center gap-1 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
+              {t("advancedFilters.addGroup")}{" "}
+              <PlusIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
+            </button>
+          </div>
         </div>
 
-        {/* Add buttons */}
-        <div className="flex items-center gap-4 mt-4 pt-4 border-t border-gray-100">
+        {/* Footer */}
+        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
           <button
             type="button"
-            onClick={handleAddCondition}
-            className="flex items-center gap-1 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
-            {t("advancedFilters.addCondition")}{" "}
-            <PlusIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
+            onClick={handleClearAll}
+            className="flex items-center gap-2 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
+            {t("advancedFilters.clearAll")}{" "}
+            <RefreshIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
           </button>
-          <button
-            type="button"
-            onClick={handleAddGroup}
-            className="flex items-center gap-1 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
-            {t("advancedFilters.addGroup")}{" "}
-            <PlusIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleApply}
+              className={
+                "px-5 py-2 text-sm font-medium rounded-full transition-opacity bg-(--ui-text) text-(--ui-card-bg) hover:opacity-85"
+              }>
+              {t("advancedFilters.applyFilters")} {validFilterCount > 0 && `(${validFilterCount})`}
+            </button>
+          </div>
         </div>
       </div>
-
-      {/* Footer */}
-      <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-        <button
-          type="button"
-          onClick={handleClearAll}
-          className="flex items-center gap-2 text-sm font-medium text-(--ui-link) hover:brightness-75 transition-colors">
-          {t("advancedFilters.clearAll")}{" "}
-          <RefreshIconSVG className="w-4 h-4 fill-(--color-dynamic-main) group-hover:fill-(--color-dynamic-main)" />
-        </button>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleApply}
-            className={
-              "px-5 py-2 text-sm font-medium rounded-full transition-opacity bg-(--ui-text) text-(--ui-card-bg) hover:opacity-85"
-            }>
-            {t("advancedFilters.applyFilters")} {validFilterCount > 0 && `(${validFilterCount})`}
-          </button>
-        </div>
-      </div>
-    </div>
+    </SelectTextsContext.Provider>
   );
 };
 

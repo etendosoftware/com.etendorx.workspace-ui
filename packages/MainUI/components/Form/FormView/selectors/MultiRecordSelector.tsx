@@ -33,8 +33,8 @@ const IDENTIFIER_SUFFIX = "$_identifier";
  * fetch is intentionally out of scope here.
  */
 const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorProps) => {
-  const { setValue } = useFormContext();
   const { t } = useTranslation();
+  const { setValue } = useFormContext();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const fieldName = field.hqlName;
@@ -145,7 +145,7 @@ const MultiRecordSelector = ({ field, isReadOnly = false }: MultiRecordSelectorP
                 <IconButton
                   onClick={openModal}
                   className={getSearchActionClassName(true)}
-                  tooltip="Search"
+                  tooltip={t("table.tooltips.search")}
                   tooltipPosition="top"
                   tabIndex={NOT_TABBABLE}
                   data-testid={`MultiRecordSelectorOpen__${field.id}`}>

@@ -78,7 +78,7 @@ export const LinkSelector = ({ field, isReadOnly }: LinkSelectorProps) => {
       type="button"
       onClick={handleOpenLink}
       className={`absolute right-8 top-1/2 -translate-y-1/2 p-1 ${IDLE_ICON_COLOR} hover:text-(--ui-link) transition-colors z-10`}
-      title="Open link"
+      title={t("process.openLink")}
       data-testid={`LinkSelector__open__${field.id}`}>
       <svg
         width="14"
@@ -89,7 +89,7 @@ export const LinkSelector = ({ field, isReadOnly }: LinkSelectorProps) => {
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round">
-        <title>Open link</title>
+        <title>{t("process.openLink")}</title>
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
         <polyline points="15 3 21 3 21 9" />
         <line x1="10" y1="14" x2="21" y2="3" />

@@ -204,7 +204,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
             data-testid="FormControl__da17cd">
             <Select
               id={ROLE_SELECT_ID}
-              title={Item.Role}
+              title={t("navigation.profile.contextRole")}
               options={roleOptions}
               value={selectedRole}
               onChange={onRoleChange}
@@ -216,7 +216,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
             />
             <Select
               id="client-select"
-              title={Item.Client}
+              title={t("navigation.profile.contextClient")}
               options={clientOptions}
               value={selectedClient}
               iconLeft={icons[Item.Client]}
@@ -226,7 +226,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
             />
             <Select
               id="organization-select"
-              title={Item.Organization}
+              title={t("navigation.profile.contextOrganization")}
               options={organizationOptions}
               value={selectedOrg}
               onChange={onOrgChange}
@@ -239,7 +239,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
             />
             <Select
               id="warehouse-select"
-              title={Item.Warehouse}
+              title={t("navigation.profile.contextWarehouse")}
               options={warehouseOptions}
               value={isSystem ? null : selectedWarehouse}
               onChange={onWarehouseChange}
@@ -252,7 +252,7 @@ const SelectorList: React.FC<SelectorListProps> = ({
             />
             <Select
               id="language-select"
-              title={Item.Language}
+              title={t("navigation.profile.contextLanguage")}
               options={languageOptions}
               value={selectedLanguage}
               onChange={onLanguageChange}

@@ -75,8 +75,8 @@ describe("EmailSendModal", () => {
   it("calls onClose when close button is clicked", () => {
     render(<EmailSendModal {...defaultProps} />);
 
-    // The close button in the header has aria-label="Close"
-    const closeButtons = screen.getAllByLabelText("Close");
+    // The close button in the header has aria-label="common.close"
+    const closeButtons = screen.getAllByLabelText("common.close");
     fireEvent.click(closeButtons[0]);
 
     expect(mockOnClose).toHaveBeenCalledTimes(1);

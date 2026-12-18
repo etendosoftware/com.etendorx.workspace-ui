@@ -40,7 +40,8 @@ const FINAL_GOOD_A_PRICES = ["21-04-2015", "Customer A", "Customer A USD 2014", 
 /** Sort stored by a version of the UI that could not tell the default sort from the one the user chose. */
 const UNMARKED_SORT = { version: 1, visibility: {}, order: [], sorting: [{ id: CREATION_DATE, desc: true }] };
 /** Ending date of the open average costing of the sample Laptop, the one its transactions belong to. */
-const OPEN_COSTING_ENDING_DATE = "12/31/9999";
+// As the installation writes it (dateFormat.java: dd-MM-yyyy)
+const OPEN_COSTING_ENDING_DATE = "31-12-9999";
 
 /** Order-by clauses of the tabs (AD_Tab.HQLOrderByClause), sent untouched as in classic. */
 const CLAUSE = {

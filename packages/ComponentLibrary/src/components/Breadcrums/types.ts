@@ -17,6 +17,13 @@
 
 import type { ReactNode } from "react";
 
+/** Accessible names of the breadcrumb controls; each one defaults to its English text. */
+export interface BreadcrumbLabels {
+  breadcrumb?: string;
+  goBack?: string;
+  showHidden?: string;
+}
+
 export interface BreadcrumbAction {
   id: string;
   label: string;
@@ -38,6 +45,7 @@ export interface BreadcrumbProps {
   onBackClick?: () => void;
   separator?: ReactNode;
   afterFirstItem?: React.ReactNode;
+  labels?: BreadcrumbLabels;
 }
 
 export interface BreadcrumbListProps {
@@ -48,6 +56,7 @@ export interface BreadcrumbListProps {
   onBackClick?: () => void;
   separator?: ReactNode;
   afterFirstItem?: React.ReactNode;
+  labels?: BreadcrumbLabels;
 }
 
 export interface BreadcrumbItemProps {
@@ -57,4 +66,5 @@ export interface BreadcrumbItemProps {
   handleActionMenuOpen: (event: React.MouseEvent<HTMLButtonElement>, actions: BreadcrumbAction[]) => void;
   handleHomeNavigation: () => void;
   onBackClick?: () => void;
+  labels?: BreadcrumbLabels;
 }

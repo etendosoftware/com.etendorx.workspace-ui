@@ -16,13 +16,19 @@
  */
 
 import { render, screen } from "@testing-library/react";
+jest.mock("@/contexts/language", () => {
+  // Stable references, as the real context keeps them between renders
+  const languageContext = { language: "en_US", getLabel: (label: string) => label };
+  return { useLanguage: () => languageContext };
+});
+
 import OptionItem, { SELECTED_OPTION_TEXT_CLASSES } from "../OptionItem";
 import { SELECTED_CHECK_CLASSES } from "@/utils/iconClasses";
 
 const OPTION_ID = "opt-1";
 const OPTION_LABEL = "Standard Order";
 /** The check icon; the SVG mock replaces its test id, so it is found by its `alt`. */
-const getCheck = () => document.querySelector('svg[alt="Selected Item"]');
+const getCheck = () => document.querySelector('svg[alt="Selected item"]');
 
 const renderOption = (isSelected: boolean) =>
   render(

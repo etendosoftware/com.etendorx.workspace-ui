@@ -25,6 +25,7 @@ import type { BreadcrumbItemProps } from "../types";
 import { useCallback } from "react";
 
 const BreadcrumbItem: FC<BreadcrumbItemProps> = ({
+  labels,
   item,
   position,
   breadcrumbsSize,
@@ -61,7 +62,7 @@ const BreadcrumbItem: FC<BreadcrumbItemProps> = ({
           <IconButton
             onClick={handleClick}
             className="w-8 h-8 bg-transparent hover:bg-[var(--color-transparent-neutral-5)] hover:text-(--color-baseline-80)"
-            aria-label="Go back">
+            aria-label={labels?.goBack ?? "Go back"}>
             <ArrowLeftIcon className="h-[1.125rem] w-[1.125rem]" />
           </IconButton>
         </Box>
@@ -103,7 +104,7 @@ const BreadcrumbItem: FC<BreadcrumbItemProps> = ({
             e.preventDefault();
             item.onClick?.();
           }}
-          aria-label="Go back"
+          aria-label={labels?.goBack ?? "Go back"}
           aria-current="page">
           <Typography noWrap sx={sx.breadcrumbTypography}>
             {item.label}

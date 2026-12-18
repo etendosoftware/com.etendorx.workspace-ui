@@ -461,7 +461,7 @@ function TreeSelectorCmp({ field, isReadOnly }: TreeSelectorProps) {
                   isFocused || isOpen
                 )}`}
                 tabIndex={NOT_TABBABLE}
-                aria-label="Clear selection">
+                aria-label={t("multiselect.clearSelection")}>
                 <XIcon />
               </button>
             )}

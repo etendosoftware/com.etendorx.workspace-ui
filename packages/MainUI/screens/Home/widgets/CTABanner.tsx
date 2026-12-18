@@ -18,6 +18,11 @@
 "use client";
 
 import { useTranslation } from "@/hooks/useTranslation";
+import { useLanguage } from "@/contexts/language";
+
+const NEWS_URL = "https://docs.etendo.software/whats-new/etendo-news/";
+// The documentation publishes a copy of the news in Spanish under /es/; every other language uses the default one
+const NEWS_URL_ES = "https://docs.etendo.software/es/whats-new/etendo-news/";
 
 const ArrowIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -46,6 +51,7 @@ const BookIcon = () => (
 
 export default function CTABanner() {
   const { t } = useTranslation();
+  const { language } = useLanguage();
 
   return (
     <div className="w-full shrink-0 rounded-2xl bg-[#1E293B] text-white flex items-center gap-5 px-6 py-5 relative overflow-hidden">
@@ -70,7 +76,7 @@ export default function CTABanner() {
       {/* CTA */}
       <div className="shrink-0 z-10">
         <a
-          href="https://docs.etendo.software/whats-new/etendo-news/"
+          href={language === "es_ES" ? NEWS_URL_ES : NEWS_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-(--ui-banner-cta) hover:bg-(--ui-banner-cta-hover) text-sm font-medium text-(--ui-banner-cta-fg) transition-colors duration-200 cursor-pointer">

@@ -25,6 +25,7 @@ import { useWindowStore } from "@/stores/windowStore";
 import { formatDirtyTitle, isTabDirty } from "@/utils/window/dirtyState";
 import { getTabCountKey, useTabCountsStore } from "@/stores/tabCountsStore";
 import { formatRecordCount } from "@workspaceui/componentlibrary/src/components/Table/RecordCounters/formatRecordCount";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export const TabButton = ({
   tab,
@@ -37,6 +38,7 @@ export const TabButton = ({
   onClose,
   canClose = true,
 }: TabSwitchProps) => {
+  const { t } = useTranslation();
   const { window } = useMetadataContext();
   // Outside a Window subtree the identifier defaults to "", which is never dirty.
   const windowIdentifier = useCurrentWindowIdentifier();
@@ -152,7 +154,11 @@ export const TabButton = ({
           </span>
         </button>
         {canClose && onClose && (
-          <button type="button" className={getCloseButtonClass()} onClick={handleClose} title="Cerrar ventana">
+          <button
+            type="button"
+            className={getCloseButtonClass()}
+            onClick={handleClose}
+            title={t("primaryTabs.closeWindow")}>
             ✕
           </button>
         )}

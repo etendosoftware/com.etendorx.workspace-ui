@@ -9,7 +9,13 @@ import ChevronDownIcon from "../../assets/icons/chevron-down.svg";
 import EraserIcon from "../../assets/icons/eraser.svg";
 import XIcon from "../../assets/icons/x.svg";
 import Button from "../Button/Button";
-import { formatBrowserDate, getLocaleDatePlaceholder, toISODate } from "../../utils/dateFormatter";
+import {
+  formatBrowserDate,
+  getLocaleDatePlaceholder,
+  getMonthNames,
+  getWeekdayNames,
+  toISODate,
+} from "../../utils/dateFormatter";
 import { DATE_FILTER_MODE, type DateFilterMode, formatDateFilterLabel } from "./dateFilterSelection";
 import RelativeDateSelect from "./RelativeDateSelect";
 import { type DateSelectionEdge, useDateFilterSelection } from "./useDateFilterSelection";
@@ -209,13 +215,8 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
     return defaults[key] || defaultValue;
   };
 
-  // 1. Generate month names using browser locale (Intl API)
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const date = new Date(2000, i, 1);
-    const monthName = new Intl.DateTimeFormat(undefined, { month: "short" }).format(date);
-    const cleanName = monthName.replace(".", "");
-    return cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
-  });
+  // 1. Month names in the language of the session
+  const months = getMonthNames("short").map((name) => name.replace(".", ""));
 
   // 2. Generate years
   const currentYear = new Date().getFullYear();
@@ -223,16 +224,8 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
   const endYear = currentYear + 5;
   const years = Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
 
-  // 3. Week days
-  const getWeekDays = () => {
-    const days = [];
-    for (let i = 1; i <= 7; i++) {
-      const date = new Date(2024, 0, i);
-      const dayName = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-      days.push(dayName.replace(".", "").slice(0, 2).toUpperCase());
-    }
-    return days;
-  };
+  // 3. Week days in the language of the session
+  const getWeekDays = () => getWeekdayNames("short").map((name) => name.slice(0, 2).toUpperCase());
 
   const weekDays = getWeekDays();
   const datePlaceholder = getLocaleDatePlaceholder();

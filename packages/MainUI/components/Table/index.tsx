@@ -56,6 +56,7 @@ import { useFocusContext } from "@/contexts/focus";
 import { useGridShortcuts } from "./hooks/useGridShortcuts";
 import { useRowKeyboardNavigation } from "./hooks/useRowKeyboardNavigation";
 import { TableErrorDisplay } from "./TableErrorDisplay";
+import { useTableLocalization } from "@/hooks/table/useTableLocalization";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useTabContext } from "@/contexts/tab";
 import { useTopBarSlots } from "@/contexts/TitleActionsSlot";
@@ -304,6 +305,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
   tabFields,
   parentContext,
 }) => {
+  const { t } = useTranslation();
   const currentValue =
     fieldKey in editingData.modifiedData ? editingData.modifiedData[fieldKey] : editingData.originalData[fieldKey];
 
@@ -333,7 +335,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
       <React.Suspense
         fallback={
           <div className="inline-edit-loading">
-            <span className="text-gray-500 text-sm">Loading...</span>
+            <span className="text-gray-500 text-sm">{t("common.loading")}</span>
           </div>
         }>
         <CellEditorFactory
@@ -844,7 +846,7 @@ const renderGridTopToolbar = ({
           type="button"
           onClick={() => mrtTable.setIsFullScreen(false)}
           className="ml-1 p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-900 text-lg leading-none"
-          aria-label="Exit fullscreen">
+          aria-label={t("table.tooltips.exitFullscreen")}>
           ✕
         </button>
       </div>
@@ -2370,7 +2372,7 @@ const DynamicTable = ({
         triggerParentRefreshes(tab.tabLevel);
       }
 
-      const successMessage = editingRowData.isNew ? "Created" : "Saved";
+      const successMessage = editingRowData.isNew ? t("common.created") : t("common.saved");
       showSuccessModal(successMessage);
 
       if (screenReaderAnnouncer) {
@@ -3054,7 +3056,7 @@ const DynamicTable = ({
     // Add actions column as the first column
     const actionsColumn = {
       id: COLUMN_NAMES.ACTIONS,
-      header: "Actions",
+      header: t("table.mrt.actions"),
       accessorFn: () => "", // Actions column doesn't need data
       columnName: COLUMN_NAMES.ACTIONS,
       name: COLUMN_NAMES.ACTIONS,
@@ -3468,8 +3470,9 @@ const DynamicTable = ({
   const editingRowsCount = Object.keys(editingRows).length;
 
   const tableAriaAttributes = useMemo(
-    () => generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount),
-    [effectiveRecords.length, editingRowsCount]
+    () =>
+      generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount, t("table.actions.tableLabel")),
+    [effectiveRecords.length, editingRowsCount, t]
   );
 
   const muiTablePaperProps = useMemo(
@@ -3699,6 +3702,7 @@ const DynamicTable = ({
   // Memoize displayColumnDefOptions
   const displayColumnDefOptions = useMemo(() => getDisplayColumnDefOptions({ shouldUseTreeMode }), [shouldUseTreeMode]);
 
+  const tableLocalization = useTableLocalization();
   const table = useMaterialReactTable<EntityData>({
     muiTablePaperProps,
     muiTableHeadCellProps: muiTableHeadCellPropsWithContextMenu,
@@ -3716,6 +3720,7 @@ const DynamicTable = ({
     enableMultiRowSelection: true,
     muiSelectAllCheckboxProps,
     positionToolbarAlertBanner: "none",
+    localization: tableLocalization,
     muiTableBodyRowProps: rowProps,
     muiTableContainerProps,
     enablePagination: false,

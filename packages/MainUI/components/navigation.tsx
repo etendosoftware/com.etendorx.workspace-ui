@@ -215,7 +215,7 @@ const Navigation: React.FC = () => {
           <CopilotButton
             onClick={handleCopilotOpen}
             disabled={!isCopilotInstalled}
-            tooltip="Copilot"
+            tooltip={t("navigation.copilotTooltip")}
             data-testid="CopilotButton__120cc9"
           />
         )}
@@ -304,9 +304,11 @@ const Navigation: React.FC = () => {
             learnMoreText: t("copilot.assistantSelector.learnMoreText"),
             filterPlaceholder: t("copilot.assistantSelector.filterPlaceholder"),
             toggleFeaturedFilter: t("copilot.assistantSelector.toggleFeaturedFilter"),
+            loadingAssistants: t("copilot.assistantSelector.loadingAssistants"),
           },
           messageInput: {
             placeholder: t("copilot.messageInput.placeholder"),
+            attachFiles: t("copilot.messageInput.attachFiles"),
           },
           messageList: {
             contextRecords: t("copilot.messageList.contextRecords"),

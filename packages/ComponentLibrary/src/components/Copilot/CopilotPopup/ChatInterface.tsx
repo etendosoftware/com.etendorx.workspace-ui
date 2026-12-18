@@ -285,14 +285,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({
             onClick={handleToggleConversations}
             tooltip={translations.conversationsButton || "Show sidebar"}
             tooltipPosition="right"
-            ariaLabel="Show sidebar">
+            ariaLabel={translations.conversationsButton || "Show sidebar"}>
             <SidebarIcon />
           </IconButton>
           <IconButton
             onClick={handleNewConversation}
             tooltip={translations.conversationList?.newConversation || "New conversation"}
             tooltipPosition="right"
-            ariaLabel="New conversation">
+            ariaLabel={translations.conversationList?.newConversation || "New conversation"}>
             <MessageSquareIcon />
           </IconButton>
         </div>

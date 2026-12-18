@@ -39,7 +39,9 @@ const AssistantSelector: React.FC<AssistantSelectorProps> = ({
   if (isLoading) {
     return (
       <div className="p-6 text-center">
-        <h6 className="text-lg font-medium text-gray-600">Loading assistants...</h6>
+        <h6 className="text-lg font-medium text-gray-600">
+          {translations.loadingAssistants ?? "Loading assistants..."}
+        </h6>
       </div>
     );
   }

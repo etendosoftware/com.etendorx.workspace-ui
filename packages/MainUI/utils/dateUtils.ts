@@ -1,5 +1,7 @@
+import { formatWithInstallationPattern } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { FIELD_REFERENCE_CODES, isNumericReference } from "./form/constants";
+import { getRegionalLocale } from "./regionalFormat";
 
 /**
  * Formats a cell value based on its field metadata
@@ -119,6 +121,8 @@ function formatDateTime(isoString: string, field: Field): string {
  * Formats a date without time using browser's locale
  */
 function formatDateOnly(date: Date): string {
+  const installation = formatWithInstallationPattern(date);
+  if (installation) return installation;
   return new Intl.DateTimeFormat(undefined, {
     day: "2-digit",
     month: "2-digit",
@@ -130,6 +134,8 @@ function formatDateOnly(date: Date): string {
  * Formats audit field timestamps using browser's locale (DD-MM-YYYY HH:mm:ss or locale-specific format)
  */
 function formatAuditDateTime(date: Date): string {
+  const installation = formatWithInstallationPattern(date, true);
+  if (installation) return installation;
   const dateStr = new Intl.DateTimeFormat(undefined, {
     day: "2-digit",
     month: "2-digit",
@@ -169,7 +175,7 @@ function formatNumeric(value: unknown, field: Field): string {
   const isDecimal = field.column?.reference === FIELD_REFERENCE_CODES.DECIMAL.id;
   const decimals = isDecimal ? 2 : 0;
 
-  return new Intl.NumberFormat("es-AR", {
+  return new Intl.NumberFormat(getRegionalLocale(), {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(num);

@@ -34,6 +34,7 @@ const BreadcrumbList: FC<BreadcrumbListProps> = ({
   onBackClick,
   afterFirstItem,
   separator,
+  labels,
 }) => {
   const { sx } = useStyle();
   const containerRef = useRef<HTMLElement | null>(null);
@@ -48,10 +49,11 @@ const BreadcrumbList: FC<BreadcrumbListProps> = ({
 
   if (items.length <= 2) {
     return (
-      <Breadcrumbs separator={separator} aria-label="breadcrumb" sx={sx.breadcrumbs}>
+      <Breadcrumbs separator={separator} aria-label={labels?.breadcrumb ?? "Breadcrumb"} sx={sx.breadcrumbs}>
         {items.map((item, index) => (
           <Box key={item.id} sx={FIRST_ITEM_WRAPPER_SX}>
             <BreadcrumbItem
+              labels={labels}
               item={item}
               position={index}
               breadcrumbsSize={items.length}
@@ -69,10 +71,15 @@ const BreadcrumbList: FC<BreadcrumbListProps> = ({
   const [firstEntry, ...restEntries] = visibleItemsWithIndex;
 
   return (
-    <Breadcrumbs ref={containerRef} separator={separator} aria-label="breadcrumb" sx={sx.breadcrumbs}>
+    <Breadcrumbs
+      ref={containerRef}
+      separator={separator}
+      aria-label={labels?.breadcrumb ?? "Breadcrumb"}
+      sx={sx.breadcrumbs}>
       {/* First item + favorite slot grouped so MUI does not insert a separator between them */}
       <Box key={firstEntry.item.id} sx={FIRST_ITEM_WRAPPER_SX}>
         <BreadcrumbItem
+          labels={labels}
           item={firstEntry.item}
           position={firstEntry.originalIndex}
           breadcrumbsSize={items.length}
@@ -89,7 +96,7 @@ const BreadcrumbList: FC<BreadcrumbListProps> = ({
           key="collapse-button"
           sx={sx.collapseButton}
           onClick={(e) => onCollapseMenuOpen?.(e, collapsedItems)}
-          aria-label="Show hidden breadcrumb items">
+          aria-label={labels?.showHidden ?? "Show hidden breadcrumb items"}>
           ...
         </Button>
       )}
@@ -98,6 +105,7 @@ const BreadcrumbList: FC<BreadcrumbListProps> = ({
       {restEntries.map(({ item, originalIndex }) => (
         <BreadcrumbItem
           key={item.id}
+          labels={labels}
           item={item}
           position={originalIndex}
           breadcrumbsSize={items.length}

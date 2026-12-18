@@ -26,6 +26,7 @@ import {
   getLocaleDatetimePlaceholder,
   AUDIT_DATE_FIELD_NAMES,
   getLocaleDateOrder,
+  setInstallationDatePatterns,
   parseLocaleDate,
   toISODate,
   type DateOrder,
@@ -268,6 +269,37 @@ describe("dateFormatter", () => {
   describe("toISODate", () => {
     it("formats the local day as YYYY-MM-DD with padding", () => {
       expect(toISODate(new Date(2026, 0, 5, 23, 30))).toBe("2026-01-05");
+    });
+  });
+
+  describe("date patterns of the installation", () => {
+    afterEach(() => setInstallationDatePatterns(null));
+
+    it("shows, hints and reads a date as the installation's pattern says", () => {
+      setInstallationDatePatterns({ date: "dd-MM-yyyy", dateTime: "dd-MM-yyyy HH:mm:ss" });
+      const date = new Date(2015, 5, 22, 15, 4, 9);
+
+      expect(formatBrowserDate(date)).toBe("22-06-2015");
+      expect(formatBrowserDateTime(date, true)).toBe("22-06-2015 15:04:09");
+      expect(getLocaleDatePlaceholder()).toBe("dd-mm-yyyy");
+      expect(getLocaleDatetimePlaceholder()).toBe("dd-mm-yyyy hh:mm:ss");
+      expect(getLocaleDateOrder()).toBe("dmy");
+    });
+
+    it("follows an installation that writes the month first or the year first", () => {
+      setInstallationDatePatterns({ date: "MM/dd/yyyy" });
+      expect(formatBrowserDate(new Date(2015, 5, 22))).toBe("06/22/2015");
+      expect(getLocaleDateOrder()).toBe("mdy");
+
+      setInstallationDatePatterns({ date: "yyyy-MM-dd" });
+      expect(formatBrowserDate(new Date(2015, 5, 22))).toBe("2015-06-22");
+      expect(getLocaleDateOrder()).toBe("ymd");
+    });
+
+    it("goes back to the browser's format when the installation sends none", () => {
+      setInstallationDatePatterns({ date: "yyyy-MM-dd" });
+      setInstallationDatePatterns(null);
+      expect(formatBrowserDate(new Date(2015, 5, 22))).not.toBe("2015-06-22");
     });
   });
 });

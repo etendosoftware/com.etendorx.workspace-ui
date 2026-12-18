@@ -58,7 +58,7 @@ describe("isSearchSelectorDatasource", () => {
 });
 
 describe("getMinCharsHint", () => {
-  const t = () => "Type at least {{min}} characters to search";
+  const t = () => "Type at least %0 characters to search";
 
   it("fills in the minimum", () => {
     expect(getMinCharsHint(t, 3)).toBe("Type at least 3 characters to search");

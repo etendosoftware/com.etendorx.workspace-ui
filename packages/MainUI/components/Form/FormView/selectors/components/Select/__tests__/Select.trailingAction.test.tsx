@@ -65,7 +65,7 @@ describe("Select field action", () => {
 
     fireEvent.mouseEnter(trigger);
 
-    const clear = screen.getByLabelText("Clear selection");
+    const clear = screen.getByLabelText("multiselect.clearSelection");
     const action = screen.getByTestId(ACTION_TEST_ID);
     expect(clear.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

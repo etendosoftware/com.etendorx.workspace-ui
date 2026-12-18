@@ -23,7 +23,7 @@ import SearchIcon from "../../../ComponentLibrary/src/assets/icons/search.svg";
 import XIcon from "../../../ComponentLibrary/src/assets/icons/x.svg";
 import SaveIcon from "../../../ComponentLibrary/src/assets/icons/save.svg";
 import { useTranslation } from "@/hooks/useTranslation";
-import { formatClassicDate } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
+import { formatClassicDate, isDateLike } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import { useTab } from "@/hooks/useTab";
 import {
   type EntityData,
@@ -948,7 +948,7 @@ export const renderActionsCell = ({
 // Stable renderer for read-only cells
 const ReadOnlyCellRenderer = ({ renderedCellValue }: any) => {
   const displayValue =
-    typeof renderedCellValue === "string" && /^\d{4}-\d{2}-\d{2}T/.test(renderedCellValue)
+    typeof renderedCellValue === "string" && isDateLike(renderedCellValue)
       ? formatClassicDate(renderedCellValue, false) || renderedCellValue
       : renderedCellValue;
   return (

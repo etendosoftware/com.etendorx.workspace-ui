@@ -142,7 +142,7 @@ const ProcessSelectorActions = ({
           <IconButton
             onClick={handleAdd}
             className="h-8 w-8 flex-shrink-0"
-            tooltip="Add"
+            tooltip={t("dashboard.addWidget.add")}
             tooltipPosition="top"
             tabIndex={NOT_TABBABLE}
             data-testid={`IconButton__${field.id}`}>

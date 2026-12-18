@@ -82,8 +82,8 @@ component can read the real id from `useUserStore` instead; a script in this san
 3. Register it in `Custom/registry.ts`.
 4. Accept `CustomProcessComponentProps`. Every custom component receives the same props; ignore the
    ones that do not apply (`payscriptPlugin` is only meaningful to the warehouse flow).
-5. Put every user-facing string in **both** `packages/ComponentLibrary/src/locales/en.ts` and
-   `es.ts`, and read them with `useTranslation`. Do not read them from `ad_message` via `getLabel`,
+5. Put every user-facing string in `packages/ComponentLibrary/src/locales/en.ts` (and its `AD_MESSAGE`, see
+   `docs/features/translations`), and read them with `useTranslation`. Do not read them from `ad_message` via `getLabel`,
    and do not hardcode them: a label with no `ad_message` row renders as its raw key, which is
    exactly the bug the Get Middleware Token process inherited from Classic. Check whether the
    platform already has the wording (`process.popupBlocked`, `process.openLink`, …) before adding it.

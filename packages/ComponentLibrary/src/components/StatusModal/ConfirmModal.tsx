@@ -46,7 +46,8 @@ const ConfirmModal = memo(
         SaveIcon={showConfirmIcon ? TrashIcon : undefined}
         autoFocusSave
         onSave={onConfirm}
-        onCancel={onCancel}>
+        onCancel={onCancel}
+        onClose={onCancel}>
         <Box sx={sx.statusModalContainer}>
           <StatusIconBadge color={iconBackgroundColor} Icon={WarningIcon} data-testid="StatusIconBadge__confirm" />
           <Typography sx={sx.statusText}>{confirmText}</Typography>

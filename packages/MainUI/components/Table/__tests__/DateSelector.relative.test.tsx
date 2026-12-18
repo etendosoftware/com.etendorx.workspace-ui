@@ -15,6 +15,8 @@ const mockTexts: Record<string, string> = {
   "dateModal.relative.today": "Today",
   "dateModal.relative.daysAgo": "{count} days ago",
   "common.confirm": "Confirm",
+  "table.placeholders.filterBy": "Filter %0...",
+  "table.actions.openDatePickerFor": "Open date picker for %0",
 };
 const mockT = (key: string) => mockTexts[key] ?? key;
 

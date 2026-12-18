@@ -15,6 +15,8 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
+import { formatMessage } from "@/utils/formatMessage";
 import type { ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { RadioGrid } from "@workspaceui/componentlibrary/src/components";
 import type { RadioGridOption } from "@workspaceui/componentlibrary/src/components/RadioGrid";
@@ -22,6 +24,7 @@ import { useEffect } from "react";
 import { useFormContext } from "react-hook-form";
 
 const RadioSelector = ({ parameter }: { parameter: ProcessParameter }) => {
+  const { t } = useTranslation();
   const { register, setValue, watch } = useFormContext();
 
   const selectedOption = watch(parameter.dBColumnName);
@@ -64,6 +67,7 @@ const RadioSelector = ({ parameter }: { parameter: ProcessParameter }) => {
         onSelect={handleSelect}
         columns={parameter.refList.length <= 2 ? (parameter.refList.length as 1 | 2) : 3}
         name={parameter.dBColumnName}
+        getOptionAriaLabel={(label) => formatMessage(t("common.selectOption"), label)}
         className="grid-flow-col"
         data-testid="RadioGrid__e80360"
       />

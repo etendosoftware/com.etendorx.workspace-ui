@@ -1,3 +1,4 @@
+import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import { useState, useEffect } from "react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
@@ -49,7 +50,7 @@ export const TextFilter: React.FC<TextFilterProps> = ({ column, onFilterChange, 
     <div className="w-full flex items-center py-2 h-10 border-b border-baseline-10 hover:border-baseline-100 transition-colors">
       <input
         type="text"
-        placeholder={`Filter ${column.name || column.columnName}...`}
+        placeholder={formatMessage(t("table.placeholders.filterBy"), column.name || column.columnName)}
         value={inputValue}
         onChange={handleInputChange}
         className="w-full bg-transparent text-sm font-normal outline-none placeholder:text-(--ui-text-muted) placeholder:font-normal"
