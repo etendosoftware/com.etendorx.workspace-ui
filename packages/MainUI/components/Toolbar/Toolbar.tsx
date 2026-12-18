@@ -444,7 +444,8 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
       if (!selectedRecord?.id || !tab?.id) return;
       setIsSendingEmail(true);
       try {
-        const params = new URLSearchParams({
+        // The email/send endpoint reads each value as its own top-level request field.
+        const fields: Record<string, string> = {
           recordId: String(selectedRecord.id),
           tabId: tab.id,
           to: data.to,
@@ -455,19 +456,34 @@ const ToolbarCmp: React.FC<ToolbarProps> = ({
           notes: data.body ?? "",
           archive: data.archive ? "Y" : "N",
           templateId: data.templateId ?? "",
-        });
-        for (const attId of recordAttachmentIds) {
-          params.append("recordAttachmentIds", attId);
-        }
-        const formData = new FormData();
-        formData.append("params", params.toString());
-        for (const file of files) {
-          formData.append("files", file);
+        };
+        // Without uploaded files the values go as a urlencoded body: the secure web services servlet
+        // reads multipart bodies before the endpoint does, which would leave the endpoint with no fields.
+        let body: FormData | URLSearchParams;
+        if (files.length > 0) {
+          const formData = new FormData();
+          for (const [name, value] of Object.entries(fields)) {
+            formData.append(name, value);
+          }
+          for (const attId of recordAttachmentIds) {
+            formData.append("recordAttachmentId", attId);
+          }
+          // Uploaded files must be named "attachment*" to be accepted by the endpoint.
+          files.forEach((file, index) => {
+            formData.append(`attachment${index}`, file);
+          });
+          body = formData;
+        } else {
+          const urlParams = new URLSearchParams(fields);
+          for (const attId of recordAttachmentIds) {
+            urlParams.append("recordAttachmentId", attId);
+          }
+          body = urlParams;
         }
         const response = await sessionAwareFetch("/api/erp/meta/email/send", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
-          body: formData,
+          body,
           // A failure is shown in its own toast and the modal stays open.
           handlesOwnError: true,
         });
