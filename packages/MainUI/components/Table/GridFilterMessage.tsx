@@ -32,7 +32,13 @@ import {
   type FilterMessageKind,
 } from "@/utils/table/filterMessage";
 
-const LABEL_KEYS = Object.values(FILTER_MESSAGE_TEXTS);
+/** Texts of the implicit and single-record messages. The text of a link filter is only asked for when it shows. */
+const LABEL_KEYS = [
+  FILTER_MESSAGE_TEXTS.CLEAR_FILTERS,
+  FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN,
+  FILTER_MESSAGE_TEXTS.SINGLE_RECORD,
+];
+const LINK_LABEL_KEYS = [...LABEL_KEYS, FILTER_MESSAGE_TEXTS.LINK];
 const LINE_BREAK = "<br/>";
 const INFO = "info";
 
@@ -108,7 +114,10 @@ export default function GridFilterMessage({
     hasParentSelection,
   });
   const visibleKind = kind && !dismissed.includes(kind) ? kind : null;
-  const labels = useServerLabels(LABEL_KEYS, visibleKind !== null);
+  const labels = useServerLabels(
+    visibleKind === FILTER_MESSAGE.LINK ? LINK_LABEL_KEYS : LABEL_KEYS,
+    visibleKind !== null
+  );
 
   const dismiss = useCallback((closed: FilterMessageKind) => setDismissed((prev) => [...prev, closed]), []);
 

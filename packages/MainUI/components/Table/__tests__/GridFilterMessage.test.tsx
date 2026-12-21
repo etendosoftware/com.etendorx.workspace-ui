@@ -93,6 +93,19 @@ describe("GridFilterMessage", () => {
     expect(screen.queryByText(LABELS[FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN])).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["the implicit filter", {}, false],
+    ["the filter of a link", { table: { linkCriteria: { criteria: [] } } }, true],
+  ])("asks for the text of a link filter only when it shows, with %s", (_case, tabState, asksForLink) => {
+    useWindowStore.setState({ windows: { [WINDOW_IDENTIFIER]: { tabs: { [TAB_ID]: tabState } } } } as never);
+
+    renderMessage();
+
+    const askedKeys = (useServerLabels as jest.Mock).mock.calls.flatMap(([keys]) => keys);
+    expect(askedKeys).toContain(FILTER_MESSAGE_TEXTS.CLEAR_FILTERS);
+    expect(askedKeys.includes(FILTER_MESSAGE_TEXTS.LINK)).toBe(asksForLink);
+  });
+
   it("hides the message when it is closed", () => {
     renderMessage();
 
