@@ -15,6 +15,12 @@ import ProviderIconButtons from "../../SSO/ProviderIconButtons";
 import BrandLogo from "../../Branding/BrandLogo";
 import { NO_LOGIN_BRANDING } from "@/utils/branding/loginBranding";
 
+/** How long a login error stays on screen, with a bar that empties meanwhile. */
+const ERROR_DISPLAY_MS = 7000;
+const PROGRESS_INTERVAL_MS = 50;
+const FULL_PROGRESS = 100;
+const PROGRESS_STEPS = ERROR_DISPLAY_MS / PROGRESS_INTERVAL_MS;
+
 export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }: LoginProps) {
   const { config, startAuth0, startMiddleware } = useSSO({ autoCallback: true });
   const [username, setUsername] = useState("");
@@ -29,39 +35,36 @@ export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }:
   const setLoginErrorText = useUserStore((s) => s.setLoginErrorText);
   const setLoginErrorDescription = useUserStore((s) => s.setLoginErrorDescription);
 
+  const dismissLoginError = useCallback(() => {
+    setShowErrorMessage(false);
+    setLoginErrorText("");
+    setLoginErrorDescription("");
+  }, [setLoginErrorText, setLoginErrorDescription]);
+
   useEffect(() => {
-    if (loginErrorText) {
-      setShowErrorMessage(true);
-      setProgressWidth(100);
-
-      const totalDuration = 7000; // 7 seconds
-      const updateInterval = 50; // Update every 50ms
-      const decrementValue = (100 / totalDuration) * updateInterval;
-
-      const timer = setInterval(() => {
-        setProgressWidth((prevWidth) => {
-          const newWidth = prevWidth - decrementValue;
-
-          if (newWidth <= 0) {
-            clearInterval(timer);
-            setShowErrorMessage(false);
-            setLoginErrorText("");
-            setLoginErrorDescription("");
-            return 0;
-          }
-
-          return newWidth;
-        });
-      }, updateInterval);
-
-      return () => {
-        clearInterval(timer);
-        setShowErrorMessage(false);
-        setLoginErrorText("");
-        setLoginErrorDescription("");
-      };
+    if (!loginErrorText) {
+      return;
     }
-  }, [loginErrorText, setLoginErrorText, setLoginErrorDescription]);
+    setShowErrorMessage(true);
+    setProgressWidth(FULL_PROGRESS);
+
+    // The steps are counted here, not in a state updater: React may run an updater while rendering, and the store
+    // must not change during a render.
+    let remainingSteps = PROGRESS_STEPS;
+    const timer = setInterval(() => {
+      remainingSteps -= 1;
+      setProgressWidth((remainingSteps / PROGRESS_STEPS) * FULL_PROGRESS);
+      if (remainingSteps === 0) {
+        clearInterval(timer);
+        dismissLoginError();
+      }
+    }, PROGRESS_INTERVAL_MS);
+
+    return () => {
+      clearInterval(timer);
+      dismissLoginError();
+    };
+  }, [loginErrorText, dismissLoginError]);
 
   const handleUsernameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setUsername(e.currentTarget.value),

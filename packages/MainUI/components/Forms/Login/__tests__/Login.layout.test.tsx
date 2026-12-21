@@ -33,6 +33,10 @@ jest.mock("@/components/SSO/ProviderIconButtons", () => ({
 }));
 
 const ERROR_TEXT = "Login failed";
+const ERROR_DISPLAY_MS = 7000;
+
+const showLoginError = () =>
+  act(() => useUserStore.setState({ loginErrorText: ERROR_TEXT, loginErrorDescription: "Wrong password" }));
 
 describe("Login layout", () => {
   afterEach(() => {
@@ -41,10 +45,36 @@ describe("Login layout", () => {
 
   it("hangs the error below the card, so the card does not move when it appears", () => {
     render(<Login title="Etendo" onSubmit={jest.fn()} />);
-    act(() => useUserStore.setState({ loginErrorText: ERROR_TEXT, loginErrorDescription: "Wrong password" }));
+    showLoginError();
 
     const error = screen.getByText(ERROR_TEXT).parentElement as HTMLElement;
     expect(error).toHaveClass("absolute", "top-full");
     expect(screen.getByTestId("Login__cardAnchor")).toContainElement(error);
+  });
+
+  it("hides the error after its time and clears it from the store without updating the store while rendering", () => {
+    jest.useFakeTimers();
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      render(<Login title="Etendo" onSubmit={jest.fn()} />);
+      showLoginError();
+      expect(screen.getByText(ERROR_TEXT)).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(ERROR_DISPLAY_MS);
+      });
+
+      expect(screen.queryByText(ERROR_TEXT)).not.toBeInTheDocument();
+      expect(useUserStore.getState()).toMatchObject({ loginErrorText: "", loginErrorDescription: "" });
+      expect(consoleError).not.toHaveBeenCalledWith(
+        expect.stringContaining("Cannot update a component"),
+        expect.anything(),
+        expect.anything(),
+        expect.anything()
+      );
+    } finally {
+      consoleError.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });
