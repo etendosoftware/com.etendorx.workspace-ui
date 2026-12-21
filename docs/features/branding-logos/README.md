@@ -5,7 +5,7 @@ The New UI shows the logos an installation configures in Classic, without a diff
 
 | Logo | Classic field | Where the New UI shows it | Fallback |
 | --- | --- | --- | --- |
-| Company login logo | _System Info_ → Your Company Login Image (`ad_system_info.your_company_login_image`) | Login page, card header, instead of the Etendo icon and title. Links to _Your Company URL_ when set | Etendo icon and title |
+| Company login logo | _System Info_ → Your Company Login Image (`ad_system_info.your_company_login_image`) | Login page, card header, centered, instead of the Etendo icon and title (which stay on the left when there is no logo or it fails to load). Links to _Your Company URL_ when set | Etendo icon and title |
 | IT service login logo | _System Info_ → Your IT Service Login Image (`ad_system_info.your_it_service_login_image`) | Login page, below the form, above the version. Links to _Support Contact_ when set | Nothing |
 | Company menu logo | _Client Info_ → Your Company Menu Image (`ad_clientinfo.your_company_menu_image`) of the session client, else the _System Info_ one | Sidebar header, instead of the Etendo icon and title | Etendo icon and title |
 

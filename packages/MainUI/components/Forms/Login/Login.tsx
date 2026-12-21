@@ -21,6 +21,9 @@ const PROGRESS_INTERVAL_MS = 50;
 const FULL_PROGRESS = 100;
 const PROGRESS_STEPS = ERROR_DISPLAY_MS / PROGRESS_INTERVAL_MS;
 
+/** Header of the card: a configured logo is centered; the Etendo logo and title stay on the left, as before. */
+const getHeaderAlignmentClass = (showsCompanyLogo: boolean) => (showsCompanyLogo ? "justify-center" : "");
+
 export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }: LoginProps) {
   const { config, startAuth0, startMiddleware } = useSSO({ autoCallback: true });
   const [username, setUsername] = useState("");
@@ -29,6 +32,8 @@ export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }:
   const [showErrorMessage, setShowErrorMessage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { t } = useTranslation();
+  const [failedCompanyLogoUrl, setFailedCompanyLogoUrl] = useState<string | null>(null);
+  const showsCompanyLogo = Boolean(branding.companyLogoUrl) && branding.companyLogoUrl !== failedCompanyLogoUrl;
 
   const loginErrorText = useUserStore((s) => s.loginErrorText);
   const loginErrorDescription = useUserStore((s) => s.loginErrorDescription);
@@ -95,12 +100,15 @@ export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }:
       {/* Only the card is centered: the error hangs below it, so showing it does not move the card. */}
       <div className="relative" data-testid="Login__cardAnchor">
         <div className="w-100 bg-(--color-baseline-0) border border-(--color-transparent-neutral-10) rounded-xl overflow-hidden shadow-[0px_4px_10px_0px_var(--color-transparent-neutral-10)]">
-          <div className="h-14 flex items-center gap-2 px-6 bg-(--color-baseline-10) border-b border-(--color-transparent-neutral-10)">
+          <div
+            className={`h-14 flex items-center gap-2 px-6 bg-(--color-baseline-10) border-b border-(--color-transparent-neutral-10) ${getHeaderAlignmentClass(showsCompanyLogo)}`}
+            data-testid="Login__header">
             <BrandLogo
               src={branding.companyLogoUrl}
               href={branding.companyLinkUrl}
               alt={t("login.companyLogo")}
               className="h-10"
+              onLoadError={() => setFailedCompanyLogoUrl(branding.companyLogoUrl)}
               fallback={
                 <>
                   <div className="logo h-8 w-8" />

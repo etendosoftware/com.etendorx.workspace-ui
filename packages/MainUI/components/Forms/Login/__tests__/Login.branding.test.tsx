@@ -15,7 +15,7 @@
  *************************************************************************
  */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import Login from "../Login";
 import { NO_LOGIN_BRANDING } from "@/utils/branding/loginBranding";
 
@@ -36,6 +36,11 @@ const TITLE = "Etendo";
 const COMPANY_LOGO = "/api/auth/login-logo?logo=company&v=1";
 const IT_SERVICE_LOGO = "/api/auth/login-logo?logo=itService&v=2";
 const COMPANY_LINK = "https://www.example.com";
+
+const CENTERED = "justify-center";
+const COMPANY_LOGO_ONLY = { ...NO_LOGIN_BRANDING, companyLogoUrl: COMPANY_LOGO };
+
+const header = () => screen.getByTestId("Login__header");
 
 const renderLogin = (branding = NO_LOGIN_BRANDING) =>
   render(<Login title={TITLE} onSubmit={jest.fn()} branding={branding} />);
@@ -65,5 +70,26 @@ describe("Login logos", () => {
     render(<Login title={TITLE} onSubmit={jest.fn()} />);
 
     expect(screen.getByText(TITLE)).toBeInTheDocument();
+  });
+
+  it("centers the company logo in the header", () => {
+    renderLogin(COMPANY_LOGO_ONLY);
+
+    expect(header()).toHaveClass(CENTERED);
+  });
+
+  it("keeps the Etendo logo and title on the left when no logo is configured", () => {
+    renderLogin();
+
+    expect(header()).not.toHaveClass(CENTERED);
+  });
+
+  it("keeps the Etendo logo and title on the left when the company logo cannot be loaded", () => {
+    renderLogin(COMPANY_LOGO_ONLY);
+
+    fireEvent.error(screen.getByRole("img", { name: "login.companyLogo" }));
+
+    expect(screen.getByText(TITLE)).toBeInTheDocument();
+    expect(header()).not.toHaveClass(CENTERED);
   });
 });
