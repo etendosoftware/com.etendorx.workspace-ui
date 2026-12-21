@@ -61,8 +61,10 @@ export const TextAreaInput = ({
       focus:border-(--ui-field-focus-border) focus:text-(--ui-field-focus-fg) focus:bg-(--ui-field-focus-bg) focus:outline-none
       hover:border-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10)`;
 
+    // The box around a disabled field ignores the pointer, but the text must keep receiving the wheel:
+    // a long read-only content (a process log) could not be scrolled otherwise.
     const disabledStyles =
-      "bg-transparent rounded-t-lg cursor-not-allowed border-b-2 border-dotted border-(--color-transparent-neutral-40)";
+      "bg-transparent rounded-t-lg cursor-not-allowed border-b-2 border-dotted border-(--color-transparent-neutral-40) pointer-events-auto";
     return isDisabled ? `${baseClasses} ${disabledStyles}` : baseClasses;
   }, [leftIcon, showClearButton, rightIcon, isDisabled]);
 
