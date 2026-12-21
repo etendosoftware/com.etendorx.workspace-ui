@@ -2,6 +2,7 @@ import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FieldType } from "@workspaceui/api-client/src/api/types";
+import { setInstallationDatePatterns } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 
 import { CellEditorFactory } from "../CellEditors/CellEditorFactory";
@@ -11,6 +12,8 @@ import { DateCellEditor } from "../CellEditors/DateCellEditor";
 import { BooleanCellEditor } from "../CellEditors/BooleanCellEditor";
 import {
   NumericCellEditor,
+  formatNumberForInput,
+  formatQuantityForInput,
   getDecimalSeparator,
   isIncompleteNumber,
   normalizeNumericInput,
@@ -452,9 +455,38 @@ describe("Cell Editor Components", () => {
       const inputs = screen.getAllByDisplayValue("");
       const input = inputs.find((i) => i.getAttribute("type") === "text");
       if (!input) throw new Error("Visible input not found");
-      await user.type(input, "2023-12-25");
+      // Typed in the pattern of the installation, saved as the ISO date Classic expects
+      setInstallationDatePatterns({ date: "dd-MM-yyyy", dateTime: "dd-MM-yyyy HH:mm:ss" });
+      await user.type(input, "25-12-2023{Enter}");
+      setInstallationDatePatterns(null);
 
-      expect(mockOnChange).toHaveBeenCalledWith(expect.stringContaining("2023-12-25"));
+      expect(mockOnChange).toHaveBeenCalledWith("2023-12-25");
+    });
+
+    it("should not save the row when Enter is pressed on a text that is not a date", async () => {
+      const user = userEvent.setup();
+      const field = createMockField({ type: FieldType.DATE });
+
+      render(
+        <DateCellEditor
+          value="2009-01-15"
+          onChange={mockOnChange}
+          onBlur={mockOnBlur}
+          field={field}
+          hasError={false}
+          disabled={false}
+        />
+      );
+
+      const input = screen
+        .getAllByDisplayValue(/2009/)
+        .find((i) => i.getAttribute("type") === "text") as HTMLInputElement;
+      await user.clear(input);
+      await user.type(input, "99-99-2009{Enter}");
+
+      // The error stays on the cell and nothing is sent: the row keeps being edited with its previous value
+      expect(mockOnChange).not.toHaveBeenCalled();
+      expect(screen.getByText(/invalid date/i)).toBeInTheDocument();
     });
 
     it("should handle invalid date values gracefully", () => {
@@ -882,16 +914,70 @@ describe("Cell Editor Components", () => {
     });
   });
 
+  describe("formatQuantityForInput", () => {
+    it("keeps up to 3 decimals and the decimal symbol the user types", () => {
+      expect(formatQuantityForInput(5)).toBe("5.00");
+      expect(formatQuantityForInput(1.2345)).toBe("1.235");
+      const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+      try {
+        expect(formatQuantityForInput(1234.5)).toBe("1234,50");
+        // What the cell shows can be parsed back with the same symbol
+        expect(Number(normalizeNumericInput(formatQuantityForInput(1.125), getDecimalSeparator()))).toBe(1.125);
+      } finally {
+        languages.mockRestore();
+      }
+    });
+  });
+
+  describe("formatNumberForInput", () => {
+    it("shows the decimal symbol of the regional settings, so the value is not read as thousands", () => {
+      expect(formatNumberForInput(22.77)).toBe("22.77");
+      const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+      try {
+        expect(formatNumberForInput(22.77)).toBe("22,77");
+        expect(formatNumberForInput("5")).toBe("5");
+        expect(Number(normalizeNumericInput(formatNumberForInput(22.77), getDecimalSeparator()))).toBe(22.77);
+      } finally {
+        languages.mockRestore();
+      }
+    });
+  });
+
+  describe("the text kept after a blur", () => {
+    it("keeps a decimal readable with the regional symbol", async () => {
+      const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+      try {
+        const user = userEvent.setup();
+        render(
+          <NumericCellEditor
+            {...({ value: null, onChange: jest.fn(), onBlur: jest.fn(), field: { type: "number" } } as any)}
+          />
+        );
+        const input = screen.getByRole("textbox");
+        await user.type(input, "22,77");
+        await user.tab();
+        expect(input).toHaveValue("22,77");
+      } finally {
+        languages.mockRestore();
+      }
+    });
+  });
+
   describe("normalizeNumericInput", () => {
-    it("reads a comma as the decimal separator in languages that use it", () => {
-      const separator = getDecimalSeparator("es_ES");
-      expect(separator).toBe(",");
-      expect(Number(normalizeNumericInput("1,5", separator))).toBe(1.5);
-      expect(Number(normalizeNumericInput("1.234,56", separator))).toBe(1234.56);
+    it("reads a comma as the decimal separator in the regional settings that use it", () => {
+      const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+      try {
+        const separator = getDecimalSeparator();
+        expect(separator).toBe(",");
+        expect(Number(normalizeNumericInput("1,5", separator))).toBe(1.5);
+        expect(Number(normalizeNumericInput("1.234,56", separator))).toBe(1234.56);
+      } finally {
+        languages.mockRestore();
+      }
     });
 
-    it("drops comma thousand separators in dot-decimal languages", () => {
-      const separator = getDecimalSeparator("en_US");
+    it("drops comma thousand separators in dot-decimal regional settings", () => {
+      const separator = getDecimalSeparator();
       expect(separator).toBe(".");
       expect(Number(normalizeNumericInput("1,234.5", separator))).toBe(1234.5);
     });

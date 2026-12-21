@@ -36,6 +36,8 @@ import {
 import { useWindowStore } from "@/stores/windowStore";
 import { logger } from "@/utils/logger";
 import { getUserPinnedColumns, hasUserPinnedColumns, withFixedPinnedColumns } from "@/utils/table/columnState";
+import { isDefaultSortingActive } from "@/utils/table/defaultOrderBy";
+import type { GroupingSort } from "@/utils/table/grouping";
 import type { TableState } from "@/utils/window/constants";
 import { getWindowIdFromIdentifier } from "@/utils/window/utils";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
@@ -50,8 +52,13 @@ export interface ColumnConfiguration {
   sizing?: MRT_ColumnSizingState;
   /** Columns the user pinned (never the fixed ones); absent when none was pinned. */
   pinning?: MRT_ColumnPinningState;
-  /** Sorted columns (classic view state `sort`); absent when the grid is not sorted. */
+  /** Columns the user sorted by (classic view state `sort`); absent while the grid keeps its default sort. */
   sorting?: MRT_SortingState;
+  /**
+   * Marks `sorting` as chosen by the user. Configurations stored before this mark may hold the default sort of
+   * an older version as if the user had chosen it, so their sorting is ignored.
+   */
+  userSorted?: true;
 }
 
 /** Delay before a change is stored, so a burst of changes (dragging, several clicks) makes a single request. */
@@ -66,8 +73,16 @@ const preloadedConfigurations = createPreloadCache<WindowGridConfiguration<Colum
 
 const getTabKey = (windowIdentifier: string, tabId: string) => `${windowIdentifier}_${tabId}`;
 
-/** Builds the stored configuration of a tab from its table state, omitting the parts left at their defaults. */
-export const buildColumnConfiguration = (table: TableState): ColumnConfiguration => {
+/**
+ * Builds the stored configuration of a tab from its table state, omitting the parts left at their defaults.
+ *
+ * @param table - Table state of the tab
+ * @param defaultSorts - Default sorts of the tab: the grid shows them in its state, but the user did not choose them
+ */
+export const buildColumnConfiguration = (
+  table: TableState,
+  defaultSorts: readonly GroupingSort[]
+): ColumnConfiguration => {
   const sizing = table.sizing ?? {};
   const pinning = table.pinning ?? {};
   const sorting = table.sorting ?? [];
@@ -77,7 +92,7 @@ export const buildColumnConfiguration = (table: TableState): ColumnConfiguration
     order: table.order,
     ...(Object.keys(sizing).length > 0 && { sizing }),
     ...(hasUserPinnedColumns(pinning) && { pinning: getUserPinnedColumns(pinning) }),
-    ...(sorting.length > 0 && { sorting }),
+    ...(!isDefaultSortingActive(sorting, defaultSorts) && { sorting, userSorted: true as const }),
   };
 };
 
@@ -93,10 +108,22 @@ export const toColumnTableState = (configuration: ColumnConfiguration): Partial<
   ...(configuration.sorting && { sorting: configuration.sorting }),
 });
 
-const fetchWindowConfiguration = async (windowIdentifier: string) => {
+/** Drops the sorting of a configuration stored without the `userSorted` mark, keeping the rest of it. */
+const withoutUnmarkedSorting = (configuration: ColumnConfiguration): ColumnConfiguration => {
+  if (configuration.userSorted) {
+    return configuration;
+  }
+  const { sorting: _sorting, ...columns } = configuration;
+  return columns;
+};
+
+const fetchWindowConfiguration = async (
+  windowIdentifier: string
+): Promise<WindowGridConfiguration<ColumnConfiguration>> => {
   try {
     const response = await fetchGridConfiguration<ColumnConfiguration>(getWindowIdFromIdentifier(windowIdentifier));
-    return response.configuration ?? {};
+    const tabs = Object.entries(response.configuration ?? {});
+    return Object.fromEntries(tabs.map(([tabId, configuration]) => [tabId, withoutUnmarkedSorting(configuration)]));
   } catch (error) {
     logger.warn("[gridConfiguration] Failed to load the grid configuration:", error);
     return {};
@@ -189,24 +216,32 @@ const storeTabConfiguration = async (
   }
 };
 
-const flushSave = (windowIdentifier: string, tabId: string) => {
+const flushSave = (windowIdentifier: string, tabId: string, defaultSorts: readonly GroupingSort[]) => {
   pendingSaves.delete(getTabKey(windowIdentifier, tabId));
   const table = useWindowStore.getState().windows[windowIdentifier]?.tabs[tabId]?.table;
   if (!table) return;
-  storeTabConfiguration(windowIdentifier, tabId, buildColumnConfiguration(table));
+  storeTabConfiguration(windowIdentifier, tabId, buildColumnConfiguration(table, defaultSorts));
 };
 
 /**
  * Stores the current column configuration of a tab after the user changed it. Debounced per tab:
  * the request reads the store when it runs, so it always sends the latest state.
+ *
+ * @param windowIdentifier - Window instance of the tab
+ * @param tabId - Tab the user changed
+ * @param defaultSorts - Default sorts of the tab, which are not stored
  */
-export const scheduleGridConfigurationSave = (windowIdentifier: string, tabId: string): void => {
+export const scheduleGridConfigurationSave = (
+  windowIdentifier: string,
+  tabId: string,
+  defaultSorts: readonly GroupingSort[]
+): void => {
   preloadedConfigurations.clear();
   const key = getTabKey(windowIdentifier, tabId);
   cancelPendingSave(key);
   pendingSaves.set(
     key,
-    setTimeout(() => flushSave(windowIdentifier, tabId), GRID_CONFIGURATION_SAVE_DELAY_MS)
+    setTimeout(() => flushSave(windowIdentifier, tabId, defaultSorts), GRID_CONFIGURATION_SAVE_DELAY_MS)
   );
 };
 

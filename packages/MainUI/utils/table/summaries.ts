@@ -153,28 +153,27 @@ export function computeClientSummaries(
  * @param type - The summary function
  * @param value - The summary value
  * @param column - The summarized column (its type, reference and value format)
- * @param language - The user's language
+ * @param _language - Not used: numbers follow the user's regional settings, as every other number of the UI
  * @returns The text to show
  */
 export function formatSummaryValue(
   type: SummaryType,
   value: number | string | null | undefined,
   column: { type?: string; column?: Record<string, string> },
-  language: string | null | undefined
+  _language: string | null | undefined
 ): string {
   if (value === null || value === undefined || value === "") {
     return "";
   }
-  const locale = language ?? undefined;
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) {
     return String(value);
   }
   if (type === "count") {
-    return formatNumber(numeric, locale, FIELD_REFERENCE_CODES.INTEGER.id);
+    return formatNumber(numeric, FIELD_REFERENCE_CODES.INTEGER.id);
   }
   if (isNumericSummaryColumn(column)) {
-    return formatNumber(numeric, locale, column.column?.reference, column.column?.valueFormat);
+    return formatNumber(numeric, column.column?.reference, column.column?.valueFormat);
   }
   return String(value);
 }

@@ -1,3 +1,4 @@
+import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import { useCallback, useMemo } from "react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
@@ -126,7 +127,7 @@ export const ColumnFilter: React.FC<ColumnFilterProps> = ({
         characteristicsContext={characteristicsContext}
         appliedOptions={filterState?.selectedOptions ?? []}
         onSelectionChange={(_selectedIds, selectedOptions) => onFilterChange(selectedOptions ?? [])}
-        placeholder={`Filter ${column.name || column.columnName}...`}
+        placeholder={formatMessage(t("table.placeholders.filterBy"), column.name || column.columnName)}
         data-testid="TreeColumnFilter__characteristics"
       />
     );
@@ -143,7 +144,7 @@ export const ColumnFilter: React.FC<ColumnFilterProps> = ({
         onLoadMore={handleLoadMore}
         loading={filterState?.loading || false}
         hasMore={filterState?.hasMore || false}
-        placeholder={`Filter ${column.name || column.columnName}...`}
+        placeholder={formatMessage(t("table.placeholders.filterBy"), column.name || column.columnName)}
         filterState={filterState}
         data-testid="TreeColumnFilter__a8fea9"
       />
@@ -160,7 +161,7 @@ export const ColumnFilter: React.FC<ColumnFilterProps> = ({
       onLoadMore={!isBooleanColumn ? handleLoadMore : undefined}
       loading={filterState?.loading || false}
       hasMore={filterState?.hasMore || false}
-      placeholder={`Filter ${column.name || column.columnName}...`}
+      placeholder={formatMessage(t("table.placeholders.filterBy"), column.name || column.columnName)}
       maxHeight={200}
       data-testid="MultiSelect__a8fea9"
       enableTextFilterLogic={true}

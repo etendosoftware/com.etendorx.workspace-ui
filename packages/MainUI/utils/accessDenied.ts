@@ -56,7 +56,8 @@ const asDatasourceError = (error: unknown): DatasourceErrorShape | undefined => 
   return error as DatasourceErrorShape;
 };
 
-const extractDatasourceErrorMessage = (error: unknown): string | undefined => {
+/** The message of the server in a datasource failure, if it sent one. */
+export const extractDatasourceErrorMessage = (error: unknown): string | undefined => {
   const candidate = asDatasourceError(error);
   if (!candidate) {
     return undefined;

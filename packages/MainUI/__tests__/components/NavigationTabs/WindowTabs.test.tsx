@@ -414,6 +414,19 @@ describe("WindowTabs", () => {
     expect(mockSetWindowActive).toHaveBeenCalledWith({ windowIdentifier: "window-id" });
   });
 
+  it("closes the window menu after a window is picked", () => {
+    mockUseTabs.mockReturnValue({
+      ...mockUseTabs(),
+      showRightMenuButton: true,
+    });
+
+    render(<WindowTabs />);
+    fireEvent.click(screen.getByTestId("ChevronsRightIcon__c8117d").closest("button") as HTMLElement);
+    fireEvent.click(screen.getByTestId("SelectMenuItem"));
+
+    expect(screen.queryByTestId("MenuTabs__c8117d")).not.toBeInTheDocument();
+  });
+
   it("renders no separators between tabs", () => {
     setWindowStoreState({
       w1: {

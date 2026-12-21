@@ -16,6 +16,7 @@
  */
 
 import type React from "react";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface EditingStateIndicatorProps {
   isEditing: boolean;
@@ -36,15 +37,16 @@ export const EditingStateIndicator: React.FC<EditingStateIndicatorProps> = ({
   errorCount = 0,
   className = "",
 }) => {
+  const { t } = useTranslation();
   if (!isEditing) {
     return null;
   }
 
   if (isSaving) {
     return (
-      <div className={`editing-state-indicator saving ${className}`} title="Saving...">
+      <div className={`editing-state-indicator saving ${className}`} title={t("form.saving")}>
         <div className="inline-edit-saving-spinner" />
-        <span className="state-text">Saving...</span>
+        <span className="state-text">{t("form.saving")}</span>
       </div>
     );
   }
@@ -61,9 +63,9 @@ export const EditingStateIndicator: React.FC<EditingStateIndicatorProps> = ({
   }
 
   return (
-    <div className={`editing-state-indicator editing ${className}`} title="Editing">
+    <div className={`editing-state-indicator editing ${className}`} title={t("table.editingState.editing")}>
       <div className="editing-icon">✎</div>
-      <span className="state-text">Editing</span>
+      <span className="state-text">{t("table.editingState.editing")}</span>
     </div>
   );
 };

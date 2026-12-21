@@ -16,7 +16,6 @@
  */
 
 import type en from "./en";
-import type es from "./es";
 
 type Primitive = string;
 
@@ -26,12 +25,16 @@ export type NestedKeyOf<T> = T extends Primitive
       [K in keyof T & (string | number)]: T[K] extends Primitive ? K : K | `${K}.${NestedKeyOf<T[K]>}`;
     }[keyof T & (string | number)];
 
-export type TranslationKeys = NestedKeyOf<typeof en | typeof es>;
+export type TranslationKeys = NestedKeyOf<typeof en>;
 
 export type Language = "en_US" | "es_ES";
 
+/**
+ * The catalog of the code only has the base text (English). The text in any other language is the backend message of
+ * that language (`AD_MESSAGE_TRL`), as in Classic.
+ */
 export type Translations = {
-  [key in Language]: typeof en | typeof es;
+  en_US: typeof en;
 };
 
 export type TranslateFunction = <K extends NestedKeyOf<TranslationKeys>>(key: K) => string;

@@ -18,6 +18,7 @@
 import { render, screen } from "@testing-library/react";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { TextInput } from "../TextInput";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
 import { CLEAR_ICON_VISIBILITY_CLASSES, FIELD_BOX_GROUP_CLASS } from "@/utils/form/focus";
 
 const FIELD = { id: "f1", name: "Description", isMandatory: false } as unknown as Field;
@@ -53,5 +54,16 @@ describe("TextInput", () => {
 
     expect(screen.getByRole("button")).toHaveClass(...CLEAR_ICON_VISIBILITY_CLASSES.split(" "));
     expect(screen.getByLabelText(FIELD.name).parentElement).toHaveClass(FIELD_BOX_GROUP_CLASS);
+  });
+
+  it.each([
+    ["marks a read-only text, which cannot be scrolled", { readOnly: true }, true],
+    ["marks a disabled text", { disabled: true }, true],
+    ["does not mark an editable text", {}, false],
+    ["never marks a hidden password", { disabled: true, type: "password" }, false],
+  ])("%s", (_case, props, isMarked) => {
+    render(<TextInput field={FIELD} value="A long description" onChange={jest.fn()} {...props} />);
+
+    expect(screen.getByLabelText(FIELD.name).hasAttribute(FULL_TEXT_ATTRIBUTE)).toBe(isMarked);
   });
 });

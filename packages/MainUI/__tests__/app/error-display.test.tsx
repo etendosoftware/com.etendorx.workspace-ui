@@ -51,6 +51,7 @@ jest.mock("@/hooks/useTranslation", () => ({
     t: (key: string) => {
       const translations: Record<string, string> = {
         "errors.internalServerError.retry": "Retry",
+        "errors.tableError.title": "Error",
         "navigation.common.home": "Go Home",
       };
       return translations[key] || key;

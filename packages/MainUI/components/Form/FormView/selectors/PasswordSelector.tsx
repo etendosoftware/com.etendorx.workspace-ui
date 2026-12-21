@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import { useState } from "react";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { TextInput } from "./components/TextInput";
@@ -23,7 +24,7 @@ import { PASSWORD_PLACEHOLDER } from "@/utils/form/constants";
 import { NOT_TABBABLE } from "@/utils/form/focus";
 import { IDLE_ICON_COLOR } from "@/utils/form/activeFieldColors";
 
-const EyeIcon = ({ open }: { open: boolean }): React.ReactElement => (
+const EyeIcon = ({ open, label }: { open: boolean; label: string }): React.ReactElement => (
   <svg
     width="16"
     height="16"
@@ -32,8 +33,8 @@ const EyeIcon = ({ open }: { open: boolean }): React.ReactElement => (
     stroke="currentColor"
     strokeWidth="2"
     role="img"
-    aria-label={open ? "Hide password" : "Show password"}>
-    <title>{open ? "Hide password" : "Show password"}</title>
+    aria-label={label}>
+    <title>{label}</title>
     {open ? (
       <>
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -55,6 +56,7 @@ interface PasswordSelectorProps extends React.ComponentProps<typeof TextInput> {
 }
 
 export const PasswordSelector = ({ field, showToggle = true }: PasswordSelectorProps): React.ReactElement => {
+  const { t } = useTranslation();
   const { register, setValue } = useFormContext<FieldValues>();
   const fieldName = field.hqlName;
   const currentValue = useWatch({ name: fieldName });
@@ -74,7 +76,11 @@ export const PasswordSelector = ({ field, showToggle = true }: PasswordSelectorP
         onClick={() => setShowPassword((prev) => !prev)}
         tabIndex={NOT_TABBABLE}
         className={`absolute right-3 top-1/2 -translate-y-1/2 p-1 ${IDLE_ICON_COLOR} hover:text-(--ui-text) transition-colors z-10`}>
-        <EyeIcon open={showPassword} data-testid="EyeIcon__1b1414" />
+        <EyeIcon
+          open={showPassword}
+          label={showPassword ? t("navigation.profile.hidePassword") : t("navigation.profile.showPassword")}
+          data-testid="EyeIcon__1b1414"
+        />
       </button>
     ) : null;
 

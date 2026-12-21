@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { getRegionalDecimalSeparator, getRegionalGroupingSeparator } from "@/utils/regionalFormat";
 import type { OBFormat } from "./types";
 
 /** Fallbacks used when the locale cannot be resolved. */
@@ -38,25 +39,14 @@ export function toLocale(language?: string | null): string {
   return language ? language.replace("_", "-") : FALLBACK_LOCALE;
 }
 
-/** Reads a separator of the given part type from the locale's number format. */
-function readSeparator(locale: string, type: "decimal" | "group", fallback: string): string {
-  try {
-    const parts = new Intl.NumberFormat(locale).formatToParts(12345.6);
-    return parts.find((part) => part.type === type)?.value ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 /**
- * Builds the `OB.Format` namespace, deriving the decimal and grouping symbols
- * from the current language via `Intl.NumberFormat`.
+ * Builds the `OB.Format` namespace, deriving the decimal and grouping symbols from the regional settings of the
+ * browser, the same ones every number of the interface uses (the language of the session does not take part).
  */
-export function createFormat(language?: string | null): OBFormat {
-  const locale = toLocale(language);
+export function createFormat(): OBFormat {
   return {
-    defaultDecimalSymbol: readSeparator(locale, "decimal", FALLBACK_DECIMAL_SYMBOL),
-    defaultGroupingSymbol: readSeparator(locale, "group", FALLBACK_GROUPING_SYMBOL),
+    defaultDecimalSymbol: getRegionalDecimalSeparator() || FALLBACK_DECIMAL_SYMBOL,
+    defaultGroupingSymbol: getRegionalGroupingSeparator() || FALLBACK_GROUPING_SYMBOL,
     defaultGroupingSize: DEFAULT_GROUPING_SIZE,
     defaultNumericMask: DEFAULT_NUMERIC_MASK,
   };

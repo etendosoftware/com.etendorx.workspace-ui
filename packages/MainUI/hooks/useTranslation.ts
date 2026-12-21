@@ -17,16 +17,29 @@
 
 import type { TranslateFunction } from "./types";
 import { useCallback } from "react";
-import translations, { DEFAULT_LANGUAGE } from "@workspaceui/componentlibrary/src/locales";
+import translations from "@workspaceui/componentlibrary/src/locales";
 import { useLanguage } from "../contexts/language";
+import { toMessageKey } from "../utils/messageKey";
 
-export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
-  const { language } = useLanguage();
+export const useTranslation = () => {
+  const { getLabel } = useLanguage();
 
   const t = useCallback<TranslateFunction>(
     (key) => {
+      // Like in Classic, the text is the backend message (AD_MESSAGE) in the language of the user, which is the base
+      // one when the language has no translation (AD_MESSAGE_TRL). The catalog of the code only has the base text and
+      // stands in while the backend texts are not loaded. Without a language provider (isolated renders) there is no
+      // backend dictionary
+      if (getLabel) {
+        const messageKey = toMessageKey(key);
+        const backendText = getLabel(messageKey);
+        if (backendText !== messageKey) {
+          return backendText;
+        }
+      }
+
       const keys = key.split(".");
-      let value: unknown = translations[language ?? defaultLanguage ?? DEFAULT_LANGUAGE];
+      let value: unknown = translations.en_US;
 
       for (const k of keys) {
         if (typeof value !== "object" || value === null || !(k in value)) {
@@ -41,7 +54,7 @@ export const useTranslation = (defaultLanguage = DEFAULT_LANGUAGE) => {
 
       return value;
     },
-    [language, defaultLanguage]
+    [getLabel]
   );
 
   return { t };

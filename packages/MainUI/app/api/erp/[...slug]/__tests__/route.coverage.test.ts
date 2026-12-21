@@ -567,6 +567,7 @@ describe("ERP slug route coverage", () => {
         "FORMPERS123",
       ],
       ["meta/preferences", "https://localhost/api/erp/meta/preferences", ["meta", "preferences"], "PREFERENCES123"],
+      ["meta/labels", "https://localhost/api/erp/meta/labels?language=es_ES", ["meta", "labels"], "LABELS123"],
     ])("serves %s GET requests through the uncached mutation path", async (_name, url, slug, sessionId) => {
       const { getErpSessionCookie, clearErpSessionCookie } = require("../../../_utils/sessionStore");
       clearErpSessionCookie("test-token");

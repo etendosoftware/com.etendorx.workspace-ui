@@ -73,6 +73,83 @@ export const parseOBDate = (value: unknown): Date | null => {
   return parsePlainDate(stringValue) || parseISODate(stringValue) || parseGeneralDate(stringValue);
 };
 
+/**
+ * Date patterns of the installation (`dateFormat.java` and `dateTimeFormat.java` of Classic, Java notation such as
+ * `dd-MM-yyyy` and `dd-MM-yyyy HH:mm:ss`). When the server sent them they decide how a date is shown, typed and
+ * hinted, as in Classic; without them the regional settings of the browser apply.
+ */
+const installationPatterns: { date?: string; dateTime?: string } = {};
+
+/** Keeps the date patterns of the installation; a blank or missing one is forgotten, so the browser's apply. */
+export const setInstallationDatePatterns = (patterns?: { date?: string | null; dateTime?: string | null } | null) => {
+  installationPatterns.date = patterns?.date?.trim() || undefined;
+  installationPatterns.dateTime = patterns?.dateTime?.trim() || undefined;
+};
+
+/** Language of the session in BCP 47 form (`es-ES`); empty until the session has one, so the browser's applies. */
+let sessionLocale: string | undefined;
+
+/**
+ * Keeps the language of the session (`es_ES`, `en-US`). The names of months and days in the pickers follow it, not
+ * the language of the browser.
+ */
+export const setSessionLocale = (language?: string | null) => {
+  sessionLocale = language?.trim().replace("_", "-") || undefined;
+};
+
+export const getSessionLocale = (): string | undefined => sessionLocale;
+
+const safeLocale = (): string | undefined => {
+  try {
+    if (sessionLocale) Intl.DateTimeFormat.supportedLocalesOf(sessionLocale);
+    return sessionLocale;
+  } catch {
+    return undefined;
+  }
+};
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The 12 month names in the language of the session, January first. */
+export const getMonthNames = (style: "long" | "short" = "long"): string[] => {
+  const formatter = new Intl.DateTimeFormat(safeLocale(), { month: style });
+  return Array.from({ length: 12 }, (_, i) => capitalize(formatter.format(new Date(2000, i, 1)).replace(".", "")));
+};
+
+/** The 7 day names in the language of the session, Monday first (the calendars of the application start on Monday). */
+export const getWeekdayNames = (style: "long" | "short" | "narrow" = "short"): string[] => {
+  const formatter = new Intl.DateTimeFormat(safeLocale(), { weekday: style });
+  // 1 January 2024 is a Monday
+  return Array.from({ length: 7 }, (_, i) => capitalize(formatter.format(new Date(2024, 0, 1 + i)).replace(".", "")));
+};
+
+const PATTERN_TOKEN = /yyyy|yy|MM|dd|HH|hh|mm|ss/g;
+
+const applyPattern = (date: Date, pattern: string): string => {
+  const pad = (value: number, size = 2) => String(value).padStart(size, "0");
+  const hours12 = date.getHours() % 12 || 12;
+  const values: Record<string, string> = {
+    yyyy: pad(date.getFullYear(), 4),
+    yy: pad(date.getFullYear() % 100),
+    MM: pad(date.getMonth() + 1),
+    dd: pad(date.getDate()),
+    HH: pad(date.getHours()),
+    hh: pad(hours12),
+    mm: pad(date.getMinutes()),
+    ss: pad(date.getSeconds()),
+  };
+  return pattern.replace(PATTERN_TOKEN, (token) => values[token]);
+};
+
+const getInstallationPattern = (includeTime: boolean): string | undefined =>
+  includeTime ? installationPatterns.dateTime : installationPatterns.date;
+
+/** A date as the installation's pattern writes it, or null when the installation sent none. */
+export const formatWithInstallationPattern = (date: Date, includeTime = false): string | null => {
+  const pattern = getInstallationPattern(includeTime);
+  return pattern ? applyPattern(date, pattern) : null;
+};
+
 // Building an Intl.DateTimeFormat costs far more than formatting with it, and grids format every date cell
 // on every render: build each browser-locale formatter once.
 const browserFormatters: { date?: Intl.DateTimeFormat; dateTime?: Intl.DateTimeFormat } = {};
@@ -95,7 +172,8 @@ const getBrowserFormatter = (includeTime: boolean): Intl.DateTimeFormat => {
 
 /**
  * Formats a Date object using the browser's locale
- * Replicates the behavior of Etendo Classic which reads the browser locale
+ * Follows the regional settings of the browser. Etendo Classic differs: it takes the date format from the installation
+ * (`dateFormat.java` in `Openbravo.properties`), the same for every user.
  * Uses the locale-specific separator (e.g., "-" for Argentina, "." for Germany, "/" for USA)
  *
  * @param date - The Date object to format
@@ -105,7 +183,8 @@ export const formatBrowserDate = (date: Date | null): string => {
   if (!date || Number.isNaN(date.getTime())) return "";
 
   try {
-    return getBrowserFormatter(false).format(date);
+    const pattern = getInstallationPattern(false);
+    return pattern ? applyPattern(date, pattern) : getBrowserFormatter(false).format(date);
   } catch {
     return "";
   }
@@ -124,7 +203,8 @@ export const formatBrowserDateTime = (date: Date | null, includeTime = false): s
   if (!date || Number.isNaN(date.getTime())) return "";
 
   try {
-    return getBrowserFormatter(includeTime).format(date);
+    const pattern = getInstallationPattern(includeTime);
+    return pattern ? applyPattern(date, pattern) : getBrowserFormatter(includeTime).format(date);
   } catch {
     return "";
   }
@@ -190,11 +270,16 @@ export const isKnownDateField = (columnName: string): boolean => {
   );
 };
 
+/** The hint shown in a date field: the Java pattern with lower case letters, `dd-MM-yyyy HH:mm:ss` → `dd-mm-yyyy hh:mm:ss`. */
+const toPlaceholder = (pattern: string): string => pattern.replace(/M/g, "m").replace(/H/g, "h");
+
 /**
  * Generates a date format placeholder based on the browser's locale
  * For example: "dd.mm.yyyy" for Germany, "dd/mm/yyyy" for Spain, etc.
  */
 export const getLocaleDatePlaceholder = (): string => {
+  const installation = installationPatterns.date;
+  if (installation) return toPlaceholder(installation);
   try {
     // Use a sample date (1st of February, 2034) to determine the format
     const sampleDate = new Date(2034, 1, 1); // Month is 0-indexed
@@ -222,6 +307,8 @@ export const getLocaleDatePlaceholder = (): string => {
  * For example: "dd.mm.yyyy hh:mm:ss" for Germany, "dd/mm/yyyy hh:mm:ss" for Spain, etc.
  */
 export const getLocaleDatetimePlaceholder = (): string => {
+  const installation = installationPatterns.dateTime;
+  if (installation) return toPlaceholder(installation);
   try {
     // Use a sample date (1st of February, 2034 at 15:30:45)
     const sampleDate = new Date(2034, 1, 1, 15, 30, 45);
@@ -269,6 +356,14 @@ const MAX_DAY_MONTH_DIGITS = 2;
  * Falls back to day-month-year when the locale cannot be read.
  */
 export const getLocaleDateOrder = (): DateOrder => {
+  const installation = installationPatterns.date;
+  if (installation) {
+    const order = [...installation.replace(/[^dMy]/g, "")]
+      .filter((letter, index, letters) => letters.indexOf(letter) === index)
+      .join("")
+      .toLowerCase();
+    if (order === "dmy" || order === "mdy" || order === "ymd") return order;
+  }
   try {
     const order = getBrowserFormatter(false)
       .formatToParts(ORDER_SAMPLE_DATE)

@@ -32,6 +32,8 @@ export interface RadioGridProps {
   columns?: 1 | 2 | 3 | 4;
   disabled?: boolean;
   name?: string;
+  /** Accessible name of the option, from its label; Spanish by default. */
+  getOptionAriaLabel?: (label: string) => string;
 }
 
 const RadioGrid: React.FC<RadioGridProps> = ({
@@ -42,6 +44,7 @@ const RadioGrid: React.FC<RadioGridProps> = ({
   columns = 3,
   disabled = false,
   name = "radio-grid",
+  getOptionAriaLabel = (label) => `Seleccionar ${label}`,
 }) => {
   const getGridCols = () => {
     switch (columns) {
@@ -73,7 +76,7 @@ const RadioGrid: React.FC<RadioGridProps> = ({
                 : "bg-(--color-baseline-10) border border-(--color-baseline-30) hover:bg-(--color-transparent-neutral-5)"
           }`}
           onClick={() => !disabled && onSelect(option.value)}
-          aria-label={`Seleccionar ${option.label}`}>
+          aria-label={getOptionAriaLabel(option.label)}>
           <div className="flex items-start p-4">
             <div
               className={`w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 mr-3 ${

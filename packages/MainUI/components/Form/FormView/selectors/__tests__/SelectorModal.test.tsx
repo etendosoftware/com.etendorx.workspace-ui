@@ -191,6 +191,16 @@ describe("SelectorModal", () => {
     expect(options.initialState.pagination.pageSize).toBe(2);
   });
 
+  it("lets the checkbox header keep the header style of the grid instead of a sx of its own", () => {
+    const { useMaterialReactTable } = require("material-react-table");
+
+    render(<SelectorModal field={defaultField} isOpen={true} onClose={mockOnClose} onSelect={mockOnSelect} />);
+
+    const options = useMaterialReactTable.mock.calls.at(-1)[0];
+    expect(options.displayColumnDefOptions["mrt-row-select"].muiTableHeadCellProps).toEqual({ align: "center" });
+    expect(options.muiTableHeadCellProps.sx).toBeDefined();
+  });
+
   it("does not show the loading state once the criteria resolved and the datasource is idle", () => {
     const { useMaterialReactTable } = require("material-react-table");
 

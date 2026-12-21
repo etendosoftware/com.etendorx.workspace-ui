@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { render, screen } from "@testing-library/react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
 import { getReadOnlyCell, withColumnReference } from "../WindowReferenceGrid";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
@@ -43,6 +44,20 @@ describe("WindowReferenceGrid numeric columns", () => {
 
       expect(booleanCell).not.toBe(numericCell);
       expect(booleanCell).not.toBe(getReadOnlyCell(buildColumn(TEXT_REFERENCE)));
+    });
+
+    it("shows the dates of a read-only column in the format of the user, not as ISO text", () => {
+      const ReadOnlyCell = getReadOnlyCell(buildColumn(TEXT_REFERENCE)) as unknown as React.ComponentType<{
+        renderedCellValue: string;
+      }>;
+      const { rerender } = render(<ReadOnlyCell renderedCellValue="2021-07-30" />);
+      expect(screen.getByText("07/30/2021")).toBeInTheDocument();
+
+      rerender(<ReadOnlyCell renderedCellValue="2026-11-17T00:00:00+01:00" />);
+      expect(screen.queryByText(/2026-11-17/)).not.toBeInTheDocument();
+
+      rerender(<ReadOnlyCell renderedCellValue="Pay 2021-07-30" />);
+      expect(screen.getByText("Pay 2021-07-30")).toBeInTheDocument();
     });
 
     it("falls back to plain text when a numeric column has no cell to keep", () => {

@@ -11,9 +11,10 @@ Initial order of a tab grid when the user has not sorted it yet, reproducing the
 | Request | `_orderBy=<whole clause>` on every fetch | Same |
 | Clause syntax | Several columns, `-column`, `column desc/DESC`, `e.` alias, paths, functions (`abs(debit) desc`), aliases of query-based tabs (`trx.movementDate`) | Same: the server parses the clause (`AdvancedQueryBuilder`, `HQLDataSourceService`) |
 | Manual sort | `_sortBy=<user sorts>`, which takes precedence over `_orderBy` on the server | Same. `_orderBy` is still sent, as in classic |
+| Reference columns | Sorted by the name they show: `_sortBy=<property>$_identifier` (`fkField` columns) | Same, for the default sort and for a manual one (`resolveSortProperty`) |
 | Sort indicator | None when the tab has an order-by clause | Shown on every column of the clause that maps to a grid field, in priority order and with its direction |
 | No order-by clause | `OBViewGridComponent.getSortField` (see below) | Same field, from the backend `defaultSortField`; sent as `_sortBy` |
-| Grouping | Grouped column first | Unchanged (`_sortBy`, see [grid grouping](../grid-grouping.md)) |
+| Grouping | Grouped column first | Unchanged (`_sortBy`, with the property of the column, not its name; see [grid grouping](../grid-grouping.md)) |
 | Summaries | — | The summary request drops `_orderBy`, as it already dropped `sortBy` |
 
 The [CSV export](../csv-export/README.md) reuses the grid query, so it carries the same `_orderBy` and
@@ -42,7 +43,26 @@ The metadata module computes it with the same rules (`TabDefaultSort`) and emits
   (`resolveSortBy` in `WindowReferenceGrid`), before the existing `-documentNo` fallback;
 - keeps the previous client rules (lowest sort number, identifier) only for metadata without the key.
 
-Configurations stored before this change keep their stored sort until the user applies Standard view.
+## Reference columns
+
+A reference holds the id of another record, so sorting by its property (`priceListVersion`) orders the rows by
+internal id. As classic, the grid sends `<property>$_identifier` and the server sorts by the visible name
+(`AdvancedQueryBuilder`; `HQLDataSourceService` resolves the suffix for a single sort). It applies to the same
+columns classic marks as `fkField`: TableDir, Table, Search, selectors, trees and attribute sets. Records without
+a value are kept. This is the default sort of many child tabs, such as Product › Price, Product › Bill of
+Materials or Currency › Conversion Rates.
+
+## Stored sort
+
+As classic, a sort the user chooses is stored per user, window and tab and applied each time the window opens,
+until the user removes it or applies Standard view. Only that sort is stored: the default one, which the grid also
+keeps in its sort state, is left out (`buildColumnConfiguration`), so a later change of the default reaches every
+user.
+
+Earlier versions also stored the default sort whenever the user resized, moved or hid a column, and that copy kept
+overriding the correct default. A stored sort now carries the `userSorted` mark; one without it is ignored when the
+configuration is loaded, and the columns stored with it are kept. Nothing is deleted from the database. As both
+cases look the same, a sort the user had really chosen before the mark existed has to be chosen again once.
 
 ## Decisions
 
@@ -76,16 +96,20 @@ Configurations stored before this change keep their stored sort until the user a
 ## Tests
 
 - Unit (Jest): `utils/table/__tests__/defaultOrderBy.test.ts` (clause parsing, default sorts, default vs
-  manual sort) and the default order-by block of `hooks/table/__tests__/useTableData.grouping.test.tsx`
+  manual sort), `utils/table/__tests__/sortProperty.test.ts` (reference columns),
+  `utils/savedViews/__tests__/gridConfiguration.test.ts` (stored sort) and the default order-by block of `hooks/table/__tests__/useTableData.grouping.test.tsx`
   (request params, indicator seeding, summary request).
 - E2E: probe GRDi (`playwright-tests/e2e/regression/10_Grid/GRDiDefaultSortOrderByTest.spec.ts`,
   `@regression`), see [Playwright E2E](../../testing/playwright-e2e/README.md#feature-probes). It asserts the
-  request params, since the sample rows of a multi-column tab can already be in the same order by id.
+  request params and that the rows come in the order the tab defines, not in the one classic shows: a change of
+  the rule in classic is not detected.
 
 ## Main files
 
 - `packages/MainUI/utils/table/defaultOrderBy.ts`: `ORDER_BY_PARAM`, `splitOrderByClause`,
   `parseOrderByToken`, `resolveOrderBySorts`, `resolveTabDefaultSorts`, `isDefaultSortingActive`.
+- `packages/MainUI/utils/table/sortProperty.ts`: `resolveSortProperty`.
+- `packages/MainUI/utils/savedViews/gridConfiguration.ts`: `buildColumnConfiguration`, `userSorted`.
 - `packages/MainUI/hooks/table/useTableData.tsx`: `defaultSorts`, `applyOrderToOptions`, seeding of the
   sort indicator, summary request.
 - `packages/MainUI/utils/table/grouping.ts`: `resolveEffectiveSorts`, `buildMultiSortBy`.

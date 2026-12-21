@@ -42,7 +42,7 @@ const VIEW_STATE_SKIP_COLUMNS = new Set(UI_ONLY_COLUMNS);
  * navigation that positions that page on a record. Classic never sends them on an export, and
  * the server would otherwise cut the file to that page.
  */
-const GRID_ONLY_PARAMS = [
+export const GRID_ONLY_PARAMS = [
   "pageSize",
   "startRow",
   "endRow",

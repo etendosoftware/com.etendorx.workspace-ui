@@ -7,6 +7,11 @@ import { getTabCountKey, useTabCountsStore } from "@/stores/tabCountsStore";
 import { DIRTY_TITLE_PREFIX, DIRTY_SOURCE_KINDS, buildDirtySourceKey } from "@/utils/window/dirtyState";
 
 // Mocks
+jest.mock("@/contexts/language", () => {
+  // Stable references, as the real context keeps them between renders
+  const languageContext = { language: "en_US", getLabel: (label: string) => label };
+  return { useLanguage: () => languageContext };
+});
 jest.mock("@/hooks/useMetadataContext");
 
 const WINDOW_IDENTIFIER = "143_1000";
@@ -172,7 +177,7 @@ describe("TabButton", () => {
         onClose={mockOnClose}
       />
     );
-    const closeButton = screen.getByTitle("Cerrar ventana");
+    const closeButton = screen.getByTitle("Close Window");
     expect(closeButton).toBeInTheDocument();
     fireEvent.click(closeButton);
     expect(mockOnClose).toHaveBeenCalled();

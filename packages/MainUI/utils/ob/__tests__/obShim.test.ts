@@ -65,8 +65,14 @@ describe("createOBShim", () => {
     expect(ob.I18N.getLabel("Greet", ["Sam"])).toBe("Hi Sam");
   });
 
-  it("derives Format defaults from the language", () => {
-    expect(createOBShim({ language: "es_ES" }).Format.defaultDecimalSymbol).toBe(",");
+  it("derives Format defaults from the regional settings of the browser, not from the language", () => {
+    expect(createOBShim({ language: "es_ES" }).Format.defaultDecimalSymbol).toBe(".");
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+    try {
+      expect(createOBShim({ language: "en_US" }).Format.defaultDecimalSymbol).toBe(",");
+    } finally {
+      languages.mockRestore();
+    }
   });
 
   it("exposes OB.User mapped from the injected session user", () => {

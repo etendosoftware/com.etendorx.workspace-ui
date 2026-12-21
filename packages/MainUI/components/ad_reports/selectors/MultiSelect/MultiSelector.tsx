@@ -24,6 +24,7 @@ import type { MultiSelectProps, Option, SelectorTableProps, TableData } from "..
 import { SearchBar } from "./SearchBar";
 import { SelectedItemsContainer } from "./SelectedItemsContainer";
 import { DEFAULT_COLUMNS, DIALOG_PROPS, TABLE_INITIAL_STATE } from "./constants";
+import { useTranslation } from "@/hooks/useTranslation";
 
 const SelectorTable: React.FC<SelectorTableProps & { selectedIds: string[] }> = ({
   data,
@@ -78,6 +79,7 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
   entity,
   columns = DEFAULT_COLUMNS,
 }) => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const { sx } = useStyle();
   const { records = [], loading } = useDatasource({ entity });
@@ -143,7 +145,7 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
     onChange([]);
   }, [onChange]);
 
-  if (loading) return <div>Loading...</div>;
+  if (loading) return <div>{t("common.loading")}</div>;
 
   return (
     <Box sx={sx.multiSelectContainer} data-testid="Box__c5d3b2">

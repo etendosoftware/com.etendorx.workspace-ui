@@ -20,10 +20,10 @@ import { logger } from "@/utils/logger";
 import { registerOptionsFetcher } from "@/utils/processes/definition/selectorFetchers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
-import { buildPayloadByInputName } from "@/utils";
+import { buildPayloadByInputName, getTabKeyNames } from "@/utils";
 import { FieldName, type ProcessSelectorContext, type UseTableDirDatasourceParams } from "../types";
 import useFormParent from "../useFormParent";
-import type { Field, EntityValue } from "@workspaceui/api-client/src/api/types";
+import type { Field, EntityValue, Tab } from "@workspaceui/api-client/src/api/types";
 import { useUserStore } from "@/stores/userStore";
 import {
   REFERENCE_IDS,
@@ -54,6 +54,8 @@ const PROCESS_META_KEY_IS_SELECTOR_ITEM = "IsSelectorItem";
 const PROCESS_PARAM_AD_ORG_ID = "ad_org_id";
 const PROCESS_META_KEY_ORG = "_org";
 const PROCESS_META_KEY_INP_AD_ORG_ID = "inpadOrgId";
+// Asks the server to filter by the organizations the role can read, instead of by the tree of `_org`.
+const PROCESS_META_KEY_CALCULATE_ORGS = "_calculateOrgs";
 // Mirrors backend Constants.SELECTOR_DEFINITION_PROPERTY. Sending this id is what
 // makes SelectorDataSourceFilter load the OBUISEL selector and apply its HQL
 // where clause; without it the filter is a no-op and the combo returns no rows.
@@ -71,15 +73,62 @@ const hasUsableOrgValue = (value: unknown): boolean => {
 };
 
 /**
+ * What Classic sends of the record a process was opened from: its values by input name (`inpadOrgId`) and its id by
+ * the name of its key column (`Fin_Financial_Account_ID`), which some filters read. Any other key is left out, as the
+ * server could take it for a property of the entity of the selector.
+ *
+ * @param recordValues - Values of the record by input name; none when the process was opened without a record
+ * @param tab - Tab of the record
+ */
+export const buildSelectorRecordValues = (
+  recordValues: Record<string, unknown> = {},
+  tab?: Tab
+): Record<string, unknown> => {
+  const context = Object.fromEntries(Object.entries(recordValues).filter(([key]) => INP_FIELD_PATTERN.test(key)));
+  if (!tab) return context;
+  const { keyColumnName, inpKeyName } = getTabKeyNames(tab);
+  const recordId = recordValues[inpKeyName] ?? recordValues.id;
+  return recordId ? { ...context, [keyColumnName]: recordId } : context;
+};
+
+/** The values of the record the process was opened from, in the format of the request. */
+const buildRecordContext = (recordValues: Record<string, unknown> = {}): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(recordValues).map(([key, value]) => [key, transformValueToClassicFormat(value)]));
+
+/**
+ * Organization parameters of the request, as Classic: the organization of the record and, only when there is none,
+ * the `ad_org_id` parameter of the process. With several records selected there is no single organization to filter
+ * by, so the server uses the ones the role can read.
+ */
+const buildOrgParams = ({ values, recordValues, hasMultipleRecords }: ProcessSelectorContext) => {
+  const recordOrgId = recordValues?.[PROCESS_META_KEY_INP_AD_ORG_ID];
+  const hasRecordOrg = hasUsableOrgValue(recordOrgId);
+  const orgId = hasRecordOrg ? recordOrgId : values[PROCESS_PARAM_AD_ORG_ID];
+  if (!hasUsableOrgValue(orgId)) return {};
+  if (hasRecordOrg && hasMultipleRecords) {
+    return {
+      [PROCESS_META_KEY_INP_AD_ORG_ID]: orgId,
+      // Drops the `_org` the rest of the request may carry: the server would give it priority.
+      [PROCESS_META_KEY_ORG]: undefined,
+      [PROCESS_META_KEY_CALCULATE_ORGS]: true,
+    };
+  }
+  return { [PROCESS_META_KEY_INP_AD_ORG_ID]: orgId, [PROCESS_META_KEY_ORG]: orgId };
+};
+
+/**
  * Builds the Process-Modal selector overlay merged on top of the standard
  * request body when the hook is fed an explicit `ProcessSelectorContext`.
  *
  * The overlay carries everything Classic injects from
  * `OBSelectorItem.prepareDSRequest`:
+ *   - The values of the record the process was opened from (`inp*` keys and its
+ *     id by the name of its key column). They always come from the record, so the options do not change when the user
+ *     changes a parameter with the same meaning (ETC-95).
  *   - Raw process parameter keys (e.g. `payment_method`, `received_in`).
  *   - Meta keys (`_processDefinitionId`, `_selectorFieldId`, `columnName`,
  *     `IsSelectorItem`).
- *   - Optional org aliases (`_org`, `inpadOrgId`) derived from `ad_org_id`.
+ *   - Organization parameters (see `buildOrgParams`).
  *
  * Without this overlay, server-side `SelectorDataSourceFilter` cannot resolve
  * the parameter's validation rule or evaluate its HQL placeholders.
@@ -95,7 +144,7 @@ export const buildProcessSelectorOverlay = (
   field: Field,
   processContext: ProcessSelectorContext
 ): Record<string, unknown> => {
-  const { processId } = processContext;
+  const { processId, recordValues } = processContext;
   // The values when the request is built, like Classic reads the form in `prepareDSRequest`.
   const values = processContext.getValues?.() ?? processContext.values;
   // ProcessParameterMapper sets `field.hqlName = parameter.name` (display
@@ -103,7 +152,9 @@ export const buildProcessSelectorOverlay = (
   // sends the raw dBColumnName, so prefer `columnName` first.
   const columnName = field.columnName || field.hqlName || field.name;
   const overlay: Record<string, unknown> = {
+    ...buildRecordContext(recordValues),
     ...values,
+    ...buildOrgParams({ ...processContext, values }),
     [PROCESS_META_KEY_COLUMN_NAME]: columnName,
     [PROCESS_META_KEY_IS_SELECTOR_ITEM]: true,
   };
@@ -115,11 +166,6 @@ export const buildProcessSelectorOverlay = (
   if (isProcessDefinitionId(processId)) {
     overlay[PROCESS_META_KEY_PROCESS_ID] = processId;
     overlay[PROCESS_META_KEY_SELECTOR_FIELD_ID] = field.id;
-  }
-  const adOrgId = values[PROCESS_PARAM_AD_ORG_ID];
-  if (hasUsableOrgValue(adOrgId)) {
-    overlay[PROCESS_META_KEY_ORG] = adOrgId;
-    overlay[PROCESS_META_KEY_INP_AD_ORG_ID] = adOrgId;
   }
   return overlay;
 };

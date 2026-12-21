@@ -19,9 +19,12 @@ import type { CalendarWidgetData, CalendarPeriod } from "@workspaceui/api-client
 import { useTranslation } from "@/hooks/useTranslation";
 import { WIDGET_EMPTY_TEXT_CLASSES } from "./chipClasses";
 
-const STATUS_STYLES: Record<CalendarPeriod["openClose"], { badge: string; label: string }> = {
-  O: { badge: "bg-success-light text-success-main", label: "Open" },
-  C: { badge: "bg-transparent-neutral-10 text-baseline-50", label: "Closed" },
+const STATUS_STYLES: Record<
+  CalendarPeriod["openClose"],
+  { badge: string; labelKey: "dashboard.widget.calendarOpen" | "dashboard.widget.calendarClosed" }
+> = {
+  O: { badge: "bg-success-light text-success-main", labelKey: "dashboard.widget.calendarOpen" },
+  C: { badge: "bg-transparent-neutral-10 text-baseline-50", labelKey: "dashboard.widget.calendarClosed" },
 };
 
 function getStatus(openClose: CalendarPeriod["openClose"]) {
@@ -61,7 +64,9 @@ export default function CalendarRenderer({ data }: CalendarRendererProps) {
           className="flex items-center justify-between gap-2 rounded-lg bg-transparent-neutral-5 px-3 py-2"
           data-testid="CalendarRenderer__current">
           <div className="flex flex-col min-w-0">
-            <span className="text-xs text-baseline-50 uppercase tracking-wide leading-none mb-0.5">Current period</span>
+            <span className="text-xs text-baseline-50 uppercase tracking-wide leading-none mb-0.5">
+              {t("dashboard.widget.currentPeriod")}
+            </span>
             <span className="text-sm font-semibold text-baseline-100 truncate">{data.currentPeriod.name}</span>
             <span className="text-xs text-baseline-50">
               {formatDate(data.currentPeriod.start)} – {formatDate(data.currentPeriod.end)}
@@ -70,7 +75,7 @@ export default function CalendarRenderer({ data }: CalendarRendererProps) {
           <span
             className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${getStatus(data.currentPeriod.openClose).badge}`}
             data-testid="CalendarRenderer__current_status">
-            {getStatus(data.currentPeriod.openClose).label}
+            {t(getStatus(data.currentPeriod.openClose).labelKey)}
           </span>
         </div>
       )}
@@ -93,7 +98,7 @@ export default function CalendarRenderer({ data }: CalendarRendererProps) {
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${status.badge}`}
                   data-testid={`CalendarRenderer__entry_status_${i}`}>
-                  {status.label}
+                  {t(status.labelKey)}
                 </span>
               </li>
             );

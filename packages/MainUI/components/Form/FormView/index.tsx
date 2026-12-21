@@ -1029,7 +1029,7 @@ function FormViewComponent({
       }
 
       if (showModal) {
-        showSuccessModal("Saved");
+        showSuccessModal(t("common.saved"));
       }
 
       resetFormChanges();

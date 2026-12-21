@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { formatMessage } from "@/utils/formatMessage";
 import type { NotificationWidgetData, NotificationItem } from "@workspaceui/api-client/src/api/dashboard";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useOpenAlertManagement } from "@/hooks/useOpenAlertManagement";
@@ -26,9 +27,6 @@ const PRIORITY_STYLES: Record<NotificationItem["priority"], string> = {
   high: "bg-error-light text-error-main",
   success: "bg-success-light text-success-main",
 };
-
-/** Placeholder of the hidden-items label (`dashboard.widget.more`). */
-const COUNT_PLACEHOLDER = "{{count}}";
 
 /**
  * Local date and time of an item, or the raw value when it is not a date.
@@ -148,7 +146,7 @@ export default function NotificationRenderer({ data, onDataChanged }: Notificati
           ))}
           {data.totalCount > data.items.length && (
             <li className={NOTE_TEXT_CLASSES} data-testid="NotificationRenderer__more">
-              {t("dashboard.widget.more").replace(COUNT_PLACEHOLDER, String(data.totalCount - data.items.length))}
+              {formatMessage(t("dashboard.widget.more"), data.totalCount - data.items.length)}
             </li>
           )}
         </ul>

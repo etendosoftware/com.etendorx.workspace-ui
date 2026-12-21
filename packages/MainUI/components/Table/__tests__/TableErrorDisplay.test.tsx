@@ -75,5 +75,12 @@ describe("TableErrorDisplay", () => {
 
     expect(screen.getByTestId(ERROR_DISPLAY_TESTID)).toBeInTheDocument();
     expect(screen.getByText("errors.tableError.title")).toBeInTheDocument();
+    expect(screen.getByText("errors.internalServerError.description")).toBeInTheDocument();
+  });
+
+  it("shows the message the server answered", () => {
+    render(<TableErrorDisplay error={{ response: { error: { message: "Wrong query" } } }} onRetry={jest.fn()} />);
+
+    expect(screen.getByText("Wrong query")).toBeInTheDocument();
   });
 });

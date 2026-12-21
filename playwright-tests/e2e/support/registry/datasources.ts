@@ -39,6 +39,11 @@ export const DATASOURCE = {
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
     tabId: TABS.FINANCIAL_ACCOUNT_TRANSACTION,
   },
+  RECONCILIATION: {
+    entity: "FIN_Reconciliation",
+    windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
+    tabId: TABS.FINANCIAL_ACCOUNT_RECONCILIATION,
+  },
   BUSINESS_PARTNER_CATEGORY: { entity: "BusinessPartnerCategory", windowId: "192", tabId: "322" },
   PREFERENCE: { entity: "ADPreference", windowId: "129", tabId: "156" },
   PRODUCT_CATEGORY: { entity: "ProductCategory", windowId: "144", tabId: "189" },

@@ -173,7 +173,11 @@ export const MenuTitle: React.FC<MenuTitleProps> = React.memo(
                       ? "text-yellow-400 opacity-100"
                       : `${FAVORITE_STAR_IDLE_CLASS} opacity-0 group-hover:opacity-100 hover:text-yellow-400`
                   }`}
-                  title={isFav ? "Remove from favorites" : "Add to favorites"}>
+                  title={
+                    isFav
+                      ? (favoritesCtx?.removeLabel ?? "Remove from favorites")
+                      : (favoritesCtx?.addLabel ?? "Add to favorites")
+                  }>
                   <StarIcon filled={isFav} />
                 </span>
               )}

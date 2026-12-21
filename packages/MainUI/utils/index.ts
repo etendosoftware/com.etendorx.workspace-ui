@@ -27,6 +27,7 @@ import { FIELD_REFERENCE_CODES } from "./form/constants";
 import { buildSavePayload } from "@/components/Table/utils/saveOperations";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
 import { buildProcessPreferenceContext } from "@/utils/preferences/classicPreferences";
+import { getDecimalsByReference, getRegionalLocale } from "@/utils/regionalFormat";
 
 export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -56,6 +57,7 @@ export const getFieldReference = (reference?: string): FieldType => {
     case FIELD_REFERENCE_CODES.INTEGER.id:
     case FIELD_REFERENCE_CODES.NUMERIC.id:
     case FIELD_REFERENCE_CODES.DECIMAL.id:
+    case FIELD_REFERENCE_CODES.RATE.id:
       return FieldType.NUMBER;
     case FIELD_REFERENCE_CODES.QUANTITY_22.id:
     case FIELD_REFERENCE_CODES.QUANTITY_29.id:
@@ -413,27 +415,15 @@ export const getNumericFormatOptions = (
     const { min, max } = parseJavaFormatPattern(valueFormat);
     return { minimumFractionDigits: min, maximumFractionDigits: max };
   }
-  switch (reference) {
-    case "12": // Amount
-    case "800008": // Decimal
-      return { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-    case "800019": // Rate
-      return { minimumFractionDigits: 2, maximumFractionDigits: 10 };
-    case "22": // Quantity
-    case "29": // Quantity
-      return { minimumFractionDigits: 0, maximumFractionDigits: 2 };
-    case "11": // Integer
-      return { minimumFractionDigits: 0, maximumFractionDigits: 0 };
-    default:
-      return { minimumFractionDigits: 0, maximumFractionDigits: 2 };
-  }
+  return getDecimalsByReference(reference);
 };
 
-export const formatNumber = (value: number, locale?: string, reference?: string, valueFormat?: string | null) =>
-  new Intl.NumberFormat(
-    (locale ?? navigator.language).replace("_", "-"),
-    getNumericFormatOptions(reference, valueFormat)
-  ).format(value);
+/**
+ * Formats a number with the regional settings of the browser (decimal and grouping symbols) and the number of
+ * decimals of its kind of number. The language of the session does not take part.
+ */
+export const formatNumber = (value: number, reference?: string, valueFormat?: string | null) =>
+  new Intl.NumberFormat(getRegionalLocale(), getNumericFormatOptions(reference, valueFormat)).format(value);
 
 export const formatTime = (input: string | Date): string => {
   const date = typeof input === "string" ? new Date(input) : input;
@@ -462,6 +452,15 @@ export const formatLabel = (label: string, count?: number): string | undefined =
   return undefined;
 };
 
+/** Names of the key column of a tab, case-sensitive: in the database and as input. */
+export const getTabKeyNames = (tab: Tab) => {
+  const entityKeyColumn = Object.values(tab.fields || {}).find((field) => field?.column?.keyColumn);
+  return {
+    keyColumnName: entityKeyColumn?.columnName || `${tab.entityName}_ID`,
+    inpKeyName: entityKeyColumn?.inputName || `inp${tab.entityName}_ID`,
+  };
+};
+
 /**
  * The launching tab's standard context, as Classic `OBStandardView.getContextInfo()`
  * sends it (its `standardProperties` plus the key column): the tab, window and table
@@ -469,10 +468,7 @@ export const formatLabel = (label: string, count?: number): string | undefined =
  * (case-sensitive, e.g. `Fin_Financial_Account_ID`) and input name.
  */
 export const buildTabStandardContext = (record: Record<string, unknown>, tab: Tab) => {
-  // Extract the primary key field from tab metadata for precise case-sensitive naming
-  const entityKeyColumn = Object.values(tab.fields || {}).find((field) => field?.column?.keyColumn);
-  const keyColumnName = entityKeyColumn?.columnName || `${tab.entityName}_ID`;
-  const inpKeyName = entityKeyColumn?.inputName || `inp${tab.entityName}_ID`;
+  const { keyColumnName, inpKeyName } = getTabKeyNames(tab);
 
   return {
     inpTabId: String(tab.id),

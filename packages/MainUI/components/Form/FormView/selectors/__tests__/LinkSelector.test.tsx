@@ -23,7 +23,7 @@ import en from "@workspaceui/componentlibrary/src/locales/en";
 import { DEFAULT_PROTOCOL } from "@/utils/menu/externalMenuEntry";
 
 jest.mock("@/contexts/language", () => ({
-  useLanguage: () => ({ language: "en_US" }),
+  useLanguage: () => ({ language: "en_US", getLabel: (label: string) => label }),
 }));
 
 const mockField: Field = {

@@ -29,6 +29,8 @@ const mockT = (key: string) => {
     "dateModal.oneDate": "One date",
     "dateModal.range": "Range",
     "common.confirm": "Confirm",
+    "table.placeholders.filterBy": "Filter %0...",
+    "table.actions.openDatePickerFor": "Open date picker for %0",
   };
   return translations[key] ?? key;
 };

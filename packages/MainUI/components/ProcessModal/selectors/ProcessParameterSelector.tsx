@@ -1,6 +1,7 @@
 import type { ProcessParameter, Field, EntityValue, Tab } from "@workspaceui/api-client/src/api/types";
 import type { ExtendedProcessParameter } from "../types/ProcessParameterExtensions";
 import type { ProcessSelectorContext } from "@/hooks/types";
+import { buildSelectorRecordValues } from "@/hooks/datasource/useTableDirDatasource";
 import type { OpenProcessParams } from "@/utils/processes/definition/scriptProxies";
 import { parameterLabel } from "@/utils/processes/definition/uniqueParameterNames";
 import { memo, useMemo } from "react";
@@ -69,6 +70,7 @@ import { createProcessExpressionContext, isParameterDisplayed } from "../utils/p
 import { toClassicBoolean } from "@/utils/toClassicBoolean";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 import FieldLabelRow from "@/components/Form/FormView/selectors/components/FieldLabelRow";
+import FieldFullTextTooltip from "@/components/Form/FormView/selectors/components/FieldFullTextTooltip";
 
 // ... imports remain the same
 
@@ -190,14 +192,18 @@ const ProcessParameterSelectorImpl = ({
   // (`payment_method`, `ad_org_id`). We remap here by walking the parameters
   // metadata: each entry contributes `values[parameter.name]` under its
   // `dBColumnName`.
+  //
+  // The values of the record go apart, so a parameter never replaces them.
   const processContext = useMemo<ProcessSelectorContext | undefined>(() => {
     if (!processId) return undefined;
     return {
       processId,
       values: mapValuesByDBColumnName(values, parameters),
       getValues: () => mapValuesByDBColumnName(getValues(), parameters),
+      recordValues: buildSelectorRecordValues(recordValues, tab),
+      hasMultipleRecords: (selectedRecordsCount ?? 0) > 1,
     };
-  }, [processId, values, parameters, getValues]);
+  }, [processId, values, parameters, getValues, recordValues, tab, selectedRecordsCount]);
 
   // Don't render if display logic evaluates to false
   // EXCEPT for auxiliary logic fields (*_readonly_logic, *_display_logic) which need to be in the form
@@ -337,7 +343,14 @@ const ProcessParameterSelectorImpl = ({
         }
 
         case "quantity":
-          return <QuantitySelector allowNegative={true} field={mappedField} data-testid="QuantitySelector__dac06b" />;
+          return (
+            <QuantitySelector
+              allowNegative={true}
+              field={mappedField}
+              isReadOnly={isReadOnly}
+              data-testid="QuantitySelector__dac06b"
+            />
+          );
 
         case "image":
           return <ImageSelector field={mappedField} isReadOnly={isReadOnly} data-testid="ImageSelector__dac06b" />;
@@ -372,7 +385,14 @@ const ProcessParameterSelectorImpl = ({
 
         default:
           // Fallback to GenericSelector for text, window references, and unknown types
-          return <GenericSelector parameter={parameter} readOnly={isReadOnly} data-testid="GenericSelector__dac06b" />;
+          return (
+            <GenericSelector
+              parameter={parameter}
+              field={mappedField}
+              readOnly={isReadOnly}
+              data-testid="GenericSelector__dac06b"
+            />
+          );
       }
     } catch (error) {
       logger.error("Error rendering selector for parameter:", parameter.name, error);
@@ -383,19 +403,24 @@ const ProcessParameterSelectorImpl = ({
 
   return (
     <div className="h-12 flex items-center" title={parameter.description}>
-      <FieldLabelRow
-        label={
-          <Label
-            htmlFor={parameter.name}
-            name={labelOverrides?.[parameter.name] ?? parameterLabel(parameter)}
-            data-testid="Label__dac06b"
-          />
-        }
-        mandatory={Boolean(parameter.mandatory)}
-        widthClassName="w-[45%]"
-        data-testid="FieldLabelRow__dac06b"
-      />
-      <div className="w-[55%]">{renderSelector()}</div>
+      <FieldFullTextTooltip
+        help={parameter.description}
+        className="flex w-full items-center"
+        data-testid="FieldFullTextTooltip__dac06b">
+        <FieldLabelRow
+          label={
+            <Label
+              htmlFor={parameter.name}
+              name={labelOverrides?.[parameter.name] ?? parameterLabel(parameter)}
+              data-testid="Label__dac06b"
+            />
+          }
+          mandatory={Boolean(parameter.mandatory)}
+          widthClassName="w-[45%]"
+          data-testid="FieldLabelRow__dac06b"
+        />
+        <div className="w-[55%]">{renderSelector()}</div>
+      </FieldFullTextTooltip>
     </div>
   );
 };

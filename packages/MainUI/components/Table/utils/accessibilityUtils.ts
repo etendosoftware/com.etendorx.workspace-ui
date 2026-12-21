@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef } from "react";
+import { formatMessage } from "@/utils/formatMessage";
 
 /**
  * ARIA live region types for screen reader announcements
@@ -216,8 +217,8 @@ export const generateAriaAttributes = {
   /**
    * Generate ARIA attributes for action buttons
    */
-  actionButton: (action: string, rowId: string, disabled = false) => ({
-    "aria-label": `${action} row ${rowId}`,
+  actionButton: (action: string, rowId: string, disabled = false, template = "%0 row %1") => ({
+    "aria-label": formatMessage(template, action, rowId),
     "aria-disabled": disabled,
     role: "button",
     tabIndex: disabled ? -1 : 0,
@@ -245,9 +246,13 @@ export const generateAriaAttributes = {
   /**
    * Generate ARIA attributes for the table container
    */
-  tableContainer: (totalRows: number, editingRowsCount: number) => ({
+  tableContainer: (
+    totalRows: number,
+    editingRowsCount: number,
+    template = "Data table with %0 rows, %1 currently being edited"
+  ) => ({
     role: "grid",
-    "aria-label": `Data table with ${totalRows} rows, ${editingRowsCount} currently being edited`,
+    "aria-label": formatMessage(template, totalRows, editingRowsCount),
     "aria-rowcount": totalRows,
   }),
 };

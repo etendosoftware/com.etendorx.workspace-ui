@@ -113,4 +113,41 @@ test.describe("Grid - date column filter by one date, range and typed dates @reg
     expect(fetches, "an invalid date reached the grid").toHaveLength(0);
     expect(await app.grid.shownCount()).toEqual({ count: expected, hasMore: false });
   });
+
+  test("filters by relative dates, as Classic does, and asks for a valid quantity", async ({ app, api }) => {
+    const days = await rateDays(api);
+    expect(days.length, "sample rates").toBeGreaterThan(0);
+
+    await app.sidebar.navigateTo("conversionRates");
+    await app.dateFilter.open(COLUMN);
+    await app.dateFilter.setMode("Range");
+    await app.dateFilter.chooseRelative("From", "yearsAgo", 1000);
+    await app.dateFilter.chooseRelative("To", "today");
+    await expect(app.dateFilter.summary).toHaveText("Filters: 1000 years ago - Today");
+    await app.dateFilter.confirm();
+    // Every sample rate is dated between those days, and the column says what is applied, not the days
+    await expect.poll(() => app.grid.shownCount()).toEqual({ count: days.length, hasMore: false });
+    await expect(app.grid.filterInput(COLUMN)).toHaveValue("1000 years ago - Today");
+
+    // The window opens again with the relative dates, not with the days they were on
+    await app.dateFilter.open(COLUMN);
+    await expect(app.dateFilter.relativeSelect("From")).toHaveValue("yearsAgo");
+    await expect(app.dateFilter.quantity("From")).toHaveValue("1000");
+    await expect(app.dateFilter.relativeSelect("To")).toHaveValue("today");
+
+    // From tomorrow on there is no rate
+    await app.dateFilter.chooseRelative("From", "tomorrow");
+    await app.dateFilter.chooseRelative("To", "yearsFromNow", 1000);
+    await app.dateFilter.confirm();
+    await expect.poll(() => app.grid.shownCount()).toEqual({ count: 0, hasMore: false });
+
+    // A quantity out of 0–1000 is reported and cannot be confirmed
+    await app.dateFilter.open(COLUMN);
+    await app.dateFilter.quantity("To").fill("1001");
+    await expect(app.dateFilter.invalidDateAlert).toBeVisible();
+    await expect(app.dateFilter.confirmButton).toBeDisabled();
+    await app.dateFilter.quantity("To").fill("0");
+    await expect(app.dateFilter.confirmButton).toBeEnabled();
+    await app.dateFilter.cancel();
+  });
 });

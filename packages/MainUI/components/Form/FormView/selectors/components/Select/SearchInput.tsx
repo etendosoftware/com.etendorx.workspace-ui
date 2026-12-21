@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { useTranslation } from "@/hooks/useTranslation";
 
 const SearchInput = memo(
   ({
@@ -8,7 +9,7 @@ const SearchInput = memo(
     handleKeyDown,
     handleSearchBlur,
     handleFocus,
-    placeholder = "Search...",
+    placeholder,
   }: {
     searchTerm: string;
     searchInputRef: React.RefObject<HTMLInputElement>;
@@ -17,23 +18,28 @@ const SearchInput = memo(
     handleSearchBlur: (e: React.FocusEvent<HTMLInputElement>) => void;
     handleFocus: () => void;
     placeholder?: string;
-  }) => (
-    <div className="p-2">
-      <input
-        ref={searchInputRef}
-        value={searchTerm}
-        onChange={handleSetSearchTerm}
-        onKeyDown={handleKeyDown}
-        onBlur={handleSearchBlur}
-        placeholder={placeholder}
-        // A hint longer than the box ends in an ellipsis instead of mid-word; the full hint shows on hover
-        title={placeholder}
-        className="w-full p-2 text-sm text-ellipsis border border-baseline-30 rounded focus:outline-none focus:border-dynamic-main focus:ring-1 focus:ring-dynamic-light"
-        aria-label="Search options"
-        onFocus={handleFocus}
-      />
-    </div>
-  )
+  }) => {
+    const { t } = useTranslation();
+    // The hint is translated unless the caller sends its own
+    const hint = placeholder ?? t("multiselect.searchPlaceholder");
+    return (
+      <div className="p-2">
+        <input
+          ref={searchInputRef}
+          value={searchTerm}
+          onChange={handleSetSearchTerm}
+          onKeyDown={handleKeyDown}
+          onBlur={handleSearchBlur}
+          placeholder={hint}
+          // A hint longer than the box ends in an ellipsis instead of mid-word; the full hint shows on hover
+          title={hint}
+          className="w-full p-2 text-sm text-ellipsis border border-baseline-30 rounded focus:outline-none focus:border-dynamic-main focus:ring-1 focus:ring-dynamic-light"
+          aria-label={t("multiselect.searchOptions")}
+          onFocus={handleFocus}
+        />
+      </div>
+    );
+  }
 );
 SearchInput.displayName = "SearchInput";
 

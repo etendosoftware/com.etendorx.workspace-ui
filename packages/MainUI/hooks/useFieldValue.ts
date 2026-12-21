@@ -19,13 +19,12 @@ import { useMemo } from "react";
 import { useWatch } from "react-hook-form";
 import { type Field, FieldType } from "@workspaceui/api-client/src/api/types";
 import { formatNumber, getFieldReference } from "@/utils";
-import { useLanguage } from "@/contexts/language";
+import { formatClassicDate } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 
 /**
  * Hook to safely get field value with proper identifier/value synchronization
  */
 export const useFieldValue = (field: Field) => {
-  const { language } = useLanguage();
   const colorWatchKey = field.colorFieldName
     ? `${field.hqlName}$${field.colorFieldName}`
     : `${field.hqlName}$__color_noop__`;
@@ -47,20 +46,16 @@ export const useFieldValue = (field: Field) => {
 
     switch (reference) {
       case FieldType.DATE:
-        try {
-          return new Date(value).toLocaleDateString();
-        } catch {
-          return String(value);
-        }
+        return formatClassicDate(value, false) || String(value);
       case FieldType.BOOLEAN:
         return value ? "Y" : "N";
       case FieldType.NUMBER:
       case FieldType.QUANTITY:
-        return formatNumber(value, language ?? undefined, field.column?.reference, field.column?.valueFormat);
+        return formatNumber(value, field.column?.reference, field.column?.valueFormat);
       default:
         return String(value);
     }
-  }, [field, identifier, value, language]);
+  }, [field, identifier, value]);
 
   return {
     value,

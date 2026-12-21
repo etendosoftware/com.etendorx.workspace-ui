@@ -14,6 +14,18 @@ export type DateFilterMode = "One date" | "Range";
 /** Text field of the window: "Date" in one-date mode, "From" and "To" in range mode. */
 export type DateFilterField = "Date" | "From" | "To";
 
+/** The relative dates of Classic the window offers; "today" is a fixed one, the others ask for a quantity. */
+export type RelativeDateOption =
+  | "today"
+  | "yesterday"
+  | "tomorrow"
+  | "daysAgo"
+  | "weeksAgo"
+  | "monthsAgo"
+  | "daysFromNow"
+  | "yearsFromNow"
+  | "yearsAgo";
+
 /** Year, month (1–12) and day of an ISO date ("2011-07-01"), read without any time zone. */
 const isoParts = (iso: string): [number, number, number] => {
   const [year, month, day] = iso.split("-").map(Number);
@@ -48,6 +60,24 @@ export class DateFilter {
   /** Text field of the window. */
   field(name: DateFilterField): Locator {
     return this.dialog.getByRole("textbox", { name });
+  }
+
+  /** List of relative dates of a field: its first entry is the fixed date typed or picked in the calendar. */
+  relativeSelect(name: DateFilterField): Locator {
+    return this.dialog.getByRole("combobox", { name: `${name}: Relative date` });
+  }
+
+  /** Quantity (N) of the relative date of a field that asks for one. */
+  quantity(name: DateFilterField): Locator {
+    return this.dialog.getByRole("spinbutton", { name: `${name}: Quantity` });
+  }
+
+  /** Chooses a relative date for a field and, when it asks for N, types the quantity. */
+  async chooseRelative(name: DateFilterField, option: RelativeDateOption, quantity?: number): Promise<void> {
+    await this.relativeSelect(name).selectOption(option);
+    if (quantity !== undefined) {
+      await this.quantity(name).fill(String(quantity));
+    }
   }
 
   modeButton(mode: DateFilterMode): Locator {
@@ -111,11 +141,12 @@ export class DateFilter {
     await expect(this.dialog).toBeHidden();
   }
 
-  /** An ISO date as the browser shows and reads it (the user's format: "07/01/2011" in en-US). */
+  /**
+   * An ISO date as the UI shows and reads it: the pattern of the installation (`dateFormat.java`, `dd-MM-yyyy`), the
+   * same as Classic, whatever the regional settings of the browser. "2011-07-01" is "01-07-2011".
+   */
   async browserDate(iso: string): Promise<string> {
-    return this.page.evaluate(([year, month, day]) => {
-      const options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
-      return new Intl.DateTimeFormat(undefined, options).format(new Date(year, month - 1, day));
-    }, isoParts(iso));
+    const [year, month, day] = isoParts(iso);
+    return `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${year}`;
   }
 }

@@ -110,7 +110,11 @@ test.describe("CRUD Performance Tests", () => {
       await page.locator("button.toolbar-button-new").waitFor({ state: "visible", timeout: 20_000 });
 
       const start = Date.now();
-      await page.locator("button.toolbar-button-new:not([disabled])").filter({ hasText: "New Record" }).first().click();
+      await page
+        .locator("button.toolbar-button-new:not([disabled])")
+        .filter({ hasText: /\bNew\b/ })
+        .first()
+        .click();
       await expect(new FormSections(page).main).toBeVisible({ timeout: 20_000 });
       assertPerformance(Date.now() - start, "New Sales Order form load", THRESHOLDS.newRecordForm);
     });
@@ -120,7 +124,11 @@ test.describe("CRUD Performance Tests", () => {
       await page.locator("button.toolbar-button-new").waitFor({ state: "visible", timeout: 20_000 });
 
       const start = Date.now();
-      await page.locator("button.toolbar-button-new:not([disabled])").filter({ hasText: "New Record" }).first().click();
+      await page
+        .locator("button.toolbar-button-new:not([disabled])")
+        .filter({ hasText: /\bNew\b/ })
+        .first()
+        .click();
       await page
         .locator('input[aria-label="Search Key"]')
         .filter({ visible: true })
@@ -137,7 +145,11 @@ test.describe("CRUD Performance Tests", () => {
       await openWindowBySearch(page, "sales", "MenuTitle__129");
       await page.locator("button.toolbar-button-new").waitFor({ state: "visible", timeout: 20_000 });
 
-      await page.locator("button.toolbar-button-new:not([disabled])").filter({ hasText: "New Record" }).first().click();
+      await page
+        .locator("button.toolbar-button-new:not([disabled])")
+        .filter({ hasText: /\bNew\b/ })
+        .first()
+        .click();
       await expect(new FormSections(page).main).toBeVisible({ timeout: 20_000 });
 
       await page
@@ -160,7 +172,11 @@ test.describe("CRUD Performance Tests", () => {
       await openWindowBySearch(page, "produ", "MenuTitle__126");
       await page.locator("button.toolbar-button-new").waitFor({ state: "visible", timeout: 20_000 });
 
-      await page.locator("button.toolbar-button-new:not([disabled])").filter({ hasText: "New Record" }).first().click();
+      await page
+        .locator("button.toolbar-button-new:not([disabled])")
+        .filter({ hasText: /\bNew\b/ })
+        .first()
+        .click();
       const searchKeyInput = page.locator('input[aria-label="Search Key"]').first();
       await searchKeyInput.waitFor({ state: "visible", timeout: 20_000 });
 
@@ -254,7 +270,11 @@ test.describe("CRUD Performance Tests", () => {
       await openWindowBySearch(page, "sales", "MenuTitle__129");
       await page.locator("button.toolbar-button-new").waitFor({ state: "visible", timeout: 20_000 });
 
-      await page.locator("button.toolbar-button-new:not([disabled])").filter({ hasText: "New Record" }).first().click();
+      await page
+        .locator("button.toolbar-button-new:not([disabled])")
+        .filter({ hasText: /\bNew\b/ })
+        .first()
+        .click();
       await expect(new FormSections(page).main).toBeVisible({ timeout: 20_000 });
 
       const start = Date.now();

@@ -27,7 +27,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import type { Labels } from "@workspaceui/api-client/src/api/types";
-import { useBackendLabels } from "../useBackendLabels";
+import { LOGIN_LABELS_PATH, useBackendLabels } from "../useBackendLabels";
 import { registerSessionReset } from "@/utils/session/resetSessionState";
 
 jest.mock("@workspaceui/api-client/src/api/metadata");
@@ -70,12 +70,55 @@ describe("useBackendLabels", () => {
     expect(mockMetadata.getLabels).toHaveBeenCalledTimes(1);
   });
 
-  it("does not fetch when there is no token", async () => {
+  it("loads only the login texts, from the public route, when there is no token", async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue({ ok: true, json: async () => ({ ETMETA_login_title: "Iniciar sesión" }) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
     const { result } = renderWithLabels({ [MESSAGE_KEY]: MESSAGE_TEXT }, { token: null });
 
-    await Promise.resolve();
+    await waitFor(() => expect(result.current[0]).toEqual({ ETMETA_login_title: "Iniciar sesión" }));
+    expect(fetchMock).toHaveBeenCalledWith(`${LOGIN_LABELS_PATH}?language=${LANGUAGE}`);
     expect(mockMetadata.getLabels).not.toHaveBeenCalled();
+  });
+
+  it("asks for the language of the browser when the page has none", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES", "en-US"]);
+    try {
+      renderWithLabels({}, { token: null, language: null });
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${LOGIN_LABELS_PATH}?language=es_ES`));
+    } finally {
+      languages.mockRestore();
+    }
+  });
+
+  it("asks for the saved language before the one of the browser", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+    try {
+      renderWithLabels({}, { token: null, language: "en_US" });
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${LOGIN_LABELS_PATH}?language=en_US`));
+    } finally {
+      languages.mockRestore();
+    }
+  });
+
+  it("keeps an empty dictionary when the login texts cannot be read", async () => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    global.fetch = jest.fn().mockRejectedValue(new Error("down")) as unknown as typeof fetch;
+
+    const { result } = renderWithLabels({}, { token: null });
+
+    await waitFor(() => expect(consoleError).toHaveBeenCalled());
     expect(result.current[0]).toEqual({});
+
+    consoleError.mockRestore();
   });
 
   it("does not fetch when there is no language", async () => {

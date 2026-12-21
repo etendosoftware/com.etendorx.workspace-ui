@@ -120,6 +120,11 @@ jest.mock("@/contexts/ToolbarContext", () => ({
   useToolbarContext: jest.fn(),
 }));
 
+const mockTriggerParentRefreshes = jest.fn().mockResolvedValue(undefined);
+jest.mock("@/contexts/TabRefreshContext", () => ({
+  useTabRefreshContext: () => ({ triggerParentRefreshes: mockTriggerParentRefreshes }),
+}));
+
 jest.mock("@/contexts/tab", () => ({
   useTabContext: () => ({
     markFormAsChanged: mockMarkFormAsChanged,
@@ -161,9 +166,11 @@ jest.mock("@/contexts/UnsavedChangesTabGuard", () => ({
   useUnsavedChangesTabGuard: () => ({ guardTransition: mockGuardTransition }),
 }));
 
-jest.mock("@/contexts/language", () => ({
-  useLanguage: () => ({ language: "en_US" }),
-}));
+jest.mock("@/contexts/language", () => {
+  // Stable references, as the real context keeps them between renders
+  const languageContext = { language: "en_US", getLabel: (label: string) => label };
+  return { useLanguage: () => languageContext };
+});
 
 jest.mock("@/hooks/useFormValidation", () => ({
   useFormValidation: jest.fn(),
@@ -872,7 +879,7 @@ describe("FormActions", () => {
       pressSaveShortcut();
 
       await waitFor(() => expect(onFieldErrors).toHaveBeenCalledWith(["url"]));
-      expect(mockShowErrorModal).toHaveBeenCalledWith(en.form.link.invalidUrlFields.replace("{{fields}}", "URL"));
+      expect(mockShowErrorModal).toHaveBeenCalledWith(en.form.link.invalidUrlFields.replace("%0", "URL"));
       expect(props.onSave).not.toHaveBeenCalled();
     });
 
@@ -896,6 +903,81 @@ describe("FormActions", () => {
 
     expect(mockRefetch).toHaveBeenCalled();
     expect(mockResetFormChanges).toHaveBeenCalled();
+  });
+
+  describe("refreshing the parent records after a save (ETC-109)", () => {
+    const childTab = { ...createMockTab("TAB2", "WIN1", "Lines"), tabLevel: 1 } as unknown as Tab;
+    const childProps = createFormActionsProps(childTab);
+
+    afterEach(() => {
+      mockHasFormChanges = false;
+    });
+
+    it("Ctrl+S refreshes the parents once the line is saved", async () => {
+      const mockOnSave = jest.fn().mockResolvedValue(true);
+      renderFormActions({ ...childProps, onSave: mockOnSave });
+
+      fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+
+      await waitFor(() => expect(mockTriggerParentRefreshes).toHaveBeenCalledWith(1));
+      expect(mockTriggerParentRefreshes).toHaveBeenCalledTimes(1);
+    });
+
+    it("New refreshes the parents after saving the line it leaves", async () => {
+      (useFormContext as jest.Mock).mockReturnValue({ formState: { isDirty: true } });
+      const mockOnNew = jest.fn();
+      renderFormActions({ ...childProps, onNew: mockOnNew, onSave: jest.fn().mockResolvedValue(true) });
+
+      await mockRegisterActions.mock.calls.at(-1)[0].new();
+
+      expect(mockTriggerParentRefreshes).toHaveBeenCalledWith(1);
+      expect(mockOnNew).toHaveBeenCalledTimes(1);
+    });
+
+    it("save and close (the close button) refreshes the parents before returning to the grid", async () => {
+      mockHasFormChanges = true;
+      renderFormActions({ ...childProps, onSave: jest.fn().mockResolvedValue(true) });
+
+      await mockRegisterActions.mock.calls.at(-1)[0].saveAndClose();
+
+      expect(mockTriggerParentRefreshes).toHaveBeenCalledWith(1);
+      expect(mockClearTabFormState).toHaveBeenCalledWith("WIN1", "TAB2");
+    });
+
+    it("does not change the parents when the save fails", async () => {
+      mockHasFormChanges = true;
+      (useFormContext as jest.Mock).mockReturnValue({ formState: { isDirty: true } });
+      renderFormActions({ ...childProps, onSave: jest.fn().mockResolvedValue(false) });
+
+      fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+      await mockRegisterActions.mock.calls.at(-1)[0].saveAndClose();
+      await mockRegisterActions.mock.calls.at(-1)[0].new();
+
+      expect(mockTriggerParentRefreshes).not.toHaveBeenCalled();
+    });
+
+    it("does not refresh anything in the main tab: it has no parent", async () => {
+      const mockOnSave = jest.fn().mockResolvedValue(true);
+      renderFormActions({
+        ...createFormActionsProps({ ...mockTab, tabLevel: 0 } as unknown as Tab),
+        onSave: mockOnSave,
+      });
+
+      fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+
+      await waitFor(() => expect(mockOnSave).toHaveBeenCalled());
+      expect(mockTriggerParentRefreshes).not.toHaveBeenCalled();
+    });
+
+    it("the Save button does not refresh twice: its refresh is the toolbar's, not this one's", async () => {
+      const mockOnSave = jest.fn().mockResolvedValue(true);
+      renderFormActions({ ...childProps, onSave: mockOnSave });
+
+      await mockRegisterActions.mock.calls.at(-1)[0].save({ showModal: true });
+
+      expect(mockOnSave).toHaveBeenCalledWith({ showModal: true });
+      expect(mockTriggerParentRefreshes).not.toHaveBeenCalled();
+    });
   });
 
   describe("cancel (back) action", () => {
