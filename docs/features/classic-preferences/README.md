@@ -232,8 +232,9 @@ UI section. That work belongs to task ETP-6355; this page only records the techn
 
 - `packages/MainUI/utils/window/showWindow.ts`, `stores/windowStore.ts` (`replaceWindow`),
   `utils/url/utils.ts` (`setWindowInUrl`): one tab per window.
-- `packages/MainUI/utils/session/forcedLoginUrl.ts`, `app/api/auth/login-config/route.ts`; metadata
-  `LoginConfigService`: forced login address.
+- `packages/MainUI/utils/session/forcedLoginUrl.ts`, `utils/session/loginConfig.ts` (one read of the login
+  configuration, shared with the login logos), `hooks/useLoginBranding.ts`, `app/api/auth/login-config/route.ts`;
+  metadata `LoginConfigService`: forced login address.
 - `packages/MainUI/utils/session/ssoProvider.ts`, `components/ProfileModal/SsoLinkSection.tsx`,
   `hooks/useSSO.ts` (`startAuth0Link`), `app/sso/link-callback/page.tsx`: SSO account link and provider logout.
 - `packages/MainUI/utils/form/productCharacteristics.ts`, `hooks/useFormInitialState.ts` (`applyEntryValue`),

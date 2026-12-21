@@ -171,6 +171,8 @@ record. `/meta/login` and the SSO callback did not record anything either.
 - **Forced login address.** The login page reads `ForcedLoginURL` from `meta/login-config` (no session) and
   redirects when the new UI was opened at another address. See
   [Classic interface preferences](../classic-preferences/README.md).
+- **Login logos.** The same `meta/login-config` answers the login logos of _System Info_, served without a session by
+  `/api/auth/login-logo`. See [Logos configured in Classic](../branding-logos/README.md).
 - **Provider logout.** With `ETRX_AllowSSOLogin`, a manual logout from the profile menu also closes the session
   of the SSO provider before the New UI session is closed.
 
@@ -218,7 +220,7 @@ read once, so changing them needs a Tomcat restart.
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/service/LoginGuardService.java`, `LoginSessionService.java`, `LogoutService.java` |
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/http/UnauthenticatedLoginServlet.java` |
 | com.etendoerp.metadata | `src/com/etendoerp/metadata/auth/StoreServerAccess.java`, `src/com/etendoerp/metadata/service/LoginConfigService.java` |
-| client | `packages/MainUI/utils/session/forcedLoginUrl.ts`, `packages/MainUI/utils/session/ssoProvider.ts` |
+| client | `packages/MainUI/utils/session/forcedLoginUrl.ts`, `packages/MainUI/utils/session/loginConfig.ts`, `packages/MainUI/utils/session/ssoProvider.ts` |
 
 ## Related documentation
 
