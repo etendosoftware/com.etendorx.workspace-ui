@@ -16,6 +16,7 @@
  */
 
 import type { Field } from "@workspaceui/api-client/src/api/types";
+import { FORM_GRID_COLUMNS, getFieldColspan } from "./fieldColspan";
 
 export interface FieldLayoutEntry {
   colStart?: number;
@@ -28,31 +29,39 @@ export interface FieldLayoutEntry {
  * Returns a Map<fieldId, FieldLayoutEntry>. Only fields that need an explicit
  * colStart are included — absent entries mean CSS auto-placement applies.
  *
- * Known limitation: cursor wrap is a heuristic. obuiappColspan > 1 combined
- * with startinoddcolumn on the immediately following field may be slightly off.
+ * A field that does not fit in the rest of the row goes to the next one, as the CSS auto-placement does,
+ * and a wide field that must start in an odd column never starts where it would overflow the grid.
+ *
+ * Known limitation: cursor wrap is a heuristic, it does not know about row spans.
  */
 export function computeFieldLayout(fields: Field[]): Map<string, FieldLayoutEntry> {
   const result = new Map<string, FieldLayoutEntry>();
   let cursor = 1;
 
   for (const field of fields) {
-    const colspan = field.obuiappColspan ?? 1;
+    const colspan = getFieldColspan(field);
+    const fits = (start: number) => start + colspan - 1 <= FORM_GRID_COLUMNS;
+    let start: number;
 
     if (field.startnewline) {
+      start = 1;
       result.set(field.id, { colStart: 1 });
-      cursor = 1 + colspan;
     } else if (field.startinoddcolumn) {
-      if (cursor % 2 === 0) {
+      if (cursor % 2 === 1 && fits(cursor)) {
+        start = cursor;
+      } else if (cursor % 2 === 0 && fits(3)) {
+        start = 3;
         result.set(field.id, { colStart: 3 });
-        cursor = 3 + colspan;
       } else {
-        cursor += colspan;
+        start = 1;
+        result.set(field.id, { colStart: 1 });
       }
     } else {
-      cursor += colspan;
+      start = fits(cursor) ? cursor : 1;
     }
 
-    if (cursor > 3) cursor = 1;
+    cursor = start + colspan;
+    if (cursor > FORM_GRID_COLUMNS) cursor = 1;
   }
 
   return result;
