@@ -12,8 +12,19 @@ import Version from "@workspaceui/componentlibrary/src/components/Version";
 import { useUserStore } from "@/stores/userStore";
 import { useSSO } from "../../../hooks/useSSO";
 import ProviderIconButtons from "../../SSO/ProviderIconButtons";
+import BrandLogo from "../../Branding/BrandLogo";
+import { NO_LOGIN_BRANDING } from "@/utils/branding/loginBranding";
 
-export default function Login({ title, onSubmit }: LoginProps) {
+/** How long a login error stays on screen, with a bar that empties meanwhile. */
+const ERROR_DISPLAY_MS = 7000;
+const PROGRESS_INTERVAL_MS = 50;
+const FULL_PROGRESS = 100;
+const PROGRESS_STEPS = ERROR_DISPLAY_MS / PROGRESS_INTERVAL_MS;
+
+/** Header of the card: a configured logo is centered; the Etendo logo and title stay on the left, as before. */
+const getHeaderAlignmentClass = (showsCompanyLogo: boolean) => (showsCompanyLogo ? "justify-center" : "");
+
+export default function Login({ title, onSubmit, branding = NO_LOGIN_BRANDING }: LoginProps) {
   const { config, startAuth0, startMiddleware } = useSSO({ autoCallback: true });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,45 +32,44 @@ export default function Login({ title, onSubmit }: LoginProps) {
   const [showErrorMessage, setShowErrorMessage] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { t } = useTranslation();
+  const [failedCompanyLogoUrl, setFailedCompanyLogoUrl] = useState<string | null>(null);
+  const showsCompanyLogo = Boolean(branding.companyLogoUrl) && branding.companyLogoUrl !== failedCompanyLogoUrl;
 
   const loginErrorText = useUserStore((s) => s.loginErrorText);
   const loginErrorDescription = useUserStore((s) => s.loginErrorDescription);
   const setLoginErrorText = useUserStore((s) => s.setLoginErrorText);
   const setLoginErrorDescription = useUserStore((s) => s.setLoginErrorDescription);
 
+  const dismissLoginError = useCallback(() => {
+    setShowErrorMessage(false);
+    setLoginErrorText("");
+    setLoginErrorDescription("");
+  }, [setLoginErrorText, setLoginErrorDescription]);
+
   useEffect(() => {
-    if (loginErrorText) {
-      setShowErrorMessage(true);
-      setProgressWidth(100);
-
-      const totalDuration = 7000; // 7 seconds
-      const updateInterval = 50; // Update every 50ms
-      const decrementValue = (100 / totalDuration) * updateInterval;
-
-      const timer = setInterval(() => {
-        setProgressWidth((prevWidth) => {
-          const newWidth = prevWidth - decrementValue;
-
-          if (newWidth <= 0) {
-            clearInterval(timer);
-            setShowErrorMessage(false);
-            setLoginErrorText("");
-            setLoginErrorDescription("");
-            return 0;
-          }
-
-          return newWidth;
-        });
-      }, updateInterval);
-
-      return () => {
-        clearInterval(timer);
-        setShowErrorMessage(false);
-        setLoginErrorText("");
-        setLoginErrorDescription("");
-      };
+    if (!loginErrorText) {
+      return;
     }
-  }, [loginErrorText, setLoginErrorText, setLoginErrorDescription]);
+    setShowErrorMessage(true);
+    setProgressWidth(FULL_PROGRESS);
+
+    // The steps are counted here, not in a state updater: React may run an updater while rendering, and the store
+    // must not change during a render.
+    let remainingSteps = PROGRESS_STEPS;
+    const timer = setInterval(() => {
+      remainingSteps -= 1;
+      setProgressWidth((remainingSteps / PROGRESS_STEPS) * FULL_PROGRESS);
+      if (remainingSteps === 0) {
+        clearInterval(timer);
+        dismissLoginError();
+      }
+    }, PROGRESS_INTERVAL_MS);
+
+    return () => {
+      clearInterval(timer);
+      dismissLoginError();
+    };
+  }, [loginErrorText, dismissLoginError]);
 
   const handleUsernameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => setUsername(e.currentTarget.value),
@@ -90,11 +100,25 @@ export default function Login({ title, onSubmit }: LoginProps) {
       {/* Only the card is centered: the error hangs below it, so showing it does not move the card. */}
       <div className="relative" data-testid="Login__cardAnchor">
         <div className="w-100 bg-(--color-baseline-0) border border-(--color-transparent-neutral-10) rounded-xl overflow-hidden shadow-[0px_4px_10px_0px_var(--color-transparent-neutral-10)]">
-          <div className="h-14 flex items-center gap-2 pl-6 bg-(--color-baseline-10) border-b border-(--color-transparent-neutral-10)">
-            <div className="logo h-8 w-8" />
-            <div className="font-inter font-semibold text-sm text-(--color-baseline-100) leading-[20px] tracking-[0.15px] align-middle">
-              {title}
-            </div>
+          <div
+            className={`h-14 flex items-center gap-2 px-6 bg-(--color-baseline-10) border-b border-(--color-transparent-neutral-10) ${getHeaderAlignmentClass(showsCompanyLogo)}`}
+            data-testid="Login__header">
+            <BrandLogo
+              src={branding.companyLogoUrl}
+              href={branding.companyLinkUrl}
+              alt={t("login.companyLogo")}
+              className="h-10"
+              onLoadError={() => setFailedCompanyLogoUrl(branding.companyLogoUrl)}
+              fallback={
+                <>
+                  <div className="logo h-8 w-8" />
+                  <div className="font-inter font-semibold text-sm text-(--color-baseline-100) leading-[20px] tracking-[0.15px] align-middle">
+                    {title}
+                  </div>
+                </>
+              }
+              data-testid="Login__companyLogo"
+            />
           </div>
           <form className="py-6 px-8" onSubmit={handleSubmit} noValidate>
             <div className="font-inter text-(--color-baseline-100) font-semibold text-2xl leading-7 tracking-normal">
@@ -176,6 +200,15 @@ export default function Login({ title, onSubmit }: LoginProps) {
               </>
             )}
           </form>
+          <div className="flex justify-center px-8">
+            <BrandLogo
+              src={branding.itServiceLogoUrl}
+              href={branding.itServiceLinkUrl}
+              alt={t("login.itServiceLogo")}
+              className="h-10 mb-4"
+              data-testid="Login__itServiceLogo"
+            />
+          </div>
           <Version
             title={`Copyright © 2021-${new Date().getFullYear()} FUTIT SERVICES, S.L.\n${t("common.version")} ${process.env.NEXT_PUBLIC_APP_VERSION}`}
             customClassNameSpan="mt-0 mb-6 whitespace-pre-line"

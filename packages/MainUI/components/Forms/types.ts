@@ -15,9 +15,13 @@
  *************************************************************************
  */
 
+import type { LoginBranding } from "@/utils/branding/loginBranding";
+
 export interface LoginProps {
   title: string;
   onSubmit: (username: string, password: string) => Promise<void>;
+  /** Login logos configured in Classic (System Info); the Etendo logo when not given. */
+  branding?: LoginBranding;
 }
 
 export interface GridItemProps {

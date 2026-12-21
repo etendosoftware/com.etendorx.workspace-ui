@@ -49,9 +49,12 @@ The value goes in the right place in each language: the order of the placeholder
 1. Add the key to `packages/ComponentLibrary/src/locales/en.ts`. Use `%0`, `%1` for values.
 2. Use it with `t("section.key")` (and `formatMessage(t("section.key"), value)` for values). Never write the text in
    the markup, in an attribute or in a ternary.
-3. Add an `AD_MESSAGE` row to `AD_MESSAGE.xml` (id = md5 of the search key in uppercase, module
-   `com.etendoerp.metadata`): `ETMETA_<key>` with the English text.
-4. Run `./gradlew update.database` and check the screen.
+3. Add an `AD_MESSAGE` row to `AD_MESSAGE.xml` (module `com.etendoerp.metadata`): `ETMETA_<key>` with the English
+   text. Its id is the md5 of the search key exactly as written (`ETMETA_drawer_companyLogo`, not its uppercase form),
+   with the hex digits in uppercase: `0D125CDFA4410451341D3463BABB9DAA`.
+4. Add its Spanish translation (`AD_MESSAGE_TRL` row with the same id) to `com.etendoerp.metadata.translation.es_es`
+   (see [Spanish translation module](#spanish-translation-module)).
+5. Run `./gradlew update.database` and check the screen.
 
 `utils/__tests__/formatMessage.test.ts` fails if a catalog key does not fit in the 60 characters of the search key.
 

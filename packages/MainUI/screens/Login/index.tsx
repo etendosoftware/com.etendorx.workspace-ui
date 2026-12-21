@@ -15,12 +15,12 @@
  *************************************************************************
  */
 
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { useUserStore } from "@/stores/userStore";
 import { useUserContext } from "@/hooks/useUserContext";
 import { logger } from "../../utils/logger";
 import Login from "../../components/Forms/Login/Login";
-import { applyForcedLoginUrl } from "@/utils/session/forcedLoginUrl";
+import { useLoginBranding } from "@/hooks/useLoginBranding";
 
 const DEFAULT_LOGIN_ERROR_TEXT = "Login failed";
 
@@ -29,10 +29,8 @@ export default function LoginScreen() {
   const setLoginErrorText = useUserStore((s) => s.setLoginErrorText);
   const setLoginErrorDescription = useUserStore((s) => s.setLoginErrorDescription);
 
-  // Classic ForcedLoginURL: the login page is always reached through the configured address
-  useEffect(() => {
-    applyForcedLoginUrl();
-  }, []);
+  // Classic ForcedLoginURL (the login page is always reached through the configured address) and login logos
+  const branding = useLoginBranding();
 
   const handleLogin = useCallback(
     async (username: string, password: string) => {
@@ -48,5 +46,5 @@ export default function LoginScreen() {
     [login, setLoginErrorText, setLoginErrorDescription]
   );
 
-  return <Login title="Etendo" onSubmit={handleLogin} data-testid="Login__da518c" />;
+  return <Login title="Etendo" onSubmit={handleLogin} branding={branding} data-testid="Login__da518c" />;
 }

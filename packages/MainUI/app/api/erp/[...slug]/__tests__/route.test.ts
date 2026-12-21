@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { GET, POST } from "../route";
 import { extractBearerToken } from "@/lib/auth";
 import { getErpAuthHeaders } from "../../../_utils/forwardConfig";
@@ -51,6 +52,16 @@ describe("API: /api/erp/[...slug]/route", () => {
       body: typeof ReadableStream !== "undefined" && body instanceof ReadableStream ? body : undefined,
     } as any;
   };
+
+  it("keeps asking for the token for the logos of the session (only the login logos are public, ETC-122)", async () => {
+    (extractBearerToken as jest.Mock).mockReturnValue(null);
+    const req = createRequest("http://localhost:3000/api/erp/utility/ShowImageLogo?logo=yourcompanymenu", "GET");
+
+    await GET(req, { params: Promise.resolve({ slug: ["utility", "ShowImageLogo"] }) });
+
+    expect(NextResponse.json).toHaveBeenCalledWith(expect.anything(), { status: 401 });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 
   it("should treat utility/ShowImage as mutation route when doing GET request", async () => {
     const req = createRequest("http://localhost:3000/api/erp/utility/ShowImage", "GET");

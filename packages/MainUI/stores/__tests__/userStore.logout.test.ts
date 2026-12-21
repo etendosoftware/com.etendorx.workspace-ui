@@ -20,4 +20,12 @@ describe("userStore clearUserDataState", () => {
     expect(localStorage.removeItem).toHaveBeenCalledWith("currentRole");
     expect(localStorage.removeItem).toHaveBeenCalledWith("currentWarehouse");
   });
+
+  it("drops the menu logo of the session, so the next login shows its own", () => {
+    useUserStore.getState().setCompanyLogo({ id: "img1", version: 1 });
+
+    useUserStore.getState().clearUserDataState();
+
+    expect(useUserStore.getState().companyLogo).toBeNull();
+  });
 });

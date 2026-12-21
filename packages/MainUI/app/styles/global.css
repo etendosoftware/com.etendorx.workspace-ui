@@ -285,6 +285,8 @@ body {
   --ui-banner-cta-fg: #2a1757;
   --ui-ink: #0f172a;
   --ui-line: #e1e1e3;
+  /* Behind the logos configured in Classic: a dark logo must stay visible in dark mode. */
+  --ui-brand-logo-bg: transparent;
   --ui-canvas: hsl(220 14% 95%);
   line-height: 1.5;
   font-weight: 400;
@@ -617,6 +619,7 @@ html[data-theme="dark"] {
   --ui-group-bg: #25262c;
   --ui-footer-bg: #16171b;
   --ui-line: #2a2c32;
+  --ui-brand-logo-bg: #e8e9ef;
   --ui-search-bg: #25262c;
   --ui-selected-bg: #2d1f55;
   --ui-chip-bg: #25262c;

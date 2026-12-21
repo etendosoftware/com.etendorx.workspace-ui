@@ -1,5 +1,6 @@
 import { DEFAULT_PASSWORD, DEFAULT_USER } from "../../../playwright.config";
 import { expect, NO_SESSION, test } from "../../support/fixtures";
+import { expectImageLoaded } from "../../support/images";
 
 test.describe("Login Tests - Etendo @smoke", () => {
   test.use({ session: NO_SESSION });
@@ -15,6 +16,14 @@ test.describe("Login Tests - Etendo @smoke", () => {
     // Check that fields are empty
     await expect(page.locator("#username")).toHaveValue("");
     await expect(page.locator("#password")).toHaveValue("");
+  });
+
+  test("shows the login logos configured in Classic (System Info)", async ({ page }) => {
+    await page.goto("/");
+
+    // The core ships the "yourCOMPANY" and "yourIT-SERVICE" pictures as System Info login logos (ETC-122)
+    await expectImageLoaded(page.getByRole("img", { name: "Company logo" }));
+    await expectImageLoaded(page.getByRole("img", { name: "IT service logo" }));
   });
 
   test("should login successfully with valid credentials", async ({ app, page }) => {

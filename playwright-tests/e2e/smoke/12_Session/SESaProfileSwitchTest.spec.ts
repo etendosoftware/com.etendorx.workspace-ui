@@ -1,9 +1,16 @@
 import { expect, test } from "../../support/fixtures";
+import { expectImageLoaded } from "../../support/images";
 
 /** "Tables and Columns" (Application Dictionary): only the System Administrator role has it. */
 const TABLES_AND_COLUMNS = { search: "tables and", menuId: "139" };
 const SYSTEM_ADMINISTRATOR = "System Administrator";
 const USA = { organization: "USA", warehouse: "USA warehouse" };
+
+/**
+ * Width of the menu logo of each sample client (Client Info, `YOUR_COMPANY_MENU_IMAGE` of the sample data): the
+ * sidebar shows the logo of the client of the session role (ETC-122).
+ */
+const MENU_LOGO_WIDTH = { qaTesting: 122, fbInternationalGroup: 80 };
 
 /**
  * The organization and warehouse lists of the profile menu, in the order Classic shows them: sorted by
@@ -66,6 +73,8 @@ test.describe("Session - role, organization and warehouse switch @smoke @session
     const qaTestingAdmin = data.ROLE.QA_TESTING_ADMIN.name;
     const fbAdmin = data.ROLE.FB_INTERNATIONAL_GROUP_ADMIN.name;
     const initialProfile = await app.auth.currentProfile();
+    await app.sidebar.open();
+    await expectImageLoaded(app.sidebar.companyLogo, MENU_LOGO_WIDTH.qaTesting);
 
     // Another role: its first organization and that organization's first warehouse, lists in Classic order
     expect(await app.auth.previewProfile({ roleName: fbAdmin })).toEqual({
@@ -80,9 +89,12 @@ test.describe("Session - role, organization and warehouse switch @smoke @session
       organization: "*",
       warehouse: "España Región Norte",
     });
+    // The logo of the client of the new role
+    await expectImageLoaded(app.sidebar.companyLogo, MENU_LOGO_WIDTH.fbInternationalGroup);
 
     // Back to the first role: the Classic values, not the organization of the previous session (Spain)
     await app.auth.switchProfile({ roleName: qaTestingAdmin });
+    await expectImageLoaded(app.sidebar.companyLogo, MENU_LOGO_WIDTH.qaTesting);
     expect(await app.auth.previewProfile({})).toEqual({
       role: qaTestingAdmin,
       organization: "*",

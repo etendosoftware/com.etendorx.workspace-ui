@@ -76,6 +76,7 @@ const Drawer: React.FC<DrawerProps> = ({
   pendingWindowId,
   items = [],
   logo,
+  brandLogo,
   title,
   onClick,
   onItemHover,
@@ -254,6 +255,7 @@ const Drawer: React.FC<DrawerProps> = ({
              flex flex-col overflow-hidden ${open ? "w-[16.25rem]" : "w-[3.5rem]"}`}>
         <DrawerHeader
           logo={logo}
+          brandLogo={brandLogo}
           title={title}
           open={open}
           onClick={handleHeaderClick}

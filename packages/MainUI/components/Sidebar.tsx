@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "@workspaceui/componentlibrary/src/components/Drawer/index";
 import EtendoLogotype from "../public/etendo.png";
 import { useTranslation } from "../hooks/useTranslation";
@@ -22,9 +22,36 @@ import { useMetadataZustandStore } from "@/stores/metadataStore";
 import { useMenuProcessModalStore } from "@/stores/menuProcessModalStore";
 import { useOpenMenuEntry } from "@/hooks/useOpenMenuEntry";
 import { resolveCatalogLabel } from "@/utils/catalogLabel";
+import { type CompanyMenuLogo, useCompanyMenuLogo } from "@/hooks/useCompanyMenuLogo";
+import BrandLogo from "./Branding/BrandLogo";
 
 /** Message of the Quick Launch of Classic when the menu search matches no entry. */
 export const MENU_SEARCH_EMPTY_MESSAGE = "OBUISC_ListGrid.emptyMessage";
+
+/** Height of the company logo in the sidebar header: the one of the Etendo logo it replaces. */
+const COMPANY_LOGO_HEIGHT_CLASS = "h-9";
+
+/**
+ * What the sidebar header shows instead of the Etendo logo and title: the company menu logo once loaded, an empty
+ * slot of its height while it loads, and nothing (the Etendo logo) when there is none or it failed.
+ */
+const renderCompanyMenuLogo = ({ url, loading, markBroken }: CompanyMenuLogo, alt: string): ReactNode => {
+  if (url) {
+    return (
+      <BrandLogo
+        src={url}
+        alt={alt}
+        className={COMPANY_LOGO_HEIGHT_CLASS}
+        onLoadError={markBroken}
+        data-testid="Sidebar__companyLogo"
+      />
+    );
+  }
+  if (loading) {
+    return <span className={COMPANY_LOGO_HEIGHT_CLASS} aria-hidden="true" />;
+  }
+  return undefined;
+};
 
 const isProcessDefinitionMenuItem = (item: Menu): boolean => {
   return item.type === "ProcessDefinition" && !!item.id;
@@ -108,6 +135,7 @@ export default function Sidebar() {
     return wins.find((w) => w.isActive) ?? null;
   }, [windowsObj]);
   const prefetchWindowData = useMetadataZustandStore((s) => s.prefetchWindowData);
+  const companyMenuLogo = useCompanyMenuLogo();
   const hoverDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleItemHover = useCallback(
@@ -253,6 +281,7 @@ export default function Sidebar() {
           windowId={currentWindowId}
           pendingWindowId={pendingWindowId}
           logo={EtendoLogotype.src}
+          brandLogo={renderCompanyMenuLogo(companyMenuLogo, t("drawer.companyLogo"))}
           title={t("common.etendo")}
           menuToggleLabels={{ open: t("drawer.openMenu"), close: t("drawer.closeMenu") }}
           searchLabel={t("drawer.search")}

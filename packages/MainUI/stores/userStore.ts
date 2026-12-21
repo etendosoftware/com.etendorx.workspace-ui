@@ -27,6 +27,7 @@ import type {
   CurrentRole,
   CurrentClient,
   CurrentOrganization,
+  SessionLogo,
 } from "@workspaceui/api-client/src/api/types";
 
 const INITIAL_PROFILE: ProfileInfo = { name: "", email: "", image: "" };
@@ -78,6 +79,9 @@ export interface UserStore {
    */
   passwordExpired: boolean;
   setPasswordExpired: (expired: boolean) => void;
+  /** Menu logo of the session client configured in Classic; `null` shows the Etendo logo. */
+  companyLogo: SessionLogo | null;
+  setCompanyLogo: (logo: SessionLogo | null) => void;
 
   // UI / error states
   loginErrorText: string;
@@ -181,6 +185,9 @@ export const useUserStore = create<UserStore>()(
       passwordExpired: false,
       setPasswordExpired: (passwordExpired) => set({ passwordExpired }, false, "setPasswordExpired"),
 
+      companyLogo: null,
+      setCompanyLogo: (companyLogo) => set({ companyLogo }, false, "setCompanyLogo"),
+
       // ── UI ────────────────────────────────────────────────────────────────
       loginErrorText: "",
       setLoginErrorText: (loginErrorText) => set({ loginErrorText }, false, "setLoginErrorText"),
@@ -226,6 +233,7 @@ export const useUserStore = create<UserStore>()(
             loginErrorText: "",
             loginErrorDescription: "",
             passwordExpired: false,
+            companyLogo: null,
           },
           false,
           "clearUserDataState"

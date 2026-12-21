@@ -722,6 +722,18 @@ export interface SessionResponse {
    * or from the client's password validity window.
    */
   passwordExpired: boolean;
+  /**
+   * Menu logo of the session client, as Classic's top bar shows it: its own Client Info image, else the System
+   * Info one. `null` when neither is configured. Older backends do not send it.
+   */
+  companyLogo?: SessionLogo | null;
+}
+
+/** A logo configured in Classic and shown in the session: its stored image and the update date of the image. */
+export interface SessionLogo {
+  id: string;
+  /** Update date of the image in milliseconds, sent with the request so a changed logo is not served from cache. */
+  version: number;
 }
 
 export type RoleList = {
