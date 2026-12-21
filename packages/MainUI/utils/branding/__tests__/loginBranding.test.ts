@@ -57,7 +57,7 @@ describe("toLoginBranding", () => {
 
   it("drops a link that cannot be opened", () => {
     expect(
-      toLoginBranding({ ...STANDARD_LOGIN_CONFIG, companyUrl: "javascript://alert(1)" }).companyLinkUrl
+      toLoginBranding({ ...STANDARD_LOGIN_CONFIG, companyUrl: "data://text/html,x" }).companyLinkUrl
     ).toBeNull();
   });
 });
