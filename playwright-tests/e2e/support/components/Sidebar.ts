@@ -74,6 +74,11 @@ export class Sidebar {
     return this.page.getByTestId(`MenuTitle__${menuId}`).first();
   }
 
+  /** Menu logo of the session client configured in Classic, at the top of the open sidebar (ETC-122). */
+  get companyLogo(): Locator {
+    return this.page.getByRole("img", { name: "Company logo" });
+  }
+
   /**
    * Opens the sidebar when it is closed and returns the search input. Retried: right after login
    * the drawer may still be settling, and a toggle click at that moment can close it again.
