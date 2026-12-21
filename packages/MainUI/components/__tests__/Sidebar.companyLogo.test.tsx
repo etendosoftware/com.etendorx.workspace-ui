@@ -21,6 +21,8 @@ import Sidebar from "../Sidebar";
 import { useCompanyMenuLogo } from "@/hooks/useCompanyMenuLogo";
 
 const mockMarkBroken = jest.fn();
+const LOGO_URL = "blob:logo";
+const LOGO_NAME = "drawer.companyLogo";
 
 jest.mock("@workspaceui/componentlibrary/src/components/Drawer/index", () => ({
   Drawer: ({ brandLogo }: { brandLogo?: ReactNode }) => <div data-testid="drawer-header">{brandLogo ?? "Etendo"}</div>,
@@ -53,19 +55,19 @@ describe("Sidebar company logo", () => {
   });
 
   it("shows the menu logo of the session client instead of the Etendo logo", () => {
-    stubLogo("blob:logo");
+    stubLogo(LOGO_URL);
 
     render(<Sidebar />);
 
-    expect(screen.getByRole("img", { name: "drawer.companyLogo" })).toHaveAttribute("src", "blob:logo");
+    expect(screen.getByRole("img", { name: LOGO_NAME })).toHaveAttribute("src", LOGO_URL);
     expect(screen.queryByText("Etendo")).toBeNull();
   });
 
   it("goes back to the Etendo logo when the menu logo cannot be drawn", () => {
-    stubLogo("blob:logo");
+    stubLogo(LOGO_URL);
     render(<Sidebar />);
 
-    fireEvent.error(screen.getByRole("img", { name: "drawer.companyLogo" }));
+    fireEvent.error(screen.getByRole("img", { name: LOGO_NAME }));
 
     expect(mockMarkBroken).toHaveBeenCalledTimes(1);
   });

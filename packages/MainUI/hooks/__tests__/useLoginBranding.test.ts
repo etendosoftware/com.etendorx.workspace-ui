@@ -51,7 +51,11 @@ describe("useLoginBranding", () => {
 
   it("does not update the login page once it is gone", async () => {
     let resolve!: (config: typeof STANDARD_LOGIN_CONFIG) => void;
-    jest.mocked(fetchLoginConfig).mockReturnValue(new Promise((res) => (resolve = res)));
+    jest.mocked(fetchLoginConfig).mockReturnValue(
+      new Promise((res) => {
+        resolve = res;
+      })
+    );
     const { result, unmount } = renderHook(() => useLoginBranding());
 
     unmount();

@@ -31,6 +31,7 @@ import { GET } from "../route";
 
 const ERP = "https://erp.example/etendo";
 const LOGO_TYPE = "image/png";
+const COMPANY_LOGO = "logo=company";
 
 /** Request of the login page for a logo, optionally with its version. */
 const requestFor = (query: string) =>
@@ -65,13 +66,13 @@ describe("GET /api/auth/login-logo", () => {
   });
 
   it("lets the browser keep a versioned logo, since a new logo comes with a new version", async () => {
-    const response = (await GET(requestFor("logo=company&v=1700000000000"))) as Response;
+    const response = (await GET(requestFor(`${COMPANY_LOGO}&v=1700000000000`))) as Response;
 
     expect(response.headers.get("Cache-Control")).toContain("immutable");
   });
 
   it("revalidates a logo requested without a version", async () => {
-    const response = (await GET(requestFor("logo=company"))) as Response;
+    const response = (await GET(requestFor(COMPANY_LOGO))) as Response;
 
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
   });
@@ -92,7 +93,7 @@ describe("GET /api/auth/login-logo", () => {
   ])("answers 502 when %s", async (_case, implementation) => {
     global.fetch = jest.fn(implementation) as unknown as typeof fetch;
 
-    const response = (await GET(requestFor("logo=company"))) as unknown as { status: number };
+    const response = (await GET(requestFor(COMPANY_LOGO))) as unknown as { status: number };
 
     expect(response.status).toBe(502);
   });
@@ -100,7 +101,7 @@ describe("GET /api/auth/login-logo", () => {
   it("serves a logo without a type as binary", async () => {
     global.fetch = jest.fn(async () => new Response(new Uint8Array([1]), { status: 200 })) as unknown as typeof fetch;
 
-    const response = (await GET(requestFor("logo=company"))) as Response;
+    const response = (await GET(requestFor(COMPANY_LOGO))) as Response;
 
     expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
   });
