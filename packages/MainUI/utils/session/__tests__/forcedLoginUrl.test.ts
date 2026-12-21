@@ -15,9 +15,7 @@
  *************************************************************************
  */
 
-import { applyForcedLoginUrl, getForcedLoginRedirect, LOGIN_CONFIG_PATH } from "../forcedLoginUrl";
-
-jest.mock("@/utils/logger");
+import { applyForcedLoginRedirect, getForcedLoginRedirect } from "../forcedLoginUrl";
 
 const UI = "https://ui.example.com/";
 const CURRENT = "http://ui.example.com/window?wi_0=143_1";
@@ -37,10 +35,9 @@ describe("getForcedLoginRedirect", () => {
   });
 });
 
-describe("applyForcedLoginUrl", () => {
+describe("applyForcedLoginRedirect", () => {
   const replace = jest.fn();
   const originalLocation = window.location;
-  const originalFetch = global.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -49,22 +46,17 @@ describe("applyForcedLoginUrl", () => {
 
   afterAll(() => {
     Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
-    global.fetch = originalFetch;
   });
 
-  it("reads the configuration and moves the page", async () => {
-    global.fetch = jest.fn(async () => ({ json: async () => ({ forcedLoginUrl: UI }) })) as unknown as typeof fetch;
+  it("moves the page to the configured address", () => {
+    applyForcedLoginRedirect(UI);
 
-    await applyForcedLoginUrl();
-
-    expect(global.fetch).toHaveBeenCalledWith(LOGIN_CONFIG_PATH);
     expect(replace).toHaveBeenCalledWith(UI);
   });
 
-  it("keeps the login page when the configuration cannot be read", async () => {
-    global.fetch = jest.fn(async () => Promise.reject(new Error("down"))) as unknown as typeof fetch;
+  it("keeps the login page without a preference", () => {
+    applyForcedLoginRedirect("");
 
-    await expect(applyForcedLoginUrl()).resolves.toBeUndefined();
     expect(replace).not.toHaveBeenCalled();
   });
 });

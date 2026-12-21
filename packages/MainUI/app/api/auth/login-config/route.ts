@@ -18,28 +18,25 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/utils/logger";
 import { joinUrl } from "../../_utils/url";
+import { STANDARD_LOGIN_CONFIG, toLoginConfig, type LoginConfig } from "@/utils/session/loginConfig";
 
 /** Metadata endpoint, reachable before the login, with the System configuration of the login screen. */
 const LOGIN_CONFIG_PATH = "/sws/com.etendoerp.metadata.meta/login-config";
 
-/** Answer when the configuration cannot be read: the standard login, as classic with no preference. */
-const STANDARD_LOGIN = { forcedLoginUrl: "" };
-
 /**
- * GET /api/auth/login-config: the System configuration the login screen applies before the user logs in
- * (the classic `ForcedLoginURL` preference). Any failure answers the standard login, so the login page always
- * shows.
+ * GET /api/auth/login-config: the System configuration the login screen applies before the user logs in (the
+ * classic `ForcedLoginURL` preference, and the login logos of System Info with the addresses they link to). Any
+ * failure answers the standard login, so the login page always shows.
  */
 export async function GET() {
   try {
     const response = await fetch(joinUrl(process.env.ETENDO_CLASSIC_URL, LOGIN_CONFIG_PATH), { method: "POST" });
     if (!response.ok) {
-      return NextResponse.json(STANDARD_LOGIN);
+      return NextResponse.json(STANDARD_LOGIN_CONFIG);
     }
-    const data = (await response.json()) as { forcedLoginUrl?: string };
-    return NextResponse.json({ forcedLoginUrl: data.forcedLoginUrl ?? "" });
+    return NextResponse.json(toLoginConfig((await response.json()) as Partial<LoginConfig>));
   } catch (error) {
     logger.warn("Could not read the login configuration:", error);
-    return NextResponse.json(STANDARD_LOGIN);
+    return NextResponse.json(STANDARD_LOGIN_CONFIG);
   }
 }

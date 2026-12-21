@@ -15,11 +15,6 @@
  *************************************************************************
  */
 
-import { logger } from "@/utils/logger";
-
-/** Next route with the System configuration of the login screen. */
-export const LOGIN_CONFIG_PATH = "/api/auth/login-config";
-
 const parseUrl = (value: string): URL | undefined => {
   try {
     return new URL(value);
@@ -52,17 +47,13 @@ export function getForcedLoginRedirect(forcedLoginUrl: string | undefined, curre
 }
 
 /**
- * Reads `ForcedLoginURL` and moves the login page to it when it applies. Any failure keeps the login page.
+ * Moves the login page to `ForcedLoginURL` when it applies.
+ *
+ * @param forcedLoginUrl - Value of `ForcedLoginURL`; empty when not set
  */
-export async function applyForcedLoginUrl(): Promise<void> {
-  try {
-    const response = await fetch(LOGIN_CONFIG_PATH);
-    const { forcedLoginUrl } = (await response.json()) as { forcedLoginUrl?: string };
-    const redirect = getForcedLoginRedirect(forcedLoginUrl, window.location.href);
-    if (redirect) {
-      window.location.replace(redirect);
-    }
-  } catch (error) {
-    logger.warn("Could not apply the forced login address:", error);
+export function applyForcedLoginRedirect(forcedLoginUrl: string | undefined): void {
+  const redirect = getForcedLoginRedirect(forcedLoginUrl, window.location.href);
+  if (redirect) {
+    window.location.replace(redirect);
   }
 }

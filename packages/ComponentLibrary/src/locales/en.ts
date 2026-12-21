@@ -641,10 +641,13 @@ const en = {
     closeMenu: "Close the menu",
     search: "Search the menu",
     noResults: "No items to show.",
+    companyLogo: "Company logo",
   },
   login: {
     title: "Login",
     subtitle: "Enter your username and password to continue.",
+    companyLogo: "Company logo",
+    itServiceLogo: "IT service logo",
     loadingSession: "Loading your workspace...",
     logoutRedirect: "Logging out. Redirecting to %0...",
     fields: {
