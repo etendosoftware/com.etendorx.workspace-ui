@@ -39,6 +39,7 @@ export const DATASOURCE = {
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,
     tabId: TABS.FINANCIAL_ACCOUNT_TRANSACTION,
   },
+  BUSINESS_PARTNER: { entity: "BusinessPartner", windowId: WINDOW_IDS.BUSINESS_PARTNER, tabId: "220" },
   RECONCILIATION: {
     entity: "FIN_Reconciliation",
     windowId: WINDOW_IDS.FINANCIAL_ACCOUNT,

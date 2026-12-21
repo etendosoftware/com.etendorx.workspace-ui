@@ -19,6 +19,7 @@ import type { StatusType } from "@workspaceui/componentlibrary/src/components/St
 import React, { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { ToastContent } from "@/components/ToastContent";
+import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import { useLanguage } from "@/contexts/language";
 
 /** An `AD_MESSAGE` search key on its own, such as `OBUIAPP_ActionNotAllowed`: the server sends it when it has no text. */
@@ -60,7 +61,9 @@ export const useStatusModal = () => {
         const label = getLabel?.(text);
         return label && label !== text ? label : text;
       };
-      const isPersistent = options?.isProcessResult || !!options?.onReload || false;
+      // A message with a link to a record waits for the user, who may have to read it and click the link
+      const hasLink = hasRecordLink(statusText) || hasRecordLink(options?.errorMessage);
+      const isPersistent = options?.isProcessResult || !!options?.onReload || hasLink;
       const description = options?.errorMessage
         ? React.createElement(ToastContent, { message: readable(options.errorMessage) as string })
         : undefined;

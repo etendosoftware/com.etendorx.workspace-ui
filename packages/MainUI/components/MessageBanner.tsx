@@ -23,6 +23,7 @@ import CheckCircleIcon from "../../ComponentLibrary/src/assets/icons/check-circl
 import AlertTriangleIcon from "../../ComponentLibrary/src/assets/icons/alert-triangle.svg";
 import AlertOctagonIcon from "../../ComponentLibrary/src/assets/icons/alert-octagon.svg";
 import CloseIcon from "../../ComponentLibrary/src/assets/icons/x.svg";
+import ServerMessage from "@/components/ServerMessage";
 import type { MessageBarSeverity } from "@/utils/processes/definition/messageBarStore";
 import type { MessageBarAction } from "@/utils/processes/definition/scriptProxies";
 
@@ -40,10 +41,12 @@ const SEVERITY_STYLES: Record<
 export interface MessageBannerProps {
   severity: MessageBarSeverity;
   title?: string | null;
-  /** Body HTML, already sanitized by the caller (`sanitizeMessageHtml`). */
+  /** Body, which may have HTML: `ServerMessage` sanitizes it. */
   html: string;
   actions: MessageBarAction[];
   onClose: () => void;
+  /** Runs before a link of the body opens its record. */
+  onOpenRecord?: () => void;
   closeLabel: string;
   /** Prefix of the test ids: `<prefix>__container`, `<prefix>__action`, `<prefix>__close`. */
   testIdPrefix: string;
@@ -59,6 +62,7 @@ export default function MessageBanner({
   html,
   actions,
   onClose,
+  onOpenRecord,
   closeLabel,
   testIdPrefix,
 }: MessageBannerProps) {
@@ -74,10 +78,11 @@ export default function MessageBanner({
       </span>
       <div className="flex-1 min-w-0">
         {title && <h4 className="font-bold text-sm mb-0.5">{title}</h4>}
-        <div
+        <ServerMessage
+          text={html}
           className="text-sm break-words"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: callers pass HTML sanitized by sanitizeMessageHtml.
-          dangerouslySetInnerHTML={{ __html: html }}
+          onOpenRecord={onOpenRecord}
+          data-testid="ServerMessage__baac82"
         />
         {actions.length > 0 && (
           <div className="flex flex-wrap gap-3 mt-2">

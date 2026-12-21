@@ -57,6 +57,8 @@ docs/
 │   │   └── README.md                # Disabled entries, record context, multi-selection, guard
 │   ├── process-file-upload/          # Feature: Maximum size of files uploaded by processes
 │   │   └── README.md                # OBUIAPP_ProcessFileUploadMaxSize check before sending
+│   ├── server-messages/              # Feature: Links inside server messages open the record, as in Classic
+│   │   └── README.md                # Accepted HTML, navigation rules, differences from Classic
 │   ├── menu-entry-opening/           # Feature: Menu entries open the same way from the menu, drawer and Home widgets
 │   │   └── README.md                # Shared opener, menu process modal store, cannot-open message
 │   ├── recent-items/                 # Feature: Recently viewed items (drawer + Home widget)

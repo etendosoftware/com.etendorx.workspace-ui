@@ -38,9 +38,11 @@ import {
 } from "@/utils/processes/definition/constants";
 import { logger } from "@/utils/logger";
 import { useTranslation } from "@/hooks/useTranslation";
-import { parseSmartClientMessage } from "../moduleComponents/processModalUtils";
+import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import { getNewWindowIdentifier } from "@/utils/window/utils";
 import { setWindowInUrl } from "@/utils/url/utils";
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
+import { useOpenRecordLink } from "@/hooks/navigation/useOpenRecordLink";
 import { findWindowToReplace, runReplacingWindow } from "@/utils/window/showWindow";
 import { ToastContent } from "@/components/ToastContent";
 import type { Tab, ProcessParameter, EntityData } from "@workspaceui/api-client/src/api/types";
@@ -52,6 +54,8 @@ import {
   dispatchResponseActions,
   findFirstMessage,
   findFirstOpenDirectTab,
+  findOpenedTabMessage,
+  readOpenDirectTabView,
   type ProcessActionMessage,
   readDispatchableResponseActions,
   RESPONSE_ACTION_KEYS,
@@ -76,6 +80,7 @@ import { messageBar } from "@/utils/processes/definition/messageBarStore";
 import { isManualProcess } from "@/utils/processes/definition/pickAndExecute";
 import { isCloseModalResult } from "@/utils/processes/definition/directExecute";
 import { sessionAwareFetch } from "@/utils/session/sessionAwareFetch";
+import { showViewToast } from "./useActionDispatchContext";
 
 // ---------------------------------------------------------------------------
 // Internal types for response action shapes
@@ -87,8 +92,6 @@ interface ExtractedMessage {
   /** Server-supplied message title; Classic shows it even when the message has no text. */
   title?: string;
   isHtml: boolean;
-  linkTabId?: string;
-  linkRecordId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -245,7 +248,7 @@ export interface UseProcessExecutionReturn {
   handleExecute: (actionValue?: string) => Promise<void>;
   handleReportProcessExecute: () => Promise<void>;
   handleSuccessClose: (triggerSuccess?: boolean) => void;
-  handleNavigateToTab: (tabId: string, recordId: string) => Promise<void>;
+  handleNavigateToTab: (tabId: string, recordId: string, view?: RecordLinkView) => Promise<void>;
   parseProcessResponse: (res: ExecuteProcessResult) => ExecuteProcessResult;
 }
 
@@ -305,6 +308,7 @@ export function useProcessExecution({
   fileParams,
 }: UseProcessExecutionParams): UseProcessExecutionReturn {
   const { t } = useTranslation();
+  const openRecordLink = useOpenRecordLink();
 
   // -------------------------------------------------------------------------
   // Response parsing
@@ -313,21 +317,14 @@ export function useProcessExecution({
   const extractMessageFromProcessView = useCallback((res: ExecuteProcessResult): ExtractedMessage | null => {
     const actions: DispatchedAction[] = dispatchResponseActions(res.data);
     const message = findFirstMessage(actions);
-    // Prefer the structured `openDirectTab` action over the legacy SmartClient
-    // HTML link parser. The fallback still kicks in when the handler embeds
-    // `openDirectTab('TAB','REC')` inside the message HTML (older handlers).
-    const structuredOpenDirectTab = findFirstOpenDirectTab(actions);
 
     if (message) {
       const rawMsg = message.payload.msgText || "";
-      const parsedHtml = parseSmartClientMessage(rawMsg);
       return {
-        message: rawMsg || parsedHtml.text,
+        message: rawMsg,
         messageType: message.payload.msgType,
         title: message.payload.msgTitle || undefined,
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
-        linkTabId: structuredOpenDirectTab?.tabId ?? parsedHtml.tabId,
-        linkRecordId: structuredOpenDirectTab?.recordId ?? parsedHtml.recordId,
       };
     }
 
@@ -386,19 +383,16 @@ export function useProcessExecution({
 
   const parseProcessResponse = useCallback(
     (res: ExecuteProcessResult): ExecuteProcessResult => {
-      const viewMessage = extractMessageFromProcessView(res);
       const {
         message,
         messageType,
         title: messageTitle,
         isHtml,
-        linkTabId: msgLinkTabId,
-        linkRecordId: msgLinkRecordId,
-      } = viewMessage || extractMessageFromData(res);
-
-      // When no message action is present (extractMessageFromProcessView returned null),
-      // openDirectTab may still be in responseActions — capture it directly so auto-nav fires.
-      const standaloneOpenTab = viewMessage ? null : findFirstOpenDirectTab(dispatchResponseActions(res.data));
+      } = extractMessageFromProcessView(res) ?? extractMessageFromData(res);
+      // Only the structured `openDirectTab` action navigates by itself, as in Classic, whatever message comes with it.
+      // A link inside the message HTML stays in its text and waits for the click (see `ServerMessage`).
+      const actions = dispatchResponseActions(res.data);
+      const openTab = findFirstOpenDirectTab(actions);
 
       return {
         success: res.success && messageType === "success",
@@ -407,8 +401,10 @@ export function useProcessExecution({
         isHtml: isHtml || false,
         messageType,
         messageTitle,
-        linkTabId: msgLinkTabId ?? standaloneOpenTab?.tabId,
-        linkRecordId: msgLinkRecordId ?? standaloneOpenTab?.recordId,
+        linkTabId: openTab?.tabId,
+        linkRecordId: openTab?.recordId,
+        linkView: readOpenDirectTabView(openTab),
+        openedTabMessage: findOpenedTabMessage(actions) ?? undefined,
       };
     },
     [extractMessageFromProcessView, extractMessageFromData]
@@ -419,8 +415,15 @@ export function useProcessExecution({
   // -------------------------------------------------------------------------
 
   const handleNavigateToTab = useCallback(
-    async (targetTabId: string, recordId: string) => {
+    async (targetTabId: string, recordId: string, view?: RecordLinkView) => {
       if (isRecoveryLoading) return;
+      if (view) {
+        // The URL has no place for a new record or a filter: they open as the links of the messages
+        setResult(null);
+        onClose();
+        await openRecordLink({ tabId: targetTabId, recordId: recordId || undefined, ...view });
+        return;
+      }
       try {
         const res = await sessionAwareFetch(`/api/erp/meta/tab/${targetTabId}?language=en_US`, {
           method: "POST",
@@ -449,7 +452,7 @@ export function useProcessExecution({
         window.location.href = `/window?wi_0=${targetTabId}_${Date.now()}&ri_0=${recordId}`;
       }
     },
-    [token, isRecoveryLoading, triggerRecovery, searchParams, router, onClose, setResult]
+    [token, isRecoveryLoading, triggerRecovery, searchParams, router, onClose, setResult, openRecordLink]
   );
 
   // -------------------------------------------------------------------------
@@ -501,30 +504,20 @@ export function useProcessExecution({
        * Callers that have none omit it and keep the generic heading below.
        */
       title?: string;
-      linkTabId?: string;
-      linkRecordId?: string;
     }) => {
-      const { isSuccess, message, linkTabId, linkRecordId } = params;
+      const { isSuccess, message } = params;
       const toastFn = isSuccess ? toast.success : toast.warning;
       const title = params.title || (isSuccess ? t("process.completedSuccessfully") : t("process.warning"));
 
-      const parsed =
-        typeof message === "string"
-          ? parseSmartClientMessage(message)
-          : { text: message, tabId: undefined, recordId: undefined };
-
       toastFn(title, {
         description: React.createElement(ToastContent, {
-          message: parsed.text || message,
-          linkTabId: linkTabId || parsed.tabId,
-          linkRecordId: linkRecordId || parsed.recordId,
-          onNavigate: handleNavigateToTab,
+          message,
           "data-testid": "ToastContent__761503",
         } as any),
-        duration: linkTabId || parsed.tabId ? Number.POSITIVE_INFINITY : 5000,
+        duration: hasRecordLink(message) ? Number.POSITIVE_INFINITY : 5000,
       });
     },
-    [t, handleNavigateToTab]
+    [t]
   );
 
   // -------------------------------------------------------------------------
@@ -572,7 +565,7 @@ export function useProcessExecution({
 
   const handleJavaProcessResult = useCallback(
     async (parsedResult: ReturnType<typeof parseProcessResponse>) => {
-      const { messageType, messageTitle, linkTabId, linkRecordId } = parsedResult;
+      const { messageType, messageTitle, linkTabId, linkRecordId, linkView, openedTabMessage } = parsedResult;
       if (messageType === "success" || messageType === "warning") {
         await revalidateDopoProcess();
         const message =
@@ -585,18 +578,13 @@ export function useProcessExecution({
           // recordId may be absent when the handler opens the tab in grid mode.
           showProcessToast({ isSuccess: messageType === "success", message });
           onSuccess?.();
-          await handleNavigateToTab(linkTabId, linkRecordId ?? "");
+          await handleNavigateToTab(linkTabId, linkRecordId ?? "", linkView);
+          if (openedTabMessage) showViewToast(openedTabMessage);
         } else {
           // Classic `handleResponse` shows a message only when the handler returns one (title and/or
           // text): a response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
           if (message || messageTitle) {
-            showProcessToast({
-              isSuccess: messageType === "success",
-              message,
-              title: messageTitle,
-              linkTabId,
-              linkRecordId,
-            });
+            showProcessToast({ isSuccess: messageType === "success", message, title: messageTitle });
           }
           handleSuccessClose(true);
         }
@@ -1095,8 +1083,6 @@ export function useProcessExecution({
               // Classic titled the message bar with the server's own title; the
               // generic heading only applies when the response carries none.
               title: responseMessage.msgTitle,
-              linkTabId: (result as any)?.linkTabId,
-              linkRecordId: (result as any)?.linkRecordId,
             });
 
             setShouldTriggerSuccess(true);

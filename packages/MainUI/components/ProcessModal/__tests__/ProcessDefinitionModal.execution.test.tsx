@@ -3,6 +3,7 @@ import ProcessDefinitionModal from "../ProcessDefinitionModal";
 import type React from "react";
 // Keep imports for things used in the test body
 import { mockExecuteStringFunctionResponse, mockFetchResponseOk, clickExecuteButton, mockFormData } from "../testUtils";
+import { BUSINESS_PARTNER_TAB_ID, currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 import { getMessageBarState, messageBar } from "@/utils/processes/definition/messageBarStore";
 import { buildDelegatingBody } from "@/utils/processes/definition/classicFunctionNames";
 import { CLASSIC_VALIDATION_FAILED, HOOK_CONVENTION } from "@/utils/processes/definition/hookConventions";
@@ -21,6 +22,10 @@ const mockExecuteStringFunction = jest.fn().mockResolvedValue(mockExecuteStringF
 jest.mock("@/utils/functions", () => ({
   executeStringFunction: (...args: unknown[]) => mockExecuteStringFunction(...args),
 }));
+
+// The record of a link always opens, after the callback of who shows the message
+const mockOpenRecordLink = jest.fn((_target: unknown, onBeforeOpen?: () => void) => onBeforeOpen?.());
+jest.mock("@/hooks/navigation/useOpenRecordLink", () => ({ useOpenRecordLink: () => mockOpenRecordLink }));
 
 // Mock global fetch
 global.fetch = jest.fn().mockResolvedValue(mockFetchResponseOk);
@@ -481,6 +486,25 @@ describe("ProcessDefinitionModal Execution Flows", () => {
         expect.stringContaining("/api/erp/org.openbravo.client.kernel"),
         expect.anything()
       );
+    });
+
+    test("opens the record of a link of the message and closes the dialog", async () => {
+      mockExecuteStringFunction.mockResolvedValueOnce({
+        message: { msgType: "error", msgText: currencyMessage(RECORD_A, "Partner A") },
+      });
+
+      const container = renderModal(errorButton);
+      await clickExecuteButton(container);
+      const link = await container.findByRole("button", { name: "Partner A" });
+      expect(mockClose).not.toHaveBeenCalled();
+      fireEvent.click(link);
+
+      expect(mockOpenRecordLink).toHaveBeenCalledWith(
+        expect.objectContaining({ tabId: BUSINESS_PARTNER_TAB_ID, recordId: RECORD_A }),
+        expect.any(Function)
+      );
+      expect(mockClose).toHaveBeenCalledTimes(1);
+      expect(container.queryByText("packing.checkStatus")).not.toBeInTheDocument();
     });
   });
 

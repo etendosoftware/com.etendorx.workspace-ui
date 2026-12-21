@@ -23,8 +23,8 @@ describe("messageBarStore", () => {
     expect(getMessageBarState()).toBeNull();
   });
 
-  it("setMessage stores a sanitized, severity-normalized message", () => {
-    messageBar.setMessage("ERROR", "Title", "body <b>x</b><script>bad()</script>");
+  it("setMessage stores a severity-normalized message with its text as it was set", () => {
+    messageBar.setMessage("ERROR", "Title", "body <b>x</b>");
     const state = currentState();
     expect(state.severity).toBe("error");
     expect(state.title).toBe("Title");

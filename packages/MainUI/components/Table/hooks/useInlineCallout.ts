@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useRef } from "react";
-import { toast } from "sonner";
+import { useStatusModal } from "@/hooks/Toolbar/useStatusModal";
 import type { Field, FormInitializationResponse, Tab } from "@workspaceui/api-client/src/api/types";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { logger } from "@/utils/logger";
@@ -54,6 +54,8 @@ export const useInlineCallout = ({
   const isExecutingCallout = useRef(false);
   const lastValue = useRef<unknown>(undefined);
 
+  const { showErrorModal } = useStatusModal();
+
   const executeCalloutRequest = useCallback(
     async (payload: Record<string, unknown>) => {
       const params = new URLSearchParams({
@@ -76,7 +78,7 @@ export const useInlineCallout = ({
         if (rawData?.response?.status === -1) {
           const errorMsg = rawData.response.error?.message || "Unknown callout error";
           logger.warn(`[InlineCallout] Backend callout error for "${field.inputName}": ${errorMsg}`);
-          toast.error(errorMsg);
+          showErrorModal(errorMsg);
           return null;
         }
 
@@ -86,7 +88,7 @@ export const useInlineCallout = ({
         return null;
       }
     },
-    [tab.id, field.inputName, rowId, parentId]
+    [tab.id, field.inputName, rowId, parentId, showErrorModal]
   );
 
   const executeCallout = useCallback(

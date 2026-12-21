@@ -15,13 +15,15 @@
  *************************************************************************
  */
 
-import { useEffect, useMemo, useRef } from "react";
-import { toast } from "sonner";
+import { createElement, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { toast, type ExternalToast } from "sonner";
+import { ToastContent } from "@/components/ToastContent";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   type ActionDispatchContext,
   buildReportActionUrl,
   type ProcessActionMessage,
+  readOpenDirectTabView,
   REPORT_ACTION_MODES,
 } from "@/components/ProcessModal/utils/responseActionDispatcher";
 import { dialogScriptApi } from "@/utils/processes/definition/dialogs";
@@ -35,6 +37,8 @@ import {
   delegateActionDispatchContext,
   setActionDispatchContext,
 } from "@/utils/processes/definition/actionDispatcherStore";
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
+import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import {
   buildOpenUrlFallbackAction,
@@ -62,7 +66,7 @@ export interface UseActionDispatchContextParams {
   /** Bumps the modal grid refresh key (classic `refreshGridParameter`). */
   refreshModalGrid: () => void;
   /** Navigates to a tab/record (classic `openDirectTab`). */
-  navigateToTab: (tabId: string, recordId: string) => void;
+  navigateToTab: (tabId: string, recordId: string, view?: RecordLinkView) => void;
   /** Closes the process modal (used by `openUrl` with `closeModal: true`). */
   closeModal: () => void;
   /** Auth token used to fetch report files. */
@@ -73,20 +77,25 @@ export interface UseActionDispatchContextParams {
   active?: boolean;
 }
 
+type ToastFunction = (message: ReactNode, options?: ExternalToast) => void;
+
 /** Maps a classic message type to the matching sonner toast function. */
-const TOAST_BY_TYPE: Record<string, (message: string) => void> = {
-  error: (m) => toast.error(m),
-  warning: (m) => toast.warning(m),
-  success: (m) => toast.success(m),
-  info: (m) => toast.info(m),
+const TOAST_BY_TYPE: Record<string, ToastFunction> = {
+  error: (m, options) => toast.error(m, options),
+  warning: (m, options) => toast.warning(m, options),
+  success: (m, options) => toast.success(m, options),
+  info: (m, options) => toast.info(m, options),
 };
 
-function showViewToast(payload: ProcessActionMessage): void {
+/** Shows a message for the active view (classic `showMsgInView`). */
+export function showViewToast(payload: ProcessActionMessage): void {
   // A message with a title and an empty text (Classic `setMessage(type, title, '')`) shows its title.
   const text = payload.msgText || payload.msgTitle || "";
   if (!text) return;
-  const show = TOAST_BY_TYPE[payload.msgType ?? "info"] ?? ((m: string) => toast.info(m));
-  show(text);
+  const show = TOAST_BY_TYPE[payload.msgType ?? "info"] ?? TOAST_BY_TYPE.info;
+  // A message with a link to a record waits for the user to click it
+  const options = hasRecordLink(text) ? { duration: Number.POSITIVE_INFINITY } : undefined;
+  show(createElement(ToastContent, { message: text }), options);
 }
 
 /**
@@ -118,7 +127,7 @@ export function useActionDispatchContext({
       },
       showMessageInView: showViewToast,
       openDirectTab: (payload) => {
-        if (payload.tabId) navigateToTab(payload.tabId, payload.recordId ?? "");
+        if (payload.tabId) navigateToTab(payload.tabId, payload.recordId ?? "", readOpenDirectTabView(payload));
       },
       refreshParentGrid: () => refreshParentGrid(),
       refreshGridParameter: () => refreshModalGrid(),

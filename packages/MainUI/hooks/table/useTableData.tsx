@@ -23,7 +23,13 @@ import type {
   MRT_VisibilityState,
   MRT_SortingState,
 } from "material-react-table";
-import { type DatasourceOptions, type EntityData, type Column, UIPattern } from "@workspaceui/api-client/src/api/types";
+import {
+  type Criteria,
+  type DatasourceOptions,
+  type EntityData,
+  type Column,
+  UIPattern,
+} from "@workspaceui/api-client/src/api/types";
 import type { FilterOption, ColumnFilterState } from "@workspaceui/api-client/src/utils/column-filter-utils";
 import { ColumnFilterUtils } from "@workspaceui/api-client/src/utils/column-filter-utils";
 import { useSearch } from "../../contexts/searchContext";
@@ -199,6 +205,8 @@ export const useTableData = ({
     tableColumnSorting,
     tableColumnGrouping,
     advancedCriteria,
+    linkCriteria,
+    clearLinkCriteria,
   } = useTableStatePersistenceTab({
     windowIdentifier: windowIdentifier || "",
     tabId: tab.id,
@@ -581,15 +589,10 @@ export const useTableData = ({
       Object.assign(options, parentContext);
     }
 
-    // Apply advanced criteria
-    if (advancedCriteria) {
-      if (options.criteria) {
-        // @ts-ignore - advancedCriteria is compatible with Criteria
-        options.criteria.push(advancedCriteria);
-      } else {
-        // @ts-ignore - advancedCriteria is compatible with Criteria
-        options.criteria = [advancedCriteria];
-      }
+    // Apply the advanced filter of the user and the one of the link that opened the tab
+    const tabCriteria: Criteria[] = [advancedCriteria, linkCriteria].filter(Boolean);
+    if (tabCriteria.length > 0) {
+      options.criteria = [...((options.criteria as Criteria[] | undefined) ?? []), ...tabCriteria];
     }
 
     // Apply sorting
@@ -613,6 +616,7 @@ export const useTableData = ({
     language,
     tableColumnSorting,
     advancedCriteria,
+    linkCriteria,
     defaultSorts,
     applyOrderToOptions,
     graph,
@@ -1070,7 +1074,12 @@ export const useTableData = ({
   //  - Otherwise: symmetric toggle of the implicit filter using the effective value
   //    (state ?? metadata default), so it can be turned back ON, not only OFF. Keeping the
   //    button as a real toggle gives the user a way to restore consistency from the UI.
+  //  - Opened with a filter by a link or a process: clear every filter, as the classic funnel.
   const handleToggleImplicitFilters = useCallback(() => {
+    if (linkCriteria) {
+      clearLinkCriteria();
+      return;
+    }
     const hasIdFilter = tableColumnFilters.some((f) => f.id === "id");
     const action = resolveImplicitFilterToggle({ hasIdFilter, isImplicitFilterApplied, initialIsFilterApplied });
     if (action.type === "clearColumnFilters") {
@@ -1084,6 +1093,8 @@ export const useTableData = ({
     initialIsFilterApplied,
     setIsImplicitFilterApplied,
     handleMRTColumnFiltersChange,
+    linkCriteria,
+    clearLinkCriteria,
   ]);
 
   const hasInitializedDirectLink = useRef(false);
@@ -1105,7 +1116,8 @@ export const useTableData = ({
           setIsImplicitFilterApplied(false);
         }
 
-        if (!hasBeenInGridMode.current && tabFormState?.recordId && windowIdentifier) {
+        const opensFullList = useWindowStore.getState().windows[windowIdentifier ?? ""]?.tabs[tab.id]?.opensFullList;
+        if (!hasBeenInGridMode.current && !opensFullList && tabFormState?.recordId && windowIdentifier) {
           const currentIdFilter = tableColumnFilters.find((f) => f.id === "id");
           if (currentIdFilter?.value !== tabFormState.recordId) {
             setTableColumnFilters([{ id: "id", value: tabFormState.recordId }]);
@@ -1215,9 +1227,9 @@ export const useTableData = ({
    */
   useEffect(() => {
     const hasIdFilter = tableColumnFilters.some((f) => f.id === "id");
-    const isFiltered = (isImplicitFilterApplied ?? initialIsFilterApplied) || hasIdFilter;
+    const isFiltered = (isImplicitFilterApplied ?? initialIsFilterApplied) || hasIdFilter || Boolean(linkCriteria);
     setToolbarFilterApplied(isFiltered);
-  }, [isImplicitFilterApplied, initialIsFilterApplied, tableColumnFilters, setToolbarFilterApplied]);
+  }, [isImplicitFilterApplied, initialIsFilterApplied, tableColumnFilters, linkCriteria, setToolbarFilterApplied]);
 
   /** Clear advanced column filters when table filters are cleared */
   useEffect(() => {

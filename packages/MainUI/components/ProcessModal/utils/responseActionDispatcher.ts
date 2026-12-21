@@ -23,6 +23,8 @@
  * to test exhaustively and keeps the hook free of nested type guards.
  */
 
+import type { RecordLinkView } from "@/utils/window/openDirectTabCall";
+import { COMMAND_NEW } from "@/utils/window/constants";
 import { type OpenUrlPayload, parseOpenUrlPayload } from "@/utils/processes/definition/openUrl";
 
 export const RESPONSE_ACTION_KEYS = {
@@ -240,6 +242,29 @@ export const findFirstOpenDirectTab = (actions: DispatchedAction[]): OpenDirectT
     if (action.kind === "openDirectTab") return action.payload;
   }
   return null;
+};
+
+/**
+ * The message for the window that `openDirectTab` opens: the `showMsgInView` listed after it, as Classic runs the
+ * actions in order. `null` when there is none, or when it is the first message of the response, which is already shown
+ * as the result of the process.
+ */
+export const findOpenedTabMessage = (actions: DispatchedAction[]): ProcessActionMessage | null => {
+  const openTabIndex = actions.findIndex((action) => action.kind === "openDirectTab");
+  if (openTabIndex === -1) return null;
+  const firstMessage = findFirstMessage(actions)?.payload;
+  for (const action of actions.slice(openTabIndex + 1)) {
+    if (action.kind !== "message" || action.channel !== "view") continue;
+    return action.payload === firstMessage ? null : action.payload;
+  }
+  return null;
+};
+
+/** How an `openDirectTab` action opens its tab, or `undefined` when it only names the tab and the record. */
+export const readOpenDirectTabView = (payload?: OpenDirectTabPayload | null): RecordLinkView | undefined => {
+  const opensNewRecord = payload?.command === COMMAND_NEW;
+  const criteria = payload?.criteria || undefined;
+  return opensNewRecord || criteria ? { opensNewRecord, criteria } : undefined;
 };
 
 // ---------------------------------------------------------------------------

@@ -15,12 +15,15 @@
  *************************************************************************
  */
 
+import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import ProcessIframeModal from "@/components/ProcessModal/Iframe";
 import type { ProcessIframeModalOpenProps } from "@/components/ProcessModal/types";
 import "@testing-library/jest-dom";
 
 // Mocks
+jest.mock("@/hooks/navigation/useOpenRecordLink", () => ({ useOpenRecordLink: () => jest.fn() }));
+
 jest.mock("@/hooks/useTranslation", () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -223,6 +226,21 @@ describe("ProcessIframeModal", () => {
     await waitFor(() => {
       expect(mockFetchProcessMessage).toHaveBeenCalled();
     });
+  });
+
+  it("shows the link to a record of the process message", async () => {
+    mockFetchProcessMessage.mockResolvedValueOnce({
+      type: "error",
+      title: "Error",
+      text: currencyMessage(RECORD_A, "Partner A"),
+    });
+
+    render(<ProcessIframeModal {...baseProps} />);
+    act(() => {
+      window.postMessage({ type: "fromIframe", action: "processOrder" }, "*");
+    });
+
+    expect(await screen.findByRole("button", { name: "Partner A" })).toBeInTheDocument();
   });
 
   it("renders fallback message if url is empty", async () => {

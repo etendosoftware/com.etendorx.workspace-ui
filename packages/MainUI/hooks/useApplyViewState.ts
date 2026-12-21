@@ -59,6 +59,20 @@ const toTableState = (state: AppliedViewState): Partial<TableState> => ({
 });
 
 /**
+ * Table fields a view replaces. The filter of the link that opened the tab wins over the filters of the
+ * default view, as in classic; a view the user picks replaces it.
+ */
+function getViewTableState(
+  state: AppliedViewState,
+  isAutoApply: boolean,
+  linkCriteria: TableState["linkCriteria"]
+): Partial<TableState> {
+  const tableState = toTableState(state);
+  if (!linkCriteria) return tableState;
+  return isAutoApply ? { ...tableState, filters: [] } : { ...tableState, linkCriteria: undefined };
+}
+
+/**
  * Applies saved views, the standard view and the stored column configuration of a tab to the
  * window store, and captures the window layout to store with a view.
  */
@@ -73,7 +87,8 @@ export const useApplyViewState = ({ windowIdentifier, tabId }: UseApplyViewState
   const applyViewState = useCallback(
     (state: AppliedViewState, isAutoApply: boolean) => {
       if (!windowIdentifier || !tabId) return;
-      applyTableViewState(windowIdentifier, tabId, toTableState(state));
+      const { linkCriteria } = useWindowStore.getState().windows[windowIdentifier]?.tabs[tabId]?.table ?? {};
+      applyTableViewState(windowIdentifier, tabId, getViewTableState(state, isAutoApply, linkCriteria));
 
       if (isAutoApply && !state.layout) return;
       setNavigationSplitHeights(windowIdentifier, getLayoutSplitHeights(state.layout));

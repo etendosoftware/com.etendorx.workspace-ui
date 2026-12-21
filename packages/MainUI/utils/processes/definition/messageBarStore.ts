@@ -26,7 +26,6 @@
  */
 
 import type { MessageBarAction, MessageBarHandle } from "./scriptProxies";
-import { sanitizeMessageHtml } from "./sanitizeHtml";
 
 export type MessageBarSeverity = "info" | "success" | "warning" | "error";
 
@@ -47,7 +46,7 @@ export const MESSAGE_BAR_TYPES: Record<string, MessageBarSeverity> = {
 export interface MessageBarState {
   severity: MessageBarSeverity;
   title: string | null;
-  /** Already sanitized HTML, safe for `dangerouslySetInnerHTML`. */
+  /** Body as it was set, which may have HTML: `ServerMessage` sanitizes it when it is rendered. */
   html: string;
   actions: MessageBarAction[];
 }
@@ -85,12 +84,12 @@ export function getMessageBarState(): MessageBarState | null {
   return current;
 }
 
-/** Replaces the current message with a sanitized one and notifies the host. */
+/** Replaces the current message and notifies the host. */
 function setMessage(severity: string, title: string | null, text: string, actions?: MessageBarAction[]): void {
   current = {
     severity: normalizeSeverity(severity),
     title: title ?? null,
-    html: sanitizeMessageHtml(text ?? ""),
+    html: text ?? "",
     actions: actions ?? [],
   };
   notify();

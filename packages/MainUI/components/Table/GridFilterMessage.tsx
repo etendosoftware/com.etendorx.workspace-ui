@@ -24,7 +24,6 @@ import { useServerLabels } from "@/hooks/useServerLabels";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useWindowStore } from "@/stores/windowStore";
 import { persistPreference } from "@/utils/preferences/persistPreference";
-import { sanitizeMessageHtml } from "@/utils/processes/definition/sanitizeHtml";
 import {
   decideFilterMessage,
   FILTER_MESSAGE,
@@ -33,7 +32,13 @@ import {
   type FilterMessageKind,
 } from "@/utils/table/filterMessage";
 
-const LABEL_KEYS = Object.values(FILTER_MESSAGE_TEXTS);
+/** Texts of the implicit and single-record messages. The text of a link filter is only asked for when it shows. */
+const LABEL_KEYS = [
+  FILTER_MESSAGE_TEXTS.CLEAR_FILTERS,
+  FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN,
+  FILTER_MESSAGE_TEXTS.SINGLE_RECORD,
+];
+const LINK_LABEL_KEYS = [...LABEL_KEYS, FILTER_MESSAGE_TEXTS.LINK];
 const LINE_BREAK = "<br/>";
 const INFO = "info";
 
@@ -56,13 +61,13 @@ function messageText(kind: FilterMessageKind, tab: Tab, labels: Record<string, s
   if (kind === FILTER_MESSAGE.IMPLICIT) {
     return tab.implicitFilterMessage;
   }
-  return labels[FILTER_MESSAGE_TEXTS.SINGLE_RECORD];
+  return labels[kind === FILTER_MESSAGE.LINK ? FILTER_MESSAGE_TEXTS.LINK : FILTER_MESSAGE_TEXTS.SINGLE_RECORD];
 }
 
 /**
  * Body of the message, as classic `ob-grid.js`: its text and, on a second line, how to clear the filters.
  *
- * @returns The sanitized HTML, or `undefined` while its text is not available
+ * @returns The HTML, sanitized when the banner renders it, or `undefined` while its text is not available
  */
 export function buildFilterMessageHtml(
   kind: FilterMessageKind,
@@ -74,12 +79,12 @@ export function buildFilterMessageHtml(
     return undefined;
   }
   const clearFilters = labels[FILTER_MESSAGE_TEXTS.CLEAR_FILTERS];
-  return sanitizeMessageHtml(clearFilters ? `${text}${LINE_BREAK}${clearFilters}` : text);
+  return clearFilters ? `${text}${LINE_BREAK}${clearFilters}` : text;
 }
 
 /**
- * Information message over a grid that shows a filter the user did not set: the default filter of the tab
- * or the single record opened from a link, as the classic message bar does. Closing it hides it while the
+ * Information message over a grid that shows a filter the user did not set: the default filter of the tab,
+ * the filter of the link or process that opened it or the single record opened from a link, as the classic message bar does. Closing it hides it while the
  * window is open; "Never show this message again" stores the classic preference for the user.
  */
 export default function GridFilterMessage({
@@ -96,15 +101,23 @@ export default function GridFilterMessage({
     (s) => s.windows[windowIdentifier]?.tabs[tab.id]?.initializedWithDirectLink ?? false
   );
 
+  const hasLinkCriteria = useWindowStore((s) =>
+    Boolean(s.windows[windowIdentifier]?.tabs[tab.id]?.table?.linkCriteria)
+  );
+
   const kind = decideFilterMessage({
     isGridVisible,
     isDirectLink: hasIdFilter && initializedWithDirectLink,
+    hasLinkCriteria,
     isImplicitFilterApplied,
     implicitFilterMessage: tab.implicitFilterMessage,
     hasParentSelection,
   });
   const visibleKind = kind && !dismissed.includes(kind) ? kind : null;
-  const labels = useServerLabels(LABEL_KEYS, visibleKind !== null);
+  const labels = useServerLabels(
+    visibleKind === FILTER_MESSAGE.LINK ? LINK_LABEL_KEYS : LABEL_KEYS,
+    visibleKind !== null
+  );
 
   const dismiss = useCallback((closed: FilterMessageKind) => setDismissed((prev) => [...prev, closed]), []);
 
@@ -116,17 +129,19 @@ export default function GridFilterMessage({
     return null;
   }
   const neverShowLabel = labels[FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN];
-  const actions = neverShowLabel
-    ? [
-        {
-          label: neverShowLabel,
-          onClick: () => {
-            persistPreference(FILTER_MESSAGE_PREFERENCES[visibleKind], "N");
-            dismiss(visibleKind);
+  const preference = FILTER_MESSAGE_PREFERENCES[visibleKind];
+  const actions =
+    neverShowLabel && preference
+      ? [
+          {
+            label: neverShowLabel,
+            onClick: () => {
+              persistPreference(preference, "N");
+              dismiss(visibleKind);
+            },
           },
-        },
-      ]
-    : [];
+        ]
+      : [];
 
   return (
     <MessageBanner

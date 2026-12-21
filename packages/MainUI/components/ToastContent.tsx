@@ -1,17 +1,18 @@
+import ServerMessage from "@/components/ServerMessage";
+
+const MESSAGE_CLASS = "text-sm md:text-base font-medium break-words";
+
 export const ToastContent = ({
   message,
   isHtml,
-  linkTabId,
-  linkRecordId,
-  onNavigate,
+  onOpenRecord,
   onReload,
   reloadLabel,
 }: {
   message: string;
   isHtml?: boolean;
-  linkTabId?: string;
-  linkRecordId?: string;
-  onNavigate?: (tabId: string, recordId: string) => void;
+  /** Runs before a link of the message opens its record. */
+  onOpenRecord?: () => void;
   onReload?: () => void | Promise<void>;
   reloadLabel?: string;
 }) => {
@@ -23,31 +24,21 @@ export const ToastContent = ({
   const renderMessage = () => {
     if (hasHtmlTags) {
       return (
-        <div
-          className="text-sm md:text-base font-medium whitespace-pre-line break-words"
-          dangerouslySetInnerHTML={{ __html: message.replace(/<br\s*\/?>/gi, "<br/>") }}
+        <ServerMessage
+          text={message}
+          className={`${MESSAGE_CLASS} whitespace-pre-line`}
+          onOpenRecord={onOpenRecord}
+          data-testid="ServerMessage__4d7de7"
         />
       );
     }
 
-    return (
-      <div className="text-sm md:text-base font-medium whitespace-pre-wrap break-words">
-        {message.replace(/<br\s*\/?>/gi, "\n")}
-      </div>
-    );
+    return <div className={`${MESSAGE_CLASS} whitespace-pre-wrap`}>{message}</div>;
   };
 
   return (
     <div className="flex flex-col gap-2">
       {renderMessage()}
-      {linkTabId && linkRecordId && onNavigate && (
-        <button
-          type="button"
-          onClick={() => onNavigate(linkTabId, linkRecordId)}
-          className="text-sm font-bold underline hover:opacity-80 transition-opacity self-start">
-          View Details
-        </button>
-      )}
       {onReload && (
         <button
           type="button"

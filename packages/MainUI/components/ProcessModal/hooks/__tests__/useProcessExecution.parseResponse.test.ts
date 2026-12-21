@@ -84,6 +84,21 @@ describe("useProcessExecution — parseProcessResponse", () => {
     expect(res.data).toBe("Hello");
   });
 
+  it("opens the tab of openDirectTab when the message comes as smartclientSay", () => {
+    const criteria = '{"criteria":[{"fieldName":"documentNo","operator":"iEquals","value":"1000373"}]}';
+    const { result } = renderHook(() => useProcessExecution(makeParams()));
+    const res = result.current.parseProcessResponse({
+      success: true,
+      data: {
+        responseActions: [
+          { smartclientSay: { message: "Created" } },
+          { openDirectTab: { tabId: "186", command: "DEFAULT", criteria, wait: true } },
+        ],
+      },
+    });
+    expect(res).toMatchObject({ data: "Created", linkTabId: "186", linkView: { opensNewRecord: false, criteria } });
+  });
+
   it("parses response error object", () => {
     const { result } = renderHook(() => useProcessExecution(makeParams()));
     const res = result.current.parseProcessResponse({

@@ -35,6 +35,7 @@ const IMPLICIT_TEXT = "This grid is filtered using an implicit filter<i>(Open)</
 const LABELS = {
   [FILTER_MESSAGE_TEXTS.CLEAR_FILTERS]: "Click the funnel icon to clear all filters.",
   [FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN]: "Never show this message again",
+  [FILTER_MESSAGE_TEXTS.LINK]: "Filters applied.",
   [FILTER_MESSAGE_TEXTS.SINGLE_RECORD]: "The grid is filtered for the last document viewed.",
 };
 const CONTAINER = "GridFilterMessage__container";
@@ -79,6 +80,30 @@ describe("GridFilterMessage", () => {
     renderMessage({ hasIdFilter: true });
 
     expect(screen.getByTestId(CONTAINER)).toHaveTextContent(LABELS[FILTER_MESSAGE_TEXTS.SINGLE_RECORD]);
+  });
+
+  it("shows the filter of the link, which cannot be turned off for ever", () => {
+    useWindowStore.setState({
+      windows: { [WINDOW_IDENTIFIER]: { tabs: { [TAB_ID]: { table: { linkCriteria: { criteria: [] } } } } } },
+    } as never);
+
+    renderMessage();
+
+    expect(screen.getByTestId(CONTAINER)).toHaveTextContent(LABELS[FILTER_MESSAGE_TEXTS.LINK]);
+    expect(screen.queryByText(LABELS[FILTER_MESSAGE_TEXTS.NEVER_SHOW_AGAIN])).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the implicit filter", {}, false],
+    ["the filter of a link", { table: { linkCriteria: { criteria: [] } } }, true],
+  ])("asks for the text of a link filter only when it shows, with %s", (_case, tabState, asksForLink) => {
+    useWindowStore.setState({ windows: { [WINDOW_IDENTIFIER]: { tabs: { [TAB_ID]: tabState } } } } as never);
+
+    renderMessage();
+
+    const askedKeys = (useServerLabels as jest.Mock).mock.calls.flatMap(([keys]) => keys);
+    expect(askedKeys).toContain(FILTER_MESSAGE_TEXTS.CLEAR_FILTERS);
+    expect(askedKeys.includes(FILTER_MESSAGE_TEXTS.LINK)).toBe(asksForLink);
   });
 
   it("hides the message when it is closed", () => {

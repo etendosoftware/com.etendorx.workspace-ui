@@ -35,6 +35,7 @@ const en = {
     seconds: "Seconds",
   },
   common: {
+    recordCannotBeOpened: "The record could not be opened.",
     selectOptions: "Select options...",
     created: "Created",
     saved: "Saved",

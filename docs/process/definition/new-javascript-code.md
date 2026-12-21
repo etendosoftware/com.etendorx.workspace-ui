@@ -894,7 +894,7 @@ Anything not implemented throws a clear error rather than failing silently.
   view.messageBar.setMessage(
     severity: "info" | "success" | "warning" | "error",
     title: string | null,
-    text: string,                                   // sanitized HTML (formatting tags only)
+    text: string,                                   // HTML: formatting tags and links
     actions?: Array<{ label: string; onClick: () => void }>
   ): void;
   view.messageBar.hide(): void;
@@ -907,11 +907,11 @@ Anything not implemented throws a clear error rather than failing silently.
   (`packages/MainUI/utils/processes/definition/messageBarStore.ts`) consumed by `ProcessMessageBar` via
   `useSyncExternalStore`; mounted at the top of the modal body and cleared on each open. The same handle
   is injected both as the top-level `messageBar` global and as `view.messageBar`.
-- **Sanitization:** `text` is sanitized by a single DOMPurify wrapper with a locked allowlist
-  (formatting tags `b i em strong br span p ul ol li code`; `class` the only attribute; no `<a>`,
-  `<script>`, inputs, `style`, or `on*` handlers). Clickable affordances must use the structured
-  `actions` array (real React buttons whose `onClick` is a closure with access to `view`/`form`/`OB`),
-  **not** Classic inline `<a href="#" onclick="…">` markup.
+- **Sanitization:** `text` is rendered by `ServerMessage`, which keeps the formatting tags, the external links and
+  the `OB.Utilities.openDirectTab` links, and removes any other script
+  ([accepted HTML](../../features/server-messages/README.md)). Any other clickable affordance must use the
+  structured `actions` array (real React buttons whose `onClick` is a closure with access to
+  `view`/`form`/`OB`), **not** Classic inline `<a href="#" onclick="…">` markup.
 - **Setting a message from `onGridLoad` (load-time banners).** A message set from an `onGridLoad` body
   (e.g. an info banner when the grid loads zero rows) survives the modal's clear-on-open: the bar is
   cleared once when the modal opens, and `onGridLoad` fires later, on the first **delivered** datasource
@@ -1178,7 +1178,7 @@ new-UI effects:
 |---|---|
 | `showMsgInProcessView` | in-dialog message bar (Section 8.2) |
 | `showMsgInView` | global toast |
-| `openDirectTab` | navigate to the target tab |
+| `openDirectTab` | navigate to the target tab and record; `command: "NEW"` opens a new record and `criteria` filters the grid (see [Filter of a link](../../features/server-messages/README.md#filter-of-a-link)) |
 | `refreshGrid` | targeted refetch of the launching tab's grid (data only — does not re-run `onLoad`) |
 | `refreshGridParameter` | refresh the in-modal grid |
 | `smartclientSay` | `say` dialog (Section 8.1) |

@@ -22,6 +22,11 @@ import { useTranslation } from "@/hooks/useTranslation";
 import MessageBanner from "@/components/MessageBanner";
 import { getMessageBarState, messageBar, subscribeMessageBar } from "@/utils/processes/definition/messageBarStore";
 
+export interface ProcessMessageBarProps {
+  /** Runs before a link of the message opens its record. */
+  onOpenRecord?: () => void;
+}
+
 /**
  * Renders the in-modal message bar requested by a migrated script through
  * `view.messageBar` / `messageBar`. Subscribes to the singleton store and shows
@@ -31,13 +36,12 @@ import { getMessageBarState, messageBar, subscribeMessageBar } from "@/utils/pro
  * not by this host: the host can unmount/remount during the modal's loading
  * transitions, so clearing here would wipe a message a script just set.
  */
-export default function ProcessMessageBar() {
+export default function ProcessMessageBar({ onOpenRecord }: Readonly<ProcessMessageBarProps>) {
   const { t } = useTranslation();
   const state = useSyncExternalStore(subscribeMessageBar, getMessageBarState, getMessageBarState);
 
   if (!state) return null;
 
-  // Body is sanitized in the store via DOMPurify (formatting tags only).
   return (
     <MessageBanner
       severity={state.severity}
@@ -45,6 +49,7 @@ export default function ProcessMessageBar() {
       html={state.html}
       actions={state.actions}
       onClose={() => messageBar.hide()}
+      onOpenRecord={onOpenRecord}
       closeLabel={t("common.close")}
       testIdPrefix="ProcessMessageBar"
       data-testid="MessageBanner__ab7595"

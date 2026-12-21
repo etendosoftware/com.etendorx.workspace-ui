@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { DatasourceOptions } from "@workspaceui/api-client/src/api/types";
+import type { Criteria, DatasourceOptions } from "@workspaceui/api-client/src/api/types";
 import { DEFAULT_PAGE_SIZE } from "@/utils/table/constants";
 import { GROUPING_ENABLED_PREFERENCE, getGroupingMaxRecords, IDENTIFIER_SUFFIX } from "@/utils/table/grouping";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
@@ -26,6 +26,7 @@ const QUERY_TAB_CLAUSE = "trx.movementDate, trx.transactionProcessDate";
 const mockTableState = {
   grouping: [] as string[],
   sorting: [] as Array<{ id: string; desc: boolean }>,
+  linkCriteria: undefined as Criteria | undefined,
 };
 let mockSupportsTree = false;
 const mockUseDatasource = jest.fn();
@@ -38,6 +39,7 @@ const mockPersistenceSetters = {
   setTableColumnSorting: jest.fn(),
   setTableColumnOrder: jest.fn(),
   setIsImplicitFilterApplied: jest.fn(),
+  clearLinkCriteria: jest.fn(),
 };
 const mockGetRequestParams = jest.fn();
 const mockDatasourceResult = {
@@ -110,6 +112,7 @@ jest.mock("../../useTableStatePersistenceTab", () => ({
     tableColumnGrouping: mockTableState.grouping,
     isImplicitFilterApplied: false,
     advancedCriteria: undefined,
+    linkCriteria: mockTableState.linkCriteria,
     ...mockPersistenceSetters,
   }),
 }));
@@ -202,6 +205,22 @@ describe("useTableData grouping query", () => {
       expect(query.sortBy).toBe(PROPERTY_FIELD);
     } finally {
       delete fields[PROPERTY_FIELD];
+    }
+  });
+
+  it("filters by the criteria of the link that opened the tab until the funnel clears it", () => {
+    const linkCriteria: Criteria = { fieldName: SORT_FIELD, operator: "iEquals", value: "1" };
+    mockTableState.linkCriteria = linkCriteria;
+
+    try {
+      const { result } = renderHook(() => useTableData({ isTreeMode: false }));
+      expect(mockUseDatasource.mock.calls.at(-1)?.[0].params.criteria).toEqual([linkCriteria]);
+      expect(mockToolbar.setIsImplicitFilterApplied).toHaveBeenLastCalledWith(true);
+
+      act(() => result.current.toggleImplicitFilters());
+      expect(mockPersistenceSetters.clearLinkCriteria).toHaveBeenCalledTimes(1);
+    } finally {
+      mockTableState.linkCriteria = undefined;
     }
   });
 
@@ -538,5 +557,24 @@ describe("useTableData request context", () => {
     renderHook(() => useTableData({ isTreeMode: false }));
 
     expect(lastDatasourceArgs().skip).toBe(false);
+  });
+});
+
+describe("useTableData opened on a record from a link", () => {
+  const RECORD_ID = "record-1";
+
+  beforeEach(() => mockPersistenceSetters.setTableColumnFilters.mockClear());
+  afterEach(() => useWindowStore.setState({ windows: {} } as never));
+
+  it.each([
+    ["keeps only that record in the grid", undefined, [[[{ id: "id", value: RECORD_ID }]]]],
+    ["leaves the normal list when the link asks for it", true, []],
+  ])("%s", (_case, opensFullList, expectedFilters) => {
+    const tabState = { form: { mode: "form", recordId: RECORD_ID }, opensFullList };
+    useWindowStore.setState({ windows: { "143_1": { tabs: { [mockTab.id as string]: tabState } } } } as never);
+
+    renderHook(() => useTableData({ isTreeMode: false }));
+
+    expect(mockPersistenceSetters.setTableColumnFilters.mock.calls).toEqual(expectedFilters);
   });
 });

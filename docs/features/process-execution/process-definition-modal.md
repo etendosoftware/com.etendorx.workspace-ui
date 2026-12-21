@@ -200,7 +200,7 @@ const renderResponse = () => {
   return (
     <div className={messageClasses}>
       <h4 className="font-bold text-sm">{response.msgTitle}</h4>
-      <p className="text-sm" dangerouslySetInnerHTML={{ __html: response.msgText }} />
+      <ServerMessage text={response.msgText} className="text-sm" />
     </div>
   );
 };

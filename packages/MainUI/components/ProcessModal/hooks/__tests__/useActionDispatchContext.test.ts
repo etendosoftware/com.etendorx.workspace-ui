@@ -15,13 +15,16 @@
  */
 
 import { renderHook } from "@testing-library/react";
+import type { OpenDirectTabPayload } from "@/components/ProcessModal/utils/responseActionDispatcher";
+import { toast } from "sonner";
+import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
 import { useActionDispatchContext } from "../useActionDispatchContext";
 import { getActionDispatchContext } from "@/utils/processes/definition/actionDispatcherStore";
 import type { CallerField } from "@/utils/processes/definition/scriptProxies";
 import { browseReport, downloadReport } from "@/utils/processes/definition/reportActions";
 import { messageBar } from "@/utils/processes/definition/messageBarStore";
-import { toast } from "sonner";
 
+jest.mock("sonner", () => ({ toast: { info: jest.fn(), error: jest.fn(), warning: jest.fn(), success: jest.fn() } }));
 jest.mock("@/hooks/useTranslation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -106,6 +109,21 @@ describe("useActionDispatchContext — setSelectorValueFromRecord", () => {
 
   it("only warns when the process was not launched from a selector", () => {
     expect(() => mountContext({ id: "BUTTON" }).setSelectorValueFromRecord({ record: RECORD })).not.toThrow();
+  });
+});
+
+describe("useActionDispatchContext — openDirectTab", () => {
+  it.each([
+    ["only the tab and the record", { command: "DEFAULT", criteria: null }, undefined],
+    ["a new record", { command: "NEW" }, { opensNewRecord: true, criteria: undefined }],
+    ["a filter", { criteria: "{}" }, { opensNewRecord: false, criteria: "{}" }],
+  ])("navigates with %s", (_case, options, view) => {
+    const params = baseParams();
+    renderHook(() => useActionDispatchContext(params));
+
+    getActionDispatchContext()?.openDirectTab({ tabId: "186", ...options } as OpenDirectTabPayload);
+
+    expect(params.navigateToTab).toHaveBeenCalledWith("186", "", view);
   });
 });
 
@@ -194,18 +212,35 @@ describe("useActionDispatchContext — openUrl", () => {
   });
 });
 
-describe("useActionDispatchContext — window messages", () => {
+describe("useActionDispatchContext — showMsgInView", () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it("shows the title of a message whose text is empty, as Classic setMessage(type, title, '')", () => {
-    mountContext().showMessageInView({ msgType: "success", msgTitle: "File approved", msgText: "" });
+  it.each(["error", "warning", "success", "info"] as const)("shows a %s toast with the message", (msgType) => {
+    mountContext().showMessageInView({ msgType, msgText: "Done" });
 
-    expect(toast.success).toHaveBeenCalledWith("File approved");
+    const [node, options] = (toast[msgType] as jest.Mock).mock.calls[0];
+    expect(node.props.message).toBe("Done");
+    expect(options).toBeUndefined();
   });
 
-  it("shows the text of a message that has one", () => {
-    mountContext().showMessageInView({ msgType: "error", msgTitle: "Error", msgText: "Token not found" });
+  it.each([
+    ["the title of a message whose text is empty, as Classic setMessage(type, title, '')", "", "File approved"],
+    ["the text of a message that also has a title", "Token not found", "Token not found"],
+  ])("shows %s", (_case, msgText, expected) => {
+    mountContext().showMessageInView({ msgType: "success", msgTitle: "File approved", msgText });
 
-    expect(toast.error).toHaveBeenCalledWith("Token not found");
+    expect((toast.success as jest.Mock).mock.calls[0][0].props.message).toBe(expected);
+  });
+
+  it("keeps a message with a link to a record until the user closes it", () => {
+    mountContext().showMessageInView({ msgText: currencyMessage(RECORD_A, "A") });
+
+    expect(toast.info).toHaveBeenCalledWith(expect.anything(), { duration: Number.POSITIVE_INFINITY });
+  });
+
+  it("shows nothing without a text", () => {
+    mountContext().showMessageInView({});
+
+    expect(toast.info).not.toHaveBeenCalled();
   });
 });

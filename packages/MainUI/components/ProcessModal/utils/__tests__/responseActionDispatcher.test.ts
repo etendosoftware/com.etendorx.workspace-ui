@@ -23,6 +23,7 @@ import {
   dispatchResponseActions,
   dispatchSingle,
   findFirstMessage,
+  findOpenedTabMessage,
   findFirstOpenDirectTab,
   readDispatchableResponseActions,
   readResponseActions,
@@ -206,6 +207,26 @@ describe("findFirstMessage / findFirstOpenDirectTab", () => {
       responseActions: [{ showMsgInProcessView: { msgText: "ok" } }],
     });
     expect(findFirstOpenDirectTab(actions)).toBeNull();
+  });
+});
+
+describe("findOpenedTabMessage", () => {
+  const processMessage = { showMsgInProcessView: { msgType: "success", msgText: "Order created" } };
+  const viewMessage = { showMsgInView: { msgType: "success", msgText: "Order in temporal status" } };
+  const openTab = { openDirectTab: { tabId: "T1", recordId: "R1" } };
+
+  it("returns the view message listed after the tab that opens", () => {
+    const actions = dispatchResponseActions({ responseActions: [processMessage, openTab, viewMessage] });
+    expect(findOpenedTabMessage(actions)).toEqual(viewMessage.showMsgInView);
+  });
+
+  it.each([
+    ["no tab opens", [processMessage, viewMessage]],
+    ["the view message comes before the tab", [processMessage, viewMessage, openTab]],
+    ["only a process message follows the tab", [viewMessage, openTab, processMessage]],
+    ["it is the only message, already shown as the result", [openTab, viewMessage]],
+  ])("returns null when %s", (_case, responseActions) => {
+    expect(findOpenedTabMessage(dispatchResponseActions({ responseActions }))).toBeNull();
   });
 });
 

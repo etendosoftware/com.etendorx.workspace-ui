@@ -19,6 +19,10 @@ import { renderHook } from "@testing-library/react";
 import { toast } from "sonner";
 import { REPORT_EXECUTION_TIMEOUT_MS, useProcessExecution } from "../useProcessExecution";
 import { makeParams } from "../testUtils/makeProcessExecutionParams";
+import { currencyMessage, RECORD_A } from "@/utils/testUtils/serverMessages";
+
+const mockOpenRecordLink = jest.fn();
+jest.mock("@/hooks/navigation/useOpenRecordLink", () => ({ useOpenRecordLink: () => mockOpenRecordLink }));
 
 const mockFetchJson = (data: unknown) => {
   global.fetch = jest.fn().mockResolvedValue({
@@ -223,12 +227,70 @@ describe("openDirectTab auto-navigation", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringContaining("window"));
   });
 
+  it.each([
+    ["with a message", [{ showMsgInProcessView: { msgType: "success", msgText: "Done" } }]],
+    ["alone", []],
+  ])("opens the grid with the filter of the action or a new record, %s", async (_case, messages) => {
+    mockOpenRecordLink.mockClear();
+    const criteria = JSON.stringify({ fieldName: "documentNo", operator: "iEquals", value: "1" });
+
+    const mockRouter = await runDirectTabProcess([...messages, { openDirectTab: { tabId: "TAB-F", criteria } }]);
+    await runDirectTabProcess([...messages, { openDirectTab: { tabId: "TAB-N", command: "NEW" } }]);
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockOpenRecordLink.mock.calls).toEqual([
+      [{ tabId: "TAB-F", recordId: undefined, opensNewRecord: false, criteria }],
+      [{ tabId: "TAB-N", recordId: undefined, opensNewRecord: true, criteria: undefined }],
+    ]);
+  });
+
   it("navigates to grid mode (no recordId) when openDirectTab has no recordId", async () => {
     const mockRouter = await runDirectTabProcess([
       { showMsgInProcessView: { msgType: "success", msgText: "Done" } },
       { openDirectTab: { tabId: "TAB-G" } },
     ]);
     expect(mockRouter.replace).toHaveBeenCalledWith(expect.stringContaining("window"));
+  });
+});
+
+describe("message for the window that openDirectTab opens", () => {
+  const openTab = { openDirectTab: { tabId: "TAB-X", recordId: "REC-Y" } };
+  const viewMessage = { showMsgInView: { msgType: "success", msgText: "Order in temporal status" } };
+
+  const shownMessages = () =>
+    (toast.success as jest.Mock).mock.calls.map(([content, options]) => {
+      const element = options?.description ?? content;
+      return element.props.message;
+    });
+
+  beforeEach(() => (toast.success as jest.Mock).mockClear());
+
+  it("is shown after the result of the process", async () => {
+    await runDirectTabProcess([
+      { showMsgInProcessView: { msgType: "success", msgText: "Order created" } },
+      openTab,
+      viewMessage,
+    ]);
+    expect(shownMessages()).toEqual(["Order created", "Order in temporal status"]);
+  });
+
+  it("is shown once when it is the only message", async () => {
+    await runDirectTabProcess([openTab, viewMessage]);
+    expect(shownMessages()).toEqual(["Order in temporal status"]);
+  });
+});
+
+describe("links inside the text of the message", () => {
+  it.each(["success", "warning"] as const)("wait for the click in a %s toast that stays open", async (msgType) => {
+    (toast[msgType] as jest.Mock).mockClear();
+    const msgText = currencyMessage(RECORD_A, "A");
+
+    const mockRouter = await runDirectTabProcess([{ showMsgInProcessView: { msgType, msgText } }]);
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    const [, options] = (toast[msgType] as jest.Mock).mock.calls[0];
+    expect(options.description.props.message).toBe(msgText);
+    expect(options.duration).toBe(Number.POSITIVE_INFINITY);
   });
 });
 
