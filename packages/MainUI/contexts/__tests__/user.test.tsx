@@ -363,6 +363,20 @@ describe("UserProvider expired password gate", () => {
     expect(useUserStore.getState().passwordExpired).toBe(true);
   });
 
+  it.each([
+    ["keeps the menu logo of the session client, so the sidebar shows it", { id: "img1", version: 1 }],
+    ["shows the Etendo logo when the session has no menu logo", undefined],
+  ])("%s (ETC-122)", async (_case, companyLogo) => {
+    // The logo of a previous role is replaced by the one of the new session
+    useUserStore.setState({ companyLogo: { id: "previous", version: 0 } });
+    (getSession as jest.Mock).mockResolvedValue({ ...makeSessionResponse(), companyLogo });
+    renderProvider();
+    fireEvent.click(await screen.findByTestId("trigger-login"));
+
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
+    await waitFor(() => expect(useUserStore.getState().companyLogo).toEqual(companyLogo ?? null));
+  });
+
   it("grants access after the password is changed successfully", async () => {
     const trigger = await loginWithExpiredPassword();
 

@@ -82,4 +82,12 @@ describe("DrawerHeader", () => {
       expect(screen.getByRole("button", { name: "Toggle" })).toHaveAttribute("aria-expanded", "false");
     });
   });
+
+  it("shows the brand logo instead of the logo and the title", () => {
+    render(<DrawerHeader {...defaultProps} brandLogo={<img src="blob:company" alt="Company logo" />} />);
+
+    expect(screen.getByAltText("Company logo")).toBeInTheDocument();
+    expect(screen.queryByText("Test App")).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Test App Logo")).not.toBeInTheDocument();
+  });
 });

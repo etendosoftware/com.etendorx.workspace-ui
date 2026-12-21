@@ -129,6 +129,7 @@ export default function UserProvider(props: React.PropsWithChildren) {
       updateProfile(currentProfileInfo);
       useUserStore.getState().setUser(sessionResponse.user);
       useUserStore.getState().setPasswordExpired(Boolean(sessionResponse.passwordExpired));
+      useUserStore.getState().setCompanyLogo(sessionResponse.companyLogo ?? null);
 
       localStorage.setItem("currentInfo", JSON.stringify(currentProfileInfo));
       localStorage.setItem("currentRole", JSON.stringify(sessionResponse.currentRole));

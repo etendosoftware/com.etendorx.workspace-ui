@@ -24,15 +24,19 @@ import Logo from "../../Logo";
 import type { DrawerHeaderProps } from "../types";
 import { SIDEBAR_GUTTER_PADDING_CLASS } from "../spacing";
 
-const DrawerHeader = ({ title, logo, open, onClick, tabIndex, toggleLabel }: DrawerHeaderProps) => {
+const DrawerHeader = ({ title, logo, brandLogo, open, onClick, tabIndex, toggleLabel }: DrawerHeaderProps) => {
   return (
     <div
       className={`h-14 min-h-14 flex items-center justify-end py-2 ${SIDEBAR_GUTTER_PADDING_CLASS} border-b border-(--ui-line)`}>
       {open && (
         <div className="w-full">
           <a href="/" className="flex items-center gap-1" title="Etendo">
-            <Logo logo={logo} title={title} />
-            <span className="font-bold tracking-tight text-(--ui-text) text-base">{title}</span>
+            {brandLogo ?? (
+              <>
+                <Logo logo={logo} title={title} />
+                <span className="font-bold tracking-tight text-(--ui-text) text-base">{title}</span>
+              </>
+            )}
           </a>
         </div>
       )}

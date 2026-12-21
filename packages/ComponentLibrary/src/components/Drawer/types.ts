@@ -33,6 +33,8 @@ export interface SearchContextType {
 export interface DrawerProps {
   items: Menu[];
   logo?: string | React.ReactNode;
+  /** Shown in the header instead of the logo and the title, e.g. the company logo configured in Classic. */
+  brandLogo?: React.ReactNode;
   title: string;
   onClick: NavigateFn;
   onItemHover?: NavigateFn;
@@ -151,6 +153,8 @@ export interface RecentItem {
 export interface DrawerHeaderProps {
   title: string;
   logo: string | React.ReactNode;
+  /** Shown instead of the logo and the title when given. */
+  brandLogo?: React.ReactNode;
   open?: boolean;
   onClick: () => unknown;
   tabIndex?: number;
