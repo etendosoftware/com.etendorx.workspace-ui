@@ -1,5 +1,6 @@
 "use client";
 
+import { formatMessage } from "@/utils/formatMessage";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import type { TranslateFunction } from "@/hooks/types";
 import { useState, useCallback, useMemo, useRef, type DragEvent, type ChangeEvent } from "react";
@@ -102,9 +103,6 @@ function dimStr(value: number): string {
   return value === 0 ? "ANY" : String(value);
 }
 
-const interpolate = (template: string, vars: Record<string, string>): string =>
-  template.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? "");
-
 // Returns the post-upload constraint message.
 // For ALLOWED*/RECOMMENDED*: oldW/oldH = configured dim (p3/p4), newW/newH = actual uploaded dim (p5/p6).
 // For RESIZE*: oldW/oldH = original image dim, newW/newH = resized result dim.
@@ -116,36 +114,28 @@ function buildConstraintMessage(
   newH: number,
   t: TranslateFunction
 ): string {
-  const getConfigVars = () => ({
-    configWidth: dimStr(oldW),
-    configHeight: dimStr(oldH),
-    actualWidth: dimStr(newW),
-    actualHeight: dimStr(newH),
-  });
+  // Positions of the placeholders of the texts: actual width and height, then the configured ones
+  const getConfigVars = () => [dimStr(newW), dimStr(newH), dimStr(oldW), dimStr(oldH)];
 
-  const getResizeVars = () => ({
-    originalWidth: dimStr(oldW),
-    originalHeight: dimStr(oldH),
-    targetWidth: dimStr(newW),
-    targetHeight: dimStr(newH),
-  });
+  // Original width and height, then the resized ones
+  const getResizeVars = () => [dimStr(oldW), dimStr(oldH), dimStr(newW), dimStr(newH)];
 
   switch (action) {
     case "ALLOWED":
-      return interpolate(t("image.sizeConstraints.error.ALLOWED"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.error.ALLOWED"), ...getConfigVars());
     case "ALLOWED_MINIMUM":
-      return interpolate(t("image.sizeConstraints.error.ALLOWED_MINIMUM"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.error.ALLOWED_MINIMUM"), ...getConfigVars());
     case "ALLOWED_MAXIMUM":
-      return interpolate(t("image.sizeConstraints.error.ALLOWED_MAXIMUM"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.error.ALLOWED_MAXIMUM"), ...getConfigVars());
     case "RECOMMENDED":
-      return interpolate(t("image.sizeConstraints.confirm.RECOMMENDED"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.confirm.RECOMMENDED"), ...getConfigVars());
     case "RECOMMENDED_MINIMUM":
-      return interpolate(t("image.sizeConstraints.confirm.RECOMMENDED_MINIMUM"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.confirm.RECOMMENDED_MINIMUM"), ...getConfigVars());
     case "RECOMMENDED_MAXIMUM":
-      return interpolate(t("image.sizeConstraints.confirm.RECOMMENDED_MAXIMUM"), getConfigVars());
+      return formatMessage(t("image.sizeConstraints.confirm.RECOMMENDED_MAXIMUM"), ...getConfigVars());
     default:
       if (action.startsWith("RESIZE_")) {
-        return interpolate(t("image.sizeConstraints.confirm.RESIZE"), getResizeVars());
+        return formatMessage(t("image.sizeConstraints.confirm.RESIZE"), ...getResizeVars());
       }
       return "";
   }

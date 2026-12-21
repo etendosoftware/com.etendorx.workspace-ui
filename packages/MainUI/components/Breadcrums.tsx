@@ -313,7 +313,7 @@ const AppBreadcrumb: React.FC<BreadcrumbProps> = ({ allTabs }) => {
       className={`shrink-0 p-1 rounded transition-all ${
         isCurWindowFav ? "text-yellow-400" : `${IDLE_ICON_COLOR} hover:text-yellow-400`
       }`}
-      title={isCurWindowFav ? "Remove from favorites" : "Add to favorites"}
+      title={isCurWindowFav ? t("common.removeFromFavorites") : t("common.addToFavorites")}
       data-testid="Breadcrumb__favorite_toggle">
       <StarIcon filled={isCurWindowFav} data-testid="StarIcon__50ef19" />
     </button>
@@ -325,6 +325,11 @@ const AppBreadcrumb: React.FC<BreadcrumbProps> = ({ allTabs }) => {
         onHomeClick={handleHomeClick}
         onBackClick={handleBackClick}
         afterFirstItem={favoriteButton}
+        labels={{
+          breadcrumb: t("breadcrumb.label"),
+          goBack: t("breadcrumb.goBack"),
+          showHidden: t("breadcrumb.showHidden"),
+        }}
         items={breadcrumbItems || []}
         data-testid="Breadcrumb__50ef19"
       />

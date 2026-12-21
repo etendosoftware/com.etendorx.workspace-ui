@@ -89,6 +89,8 @@ import { showViewToast } from "./useActionDispatchContext";
 interface ExtractedMessage {
   message: unknown;
   messageType: string | undefined;
+  /** Server-supplied message title; Classic shows it even when the message has no text. */
+  title?: string;
   isHtml: boolean;
 }
 
@@ -321,6 +323,7 @@ export function useProcessExecution({
       return {
         message: rawMsg,
         messageType: message.payload.msgType,
+        title: message.payload.msgTitle || undefined,
         isHtml: /<[a-z][\s\S]*>/i.test(rawMsg),
       };
     }
@@ -358,10 +361,15 @@ export function useProcessExecution({
 
     const potentialMessage = res.data?.message || res.data?.msgText || res.data?.responseMessage;
 
-    if (potentialMessage && typeof potentialMessage === "object" && "text" in potentialMessage) {
+    // Classic `handleResponse` shows any returned `message` object, with its title and its text when
+    // it has one: a success answered with only a title ("Success") is still shown.
+    if (potentialMessage && typeof potentialMessage === "object") {
+      const text = potentialMessage.text ?? potentialMessage.msgText;
+      const title = potentialMessage.title ?? potentialMessage.msgTitle;
       return {
-        message: potentialMessage.text,
-        messageType: potentialMessage.severity || "success",
+        message: text,
+        title: typeof title === "string" && title.length > 0 ? title : undefined,
+        messageType: potentialMessage.severity || potentialMessage.msgType || "success",
         isHtml: false,
       };
     }
@@ -375,7 +383,12 @@ export function useProcessExecution({
 
   const parseProcessResponse = useCallback(
     (res: ExecuteProcessResult): ExecuteProcessResult => {
-      const { message, messageType, isHtml } = extractMessageFromProcessView(res) ?? extractMessageFromData(res);
+      const {
+        message,
+        messageType,
+        title: messageTitle,
+        isHtml,
+      } = extractMessageFromProcessView(res) ?? extractMessageFromData(res);
       // Only the structured `openDirectTab` action navigates by itself, as in Classic, whatever message comes with it.
       // A link inside the message HTML stays in its text and waits for the click (see `ServerMessage`).
       const actions = dispatchResponseActions(res.data);
@@ -387,6 +400,7 @@ export function useProcessExecution({
         error: messageType !== "success" ? (message as string | undefined) || res.error : undefined,
         isHtml: isHtml || false,
         messageType,
+        messageTitle,
         linkTabId: openTab?.tabId,
         linkRecordId: openTab?.recordId,
         linkView: readOpenDirectTabView(openTab),
@@ -551,7 +565,7 @@ export function useProcessExecution({
 
   const handleJavaProcessResult = useCallback(
     async (parsedResult: ReturnType<typeof parseProcessResponse>) => {
-      const { messageType, linkTabId, linkRecordId, linkView, openedTabMessage } = parsedResult;
+      const { messageType, messageTitle, linkTabId, linkRecordId, linkView, openedTabMessage } = parsedResult;
       if (messageType === "success" || messageType === "warning") {
         await revalidateDopoProcess();
         const message =
@@ -567,10 +581,10 @@ export function useProcessExecution({
           await handleNavigateToTab(linkTabId, linkRecordId ?? "", linkView);
           if (openedTabMessage) showViewToast(openedTabMessage);
         } else {
-          // Classic `handleResponse` shows a message only when the handler returns one: a
-          // response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
-          if (message) {
-            showProcessToast({ isSuccess: messageType === "success", message });
+          // Classic `handleResponse` shows a message only when the handler returns one (title and/or
+          // text): a response without message (e.g. `{ refreshParent: true }`) closes and refreshes silently.
+          if (message || messageTitle) {
+            showProcessToast({ isSuccess: messageType === "success", message, title: messageTitle });
           }
           handleSuccessClose(true);
         }

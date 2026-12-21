@@ -4,7 +4,7 @@ import { EncryptedSelector } from "../EncryptedSelector";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 
 jest.mock("@/contexts/language", () => ({
-  useLanguage: () => ({ language: "en_US" }),
+  useLanguage: () => ({ language: "en_US", getLabel: (label: string) => label }),
 }));
 
 const makeField = (overrides: Partial<Field> = {}): Field =>
@@ -42,7 +42,7 @@ describe("EncryptedSelector", () => {
     it("renders the masked sentinel regardless of the underlying value", () => {
       render(<Wrapper isReadOnly={true} deencryptable={true} defaultValue="real-secret" />);
 
-      expect(screen.getByLabelText("encrypted field")).toBeInTheDocument();
+      expect(screen.getByLabelText("Encrypted field")).toBeInTheDocument();
       expect(screen.getByTestId("EncryptedSelector__masked__fld-encrypted-1")).toBeInTheDocument();
       expect(screen.queryByDisplayValue("real-secret")).not.toBeInTheDocument();
     });

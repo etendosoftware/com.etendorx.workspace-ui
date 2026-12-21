@@ -94,7 +94,11 @@ test.describe("Financial Account - Funds Transfer refreshes the balance of both 
 
     await app.toolbar.process("Funds Transfer");
     await app.processModal.expectTitle("Funds Transfer");
-    await app.field.select("Deposit To", `${destinationName} - EUR`, { search: destinationName });
+    const destinationOption = `${destinationName} - EUR`;
+    await app.field.expectSearchedOptions("Deposit To", prefix, [destinationOption]);
+    await app.field.select("Deposit To", destinationOption, { search: destinationName });
+    // The accounts offered leave out the one the process was opened from, also once another is chosen (ETC-95)
+    await app.field.expectSearchedOptions("Deposit To", prefix, [destinationOption]);
     await app.field.select("GL Item", data.GL_ITEM.SALARIES.name);
     await app.field.fill("Deposit Amount", String(AMOUNT));
     // The description has no accessible label: its input is found by its name

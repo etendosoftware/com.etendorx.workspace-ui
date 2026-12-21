@@ -17,11 +17,7 @@
 
 import { DEFAULT_LANGUAGE, translations, type Language } from "@workspaceui/componentlibrary/src/locales";
 
-export const t = (
-  language: Language,
-  key: string,
-  value: unknown = translations[language] ?? translations[DEFAULT_LANGUAGE]
-): string => {
+export const t = (language: Language, key: string, value: unknown = translations.en_US): string => {
   if (!language) {
     language = DEFAULT_LANGUAGE;
   }

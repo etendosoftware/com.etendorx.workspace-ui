@@ -18,6 +18,7 @@
 import type { BaseCriteria, Column, CompositeCriteria, MRT_ColumnFiltersState } from "../api/types";
 import type { ColumnFilterState } from "./column-filter-utils";
 import { ColumnFilterUtils, isTextFilterValue } from "./column-filter-utils";
+import { resolveRelativeMarks } from "./relative-date";
 import {
   NUMERIC_OPERATORS,
   NUMERIC_REFERENCE_CODES,
@@ -906,7 +907,13 @@ export class LegacyColumnFilterUtils {
       const fieldName = (column as any).filterFieldName || column.columnName;
       if (filter.value === undefined || filter.value === null) continue;
 
-      const filterCriteria = LegacyColumnFilterUtils.processFilterValue(fieldName, filter.value, column);
+      // A relative date ("7 days ago", "Today") is kept as a mark in the filter, so a saved view follows the
+      // current day: it becomes the day it points to here, each time the criteria are built
+      const value =
+        typeof filter.value === "string" && LegacyColumnFilterUtils.isDateField(fieldName, column)
+          ? resolveRelativeMarks(filter.value)
+          : filter.value;
+      const filterCriteria = LegacyColumnFilterUtils.processFilterValue(fieldName, value, column);
       allCriteria.push(...filterCriteria);
     }
 

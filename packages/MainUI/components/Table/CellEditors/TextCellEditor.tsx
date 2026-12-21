@@ -15,6 +15,8 @@
  *************************************************************************
  */
 
+import { formatMessage } from "@/utils/formatMessage";
+import { useTranslation } from "@/hooks/useTranslation";
 import React, { useEffect, useRef, useState } from "react";
 import type { CellEditorProps } from "../types/inlineEditing";
 import { useKeyboardNavigation } from "../utils/keyboardNavigation";
@@ -38,6 +40,7 @@ const TextCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [localValue, setLocalValue] = useState<string>(String(value || ""));
   // Classic limits the input to the column length, so a longer text cannot be typed or pasted.
@@ -148,7 +151,7 @@ const TextCellEditorComponent: React.FC<CellEditorProps> = ({
       data-row-id={rowId}
       data-column-id={columnId}
       disabled={disabled}
-      placeholder={`Enter ${field.name}...`}
+      placeholder={formatMessage(t("table.placeholders.enterValue"), field.name)}
       className={`
         inline-edit-input
         w-full
@@ -164,7 +167,7 @@ const TextCellEditorComponent: React.FC<CellEditorProps> = ({
         ${hasError ? "border-red-500 bg-red-50 text-red-900 placeholder-red-400" : "border-gray-300 bg-white"}
         ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
       `}
-      title={hasError ? "This field has validation errors" : field.name}
+      title={hasError ? t("table.cellEditor.hasValidationErrors") : field.name}
       {...ariaAttributes}
     />
   );

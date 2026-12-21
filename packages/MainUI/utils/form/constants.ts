@@ -150,9 +150,10 @@ const NUMERIC_REFERENCE_IDS: readonly string[] = [
   FIELD_REFERENCE_CODES.QUANTITY_22.id,
   FIELD_REFERENCE_CODES.QUANTITY_29.id,
   FIELD_REFERENCE_CODES.DECIMAL.id,
+  FIELD_REFERENCE_CODES.RATE.id,
 ];
 
-/** True when the given reference id denotes a numeric field (Integer / Number / Quantity / Decimal). */
+/** True when the given reference id denotes a numeric field (Integer / Number / Quantity / Decimal / General Quantity). */
 export function isNumericReference(reference?: string): boolean {
   return !!reference && NUMERIC_REFERENCE_IDS.includes(reference);
 }

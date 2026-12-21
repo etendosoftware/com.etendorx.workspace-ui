@@ -20,6 +20,10 @@ import React, { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { ToastContent } from "@/components/ToastContent";
 import { hasRecordLink } from "@/utils/processes/definition/sanitizeHtml";
+import { useLanguage } from "@/contexts/language";
+
+/** An `AD_MESSAGE` search key on its own, such as `OBUIAPP_ActionNotAllowed`: the server sends it when it has no text. */
+const MESSAGE_CODE = /^[A-Za-z][A-Za-z0-9]*_\w+$/;
 
 interface ConfirmOptions {
   confirmText: string;
@@ -30,6 +34,7 @@ interface ConfirmOptions {
 
 export const useStatusModal = () => {
   // We keep state for ConfirmModal as it requires user interaction
+  const { getLabel } = useLanguage();
   const [confirmAction, setConfirmAction] = useState<ConfirmOptions | null>(null);
 
   // Dummy state to avoid breaking consumers that read statusModal.open
@@ -50,11 +55,17 @@ export const useStatusModal = () => {
         reloadLabel?: string;
       }
     ) => {
+      // A bare message code is shown with its text in the language of the user, as Classic does
+      const readable = (text?: string) => {
+        if (!text || !MESSAGE_CODE.test(text)) return text;
+        const label = getLabel?.(text);
+        return label && label !== text ? label : text;
+      };
       // A message with a link to a record waits for the user, who may have to read it and click the link
       const hasLink = hasRecordLink(statusText) || hasRecordLink(options?.errorMessage);
       const isPersistent = options?.isProcessResult || !!options?.onReload || hasLink;
       const description = options?.errorMessage
-        ? React.createElement(ToastContent, { message: options.errorMessage })
+        ? React.createElement(ToastContent, { message: readable(options.errorMessage) as string })
         : undefined;
       const duration = isPersistent ? Number.POSITIVE_INFINITY : 4000;
 
@@ -70,7 +81,7 @@ export const useStatusModal = () => {
       };
 
       const titleNode = React.createElement(ToastContent, {
-        message: statusText,
+        message: readable(statusText) as string,
         onReload: options?.onReload,
         reloadLabel: options?.reloadLabel,
       });
@@ -85,7 +96,7 @@ export const useStatusModal = () => {
         toast.info(titleNode, toastOptions);
       }
     },
-    []
+    [getLabel]
   );
 
   const showSuccessModal = useCallback(

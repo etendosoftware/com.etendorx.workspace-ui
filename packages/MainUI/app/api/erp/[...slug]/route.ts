@@ -168,6 +168,10 @@ function isMutationRoute(slug: string, method: string): boolean {
     // cache key), such as a password change clearing the expired flag. Caching it would keep serving
     // the pre-mutation state indefinitely — the cache has no revalidation window.
     slug.includes("meta/session") ||
+    // The interface texts (AD_MESSAGE) change when a module is installed or updated, not with the token: a
+    // cached GET would keep serving the texts of the login for the whole life of the token, even though the
+    // backend answers with an ETag that changes with the modules.
+    slug.includes("meta/labels") ||
     method !== "GET"
   );
 }

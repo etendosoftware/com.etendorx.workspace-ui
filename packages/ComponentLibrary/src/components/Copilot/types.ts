@@ -37,6 +37,7 @@ export interface AssistantSelectorProps {
     learnMoreText: string;
     filterPlaceholder: string;
     toggleFeaturedFilter?: string;
+    loadingAssistants?: string;
   };
 }
 
@@ -121,6 +122,7 @@ export interface MessageInputProps {
   translations?: {
     placeholder: string;
     selectedRegisters?: string;
+    attachFiles?: string;
   };
 }
 

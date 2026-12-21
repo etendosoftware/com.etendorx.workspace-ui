@@ -21,6 +21,7 @@ import { AccessDeniedDisplay } from "@/components/AccessDeniedDisplay";
 import { ErrorDisplay } from "@/components/ErrorDisplay";
 import { useTranslation } from "@/hooks/useTranslation";
 import { isAccessDeniedError } from "@/utils/accessDenied";
+import { getDatasourceErrorMessage } from "@/utils/table/datasourceError";
 
 export interface TableErrorDisplayProps {
   /** Raw failure from useDatasource, which throws the response body rather than an Error. */
@@ -47,7 +48,7 @@ export function TableErrorDisplay({ error, onRetry }: TableErrorDisplayProps) {
   return (
     <ErrorDisplay
       title={t("errors.tableError.title")}
-      description={(error as Error | undefined)?.message}
+      description={getDatasourceErrorMessage(error, t)}
       showRetry
       onRetry={onRetry}
       data-testid="ErrorDisplay__b6f506"

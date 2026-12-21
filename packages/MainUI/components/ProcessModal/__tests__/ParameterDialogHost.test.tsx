@@ -16,7 +16,7 @@
  */
 
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import ParameterDialogHost from "../ParameterDialogHost";
 import {
   type CollectedValue,
@@ -82,7 +82,10 @@ describe("ParameterDialogHost", () => {
     ]);
   });
 
-  it("resolves with null when cancelled", async () => {
+  it.each([
+    ["cancelled", (user: UserEvent) => user.click(screen.getByText("common.cancel"))],
+    ["closed with Escape", (user: UserEvent) => user.keyboard("{Escape}")],
+  ])("resolves with null when %s", async (_name, dismiss) => {
     const user = userEvent.setup();
     render(<ParameterDialogHost />);
 
@@ -94,7 +97,7 @@ describe("ParameterDialogHost", () => {
     });
 
     await screen.findByText("common.cancel");
-    await user.click(screen.getByText("common.cancel"));
+    await dismiss(user);
 
     expect(resolved).toBeNull();
   });

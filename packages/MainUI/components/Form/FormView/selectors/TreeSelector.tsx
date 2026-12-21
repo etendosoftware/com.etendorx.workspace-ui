@@ -48,6 +48,7 @@ import { NOT_TABBABLE, TABBABLE } from "@/utils/form/focus";
 import { TREE_TRIGGER_ACTIONS, buildDropdownPortalSelector, getTreeTriggerAction } from "@/utils/form/keyboard";
 import { SELECTED_CHECK_CLASSES } from "@/utils/iconClasses";
 import { fieldIconColor } from "@/utils/form/activeFieldColors";
+import { fullTextProps } from "@/utils/form/fullText";
 
 interface TreeSelectorProps {
   field: Field;
@@ -389,7 +390,7 @@ function TreeSelectorCmp({ field, isReadOnly }: TreeSelectorProps) {
             ${isHighlighted && selectable ? "bg-baseline-10" : ""}
             ${isSelected ? "bg-baseline-10" : ""}`}
           style={{ paddingLeft: `${16 + node.depth * 20}px`, paddingRight: "16px" }}>
-          <span className="flex items-center gap-1.5 truncate mr-2">
+          <span className="flex items-center gap-1.5 min-w-0 mr-2">
             {node.hasChildren && (
               <button
                 type="button"
@@ -405,7 +406,7 @@ function TreeSelectorCmp({ field, isReadOnly }: TreeSelectorProps) {
               </button>
             )}
             {!node.hasChildren && <span className="w-4 flex-shrink-0" />}
-            <span className={`truncate ${getNodeTextClass(selectable, isSelected)}`}>{identifier}</span>
+            <span className={`min-w-0 break-words ${getNodeTextClass(selectable, isSelected)}`}>{identifier}</span>
           </span>
           {isSelected && (
             <CheckIcon className={`fade-in-left flex-shrink-0 ${SELECTED_CHECK_CLASSES}`} height={16} width={16} />
@@ -447,7 +448,9 @@ function TreeSelectorCmp({ field, isReadOnly }: TreeSelectorProps) {
           onFocus={handleFocus}
           tabIndex={isReadOnly ? NOT_TABBABLE : TABBABLE}
           className={mainDivClassNames}>
-          <span className={labelClassNames}>{selectedLabel || (!isReadOnly ? t("form.select.placeholder") : "")}</span>
+          <span className={labelClassNames} {...fullTextProps()}>
+            {selectedLabel || (!isReadOnly ? t("form.select.placeholder") : "")}
+          </span>
           <div className="flex items-center flex-shrink-0 ml-2">
             {shouldShowClearButton && (
               <button
@@ -458,7 +461,7 @@ function TreeSelectorCmp({ field, isReadOnly }: TreeSelectorProps) {
                   isFocused || isOpen
                 )}`}
                 tabIndex={NOT_TABBABLE}
-                aria-label="Clear selection">
+                aria-label={t("multiselect.clearSelection")}>
                 <XIcon />
               </button>
             )}

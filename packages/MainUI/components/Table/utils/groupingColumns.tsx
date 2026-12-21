@@ -22,6 +22,7 @@ import ChevronUp from "../../../../ComponentLibrary/src/assets/icons/chevron-up.
 import ChevronDown from "../../../../ComponentLibrary/src/assets/icons/chevron-down.svg";
 import type { SummaryType } from "../HeaderContextMenu";
 import { aggregateSummary, getGroupDisplayValue, getGroupingValue } from "@/utils/table/grouping";
+import { getRegionalLocale } from "@/utils/regionalFormat";
 
 /** CSS class of group header rows. */
 export const GROUP_ROW_CLASS_NAME = "table-row-group";
@@ -74,7 +75,7 @@ export const AggregatedCell = ({ cell }: Pick<GroupCellProps, "cell">): React.Re
   }
   return (
     <span className="font-semibold" data-testid="aggregated-cell">
-      {value.toLocaleString(undefined, { maximumFractionDigits: MAX_SUBTOTAL_FRACTION_DIGITS })}
+      {value.toLocaleString(getRegionalLocale(), { maximumFractionDigits: MAX_SUBTOTAL_FRACTION_DIGITS })}
     </span>
   );
 };

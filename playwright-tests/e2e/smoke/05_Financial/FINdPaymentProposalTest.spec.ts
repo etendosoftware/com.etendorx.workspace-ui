@@ -14,11 +14,14 @@ interface InvoiceSpec {
   paymentMethod?: SampleRecord;
 }
 
-/** A date `days` from today in the MM/DD/YYYY format of the date inputs. */
+/**
+ * A date `days` from today as the date inputs read it: the pattern of the installation (`dd-MM-yyyy`, the same as
+ * Classic), whatever the regional settings of the browser. Another order is not a date for the field.
+ */
 const inputDateInDays = (days: number): string => {
   const date = new Date();
   date.setDate(date.getDate() + days);
-  return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}/${date.getFullYear()}`;
+  return `${String(date.getDate()).padStart(2, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${date.getFullYear()}`;
 };
 
 /** Fills the header and one line of the new purchase invoice, completes it and returns its number. */
@@ -160,6 +163,11 @@ test.describe("Financial - Payment Proposal - Select Expected Payments @smoke", 
 
     // "Process Payment Proposal" dialog — its content is a legacy page with a "Process" button
     await app.processModal.clickLegacyButton(/^Process$/, 15_000);
+
+    // The result names the generated payments with line breaks: it shows the formatting, never the tags
+    const resultText = page.getByTestId("Iframe__processMessageText");
+    await expect(resultText).toContainText(/Payment \d+/, { timeout: 30_000 });
+    expect(await resultText.textContent()).not.toMatch(/<\/?\w+[^>]*>/);
     await app.toast.closeAll();
 
     // Close the result dialog

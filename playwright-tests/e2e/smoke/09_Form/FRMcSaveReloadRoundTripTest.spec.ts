@@ -1,8 +1,9 @@
 import { expect, test } from "../../support/fixtures";
 
 const DESCRIPTION = "Round trip\nsecond line";
-const STARTING_DATE = "03/15/2026";
-const ENDING_DATE = "04/30/2026";
+// The date pattern of the installation (dateFormat.java): dd-MM-yyyy, whatever the browser's regional settings
+const STARTING_DATE = "15-03-2026";
+const ENDING_DATE = "30-04-2026";
 /** List option "Only those defined" (value N); the default is "All excluding defined". */
 const BP_CATEGORIES_ONLY_DEFINED = { value: "N", name: "Only those defined" };
 /** Numbers as typed and as the input shows them back (a price keeps two decimals and groups the thousands). */

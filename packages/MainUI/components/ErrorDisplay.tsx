@@ -41,7 +41,7 @@ export function ErrorDisplay({
           height={240}
           className="mx-auto block"
           role="img"
-          aria-label="Error"
+          aria-label={t("errors.tableError.title")}
           data-testid="Image__2e88cf"
         />
       </div>

@@ -1,3 +1,4 @@
+import type { RelativeDate } from "@workspaceui/api-client/src/utils/relative-date";
 import type React from "react";
 import { useState, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -8,11 +9,39 @@ import ChevronDownIcon from "../../assets/icons/chevron-down.svg";
 import EraserIcon from "../../assets/icons/eraser.svg";
 import XIcon from "../../assets/icons/x.svg";
 import Button from "../Button/Button";
-import { formatBrowserDate, getLocaleDatePlaceholder, toISODate } from "../../utils/dateFormatter";
+import {
+  formatBrowserDate,
+  getLocaleDatePlaceholder,
+  getMonthNames,
+  getWeekdayNames,
+  toISODate,
+} from "../../utils/dateFormatter";
 import { DATE_FILTER_MODE, type DateFilterMode, formatDateFilterLabel } from "./dateFilterSelection";
+import RelativeDateSelect from "./RelativeDateSelect";
 import { type DateSelectionEdge, useDateFilterSelection } from "./useDateFilterSelection";
 
 const ENTER_KEY = "Enter";
+
+/** English texts of the relative dates, for a window opened without a translation function. */
+const RELATIVE_DATE_DEFAULTS: Record<string, string> = {
+  "dateModal.relative.today": "Today",
+  "dateModal.relative.yesterday": "Yesterday",
+  "dateModal.relative.tomorrow": "Tomorrow",
+  "dateModal.relative.lastWeekDay": "Current day of last week",
+  "dateModal.relative.nextWeekDay": "Current day of next week",
+  "dateModal.relative.lastMonthDay": "Current day of last month",
+  "dateModal.relative.nextMonthDay": "Current day of next month",
+  "dateModal.relative.daysAgo": "{count} days ago",
+  "dateModal.relative.weeksAgo": "{count} weeks ago",
+  "dateModal.relative.monthsAgo": "{count} months ago",
+  "dateModal.relative.quartersAgo": "{count} quarters ago",
+  "dateModal.relative.yearsAgo": "{count} years ago",
+  "dateModal.relative.daysFromNow": "{count} days from now",
+  "dateModal.relative.weeksFromNow": "{count} weeks from now",
+  "dateModal.relative.monthsFromNow": "{count} months from now",
+  "dateModal.relative.quartersFromNow": "{count} quarters from now",
+  "dateModal.relative.yearsFromNow": "{count} years from now",
+};
 
 // Text field of one date: it can be typed (applied on blur or Enter) and shows when the typed text is not a date
 const DateInput = ({
@@ -22,6 +51,9 @@ const DateInput = ({
   hasError,
   errorMessage,
   onCommit,
+  relative,
+  onRelativeChange,
+  t,
 }: {
   label: string;
   date: Date | null;
@@ -29,6 +61,9 @@ const DateInput = ({
   hasError: boolean;
   errorMessage: string;
   onCommit: (text: string) => void;
+  relative: RelativeDate | null;
+  onRelativeChange: (relative: RelativeDate | null) => void;
+  t: (key: string) => string;
 }) => {
   const [text, setText] = useState(formatBrowserDate(date));
 
@@ -79,6 +114,7 @@ const DateInput = ({
           </span>
         )}
       </label>
+      <RelativeDateSelect label={label} relative={relative} onChange={onRelativeChange} t={t} />
     </div>
   );
 };
@@ -93,10 +129,21 @@ const MODE_OPTIONS: { mode: DateFilterMode; labelKey: string }[] = [
 interface DateRangeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Receives the chosen dates and the mode they were chosen in; in single mode `endDate` is always null. */
-  onConfirm: (startDate: Date | null, endDate: Date | null, mode: DateFilterMode) => void;
+  /**
+   * Receives the chosen dates and the mode they were chosen in; in single mode `endDate` is always null. An end
+   * chosen as a relative date ("7 days ago") comes with it in `relatives`: the filter keeps that, not the day.
+   */
+  onConfirm: (
+    startDate: Date | null,
+    endDate: Date | null,
+    mode: DateFilterMode,
+    relatives?: { startRelative: RelativeDate | null; endRelative: RelativeDate | null }
+  ) => void;
   initialStartDate?: Date;
   initialEndDate?: Date;
+  /** Relative date the start / end of the applied filter was chosen with. */
+  initialStartRelative?: RelativeDate | null;
+  initialEndRelative?: RelativeDate | null;
   /** Mode the window opens in. Defaults to one date. */
   initialMode?: DateFilterMode;
   t?: TranslateFn;
@@ -108,6 +155,8 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
   onConfirm,
   initialStartDate,
   initialEndDate,
+  initialStartRelative,
+  initialEndRelative,
   initialMode,
   t,
 }) => {
@@ -117,11 +166,20 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
     setVisibleMonth: setCurrentMonth,
     invalidEdges,
     hasInvalidDate,
+    hasIncompleteRelative,
     selectDay,
     setMode,
     commitTypedDate,
+    setRelativeDate,
     clearSelection,
-  } = useDateFilterSelection({ isOpen, initialMode, initialStartDate, initialEndDate });
+  } = useDateFilterSelection({
+    isOpen,
+    initialMode,
+    initialStartDate,
+    initialEndDate,
+    initialStartRelative,
+    initialEndRelative,
+  });
   const { mode, start: startDate, end: endDate } = selection;
   const isSingleMode = mode === DATE_FILTER_MODE.SINGLE;
   const titleId = useId();
@@ -146,19 +204,19 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
       "dateModal.invalidDate": "Invalid date",
       "dateModal.summary": "Filters",
       "dateModal.noFilter": "No date filter",
+      "dateModal.relativeDate": "Relative date",
+      "dateModal.fixedDate": "Fixed date",
+      "dateModal.quantity": "Quantity",
+      "dateModal.invalidQuantity": "Enter a whole number from 0 to 1000",
+      ...RELATIVE_DATE_DEFAULTS,
       "common.cancel": "Cancel",
       "common.confirm": "Confirm",
     };
     return defaults[key] || defaultValue;
   };
 
-  // 1. Generate month names using browser locale (Intl API)
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const date = new Date(2000, i, 1);
-    const monthName = new Intl.DateTimeFormat(undefined, { month: "short" }).format(date);
-    const cleanName = monthName.replace(".", "");
-    return cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
-  });
+  // 1. Month names in the language of the session
+  const months = getMonthNames("short").map((name) => name.replace(".", ""));
 
   // 2. Generate years
   const currentYear = new Date().getFullYear();
@@ -166,16 +224,8 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
   const endYear = currentYear + 5;
   const years = Array.from({ length: endYear - startYear + 1 }, (_, i) => startYear + i);
 
-  // 3. Week days
-  const getWeekDays = () => {
-    const days = [];
-    for (let i = 1; i <= 7; i++) {
-      const date = new Date(2024, 0, i);
-      const dayName = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-      days.push(dayName.replace(".", "").slice(0, 2).toUpperCase());
-    }
-    return days;
-  };
+  // 3. Week days in the language of the session
+  const getWeekDays = () => getWeekdayNames("short").map((name) => name.slice(0, 2).toUpperCase());
 
   const weekDays = getWeekDays();
   const datePlaceholder = getLocaleDatePlaceholder();
@@ -214,6 +264,9 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
       hasError={invalidEdges[edge]}
       errorMessage={translate("dateModal.invalidDate")}
       onCommit={(text) => commitTypedDate(edge, text)}
+      relative={(edge === "start" ? selection.startRelative : selection.endRelative) ?? null}
+      onRelativeChange={(relative) => setRelativeDate(edge, relative)}
+      t={translate}
     />
   );
 
@@ -254,7 +307,14 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
 
   const handleConfirm = () => {
     // Any combination is valid: one date, a range, an open range ("from" or "to" only) or nothing (clear)
-    onConfirm(startDate, endDate, mode);
+    const startRelative = selection.startRelative ?? null;
+    const endRelative = isSingleMode ? null : (selection.endRelative ?? null);
+    // The relative dates travel only when there is one: a window with fixed dates confirms as it always did
+    if (startRelative || endRelative) {
+      onConfirm(startDate, endDate, mode, { startRelative, endRelative });
+    } else {
+      onConfirm(startDate, endDate, mode);
+    }
     onClose();
   };
 
@@ -520,7 +580,11 @@ const DateRangeModal: React.FC<DateRangeModalProps> = ({
               <Button variant="outlined" size="large" className="w-auto" onClick={onClose}>
                 {translate("common.cancel", "Cancel")}
               </Button>
-              <Button size="large" className="w-auto" onClick={handleConfirm} disabled={hasInvalidDate}>
+              <Button
+                size="large"
+                className="w-auto"
+                onClick={handleConfirm}
+                disabled={hasInvalidDate || hasIncompleteRelative}>
                 {translate("common.confirm", "Confirm")}
               </Button>
             </div>

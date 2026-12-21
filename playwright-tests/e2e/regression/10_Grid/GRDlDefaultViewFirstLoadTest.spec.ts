@@ -124,6 +124,7 @@ test.describe("Grid - default view on the first load @regression @grid", () => {
       visibility: {},
       order: [],
       sorting: [{ id: NAME, desc: true }],
+      userSorted: true,
     });
     const fetches = collectGridFetches(page, TABS.UNIT_OF_MEASURE);
 

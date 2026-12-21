@@ -24,7 +24,7 @@ import { useStyle } from "./styles";
 import type { BreadcrumbAction, BreadcrumbItem, BreadcrumbProps } from "./types";
 import BreadcrumbList from "./BreadcrumbList/index";
 
-const Breadcrumb: FC<BreadcrumbProps> = ({ items, separator, onHomeClick, onBackClick, afterFirstItem }) => {
+const Breadcrumb: FC<BreadcrumbProps> = ({ items, separator, onHomeClick, onBackClick, afterFirstItem, labels }) => {
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
   const [currentActions, setCurrentActions] = useState<BreadcrumbAction[]>([]);
   const [toggleStates, setToggleStates] = useState<Record<string, boolean>>({});
@@ -85,6 +85,7 @@ const Breadcrumb: FC<BreadcrumbProps> = ({ items, separator, onHomeClick, onBack
         onBackClick={onBackClick}
         separator={activeSeparator}
         afterFirstItem={afterFirstItem}
+        labels={labels}
       />
       <Menu anchorEl={anchorEl} onClose={handleActionMenuClose}>
         {currentActions.map((action) => (

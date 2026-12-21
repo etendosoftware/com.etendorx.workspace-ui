@@ -109,7 +109,7 @@ const isReadOnly = useMemo(() => {
 #### Text-based Selectors
 - **PasswordSelector**: For password fields
 - **NumericSelector**: For numeric input with validation
-- **TextSelector**: Default text input (via GenericSelector)
+- **TextSelector**: Default text input (via GenericSelector), drawn with the form `TextInput` (ETC-94)
 
 #### Date/Time Selectors
 - **DateSelector**: Date picker for date fields
@@ -122,7 +122,7 @@ const isReadOnly = useMemo(() => {
 - **TableDirSelector**: Reference to other entities
 
 #### Special Selectors
-- **QuantitySelector**: Numeric input with unit support
+- **QuantitySelector**: Numeric input with unit support; receives the read-only state of the parameter
 - **WindowReferenceGrid**: Embedded grid for complex selections
 
 ### Selector search and add buttons
@@ -137,11 +137,15 @@ process needs its own configuration.
 | Magnifier | `selector.hasTableRelated` (the `OBUISEL_Selector` has fields shown in grid) | `showSelectorGrid` | Opens `SelectorModal` (grid with filters). The picked record is written through the selector `valueField`. Ctrl+Enter opens it too. |
 | "+" | `selector.hasProcessDefinitionRelated` (`OBUISEL_Selector.OBUIAPP_Process_ID` is set) | `selector.processId` (add icon) | Opens `selector.processDefinitionId` on top of the current process, as `view.openProcess` does. |
 
-Neither button shows on a read-only parameter. Both are out of the tab sequence.
+Neither button shows on a read-only parameter. Both are out of the tab sequence. The magnifier sits inside the
+select box, after its clear icon, and the "+" beside the box, exactly as in a form (`FieldTrailingActionContext`,
+see [UI visual consistency](../features/ui-visual-consistency/README.md#actions-inside-the-input-box)).
 
 - **Same filtering as the combo.** The search popup receives the process context of the combo
-  (`buildProcessSelectorOverlay`: `_processDefinitionId`, `_selectorFieldId` and the parameter values by
-  `dBColumnName`) through its `extraParams` prop, and the process tab as `currentTab`. A nested process has no
+  (`buildProcessSelectorOverlay`: `_processDefinitionId`, `_selectorFieldId`, the parameter values by
+  `dBColumnName` and the values of the record the process was opened from, which no parameter replaces: see
+  [Cascading process-modal selectors](../process/pickAndExecute/README.md#96-cascading-process-modal-selectors))
+  through its `extraParams` prop, and the process tab as `currentTab`. A nested process has no
   TabContext, so the modal passes its tab (`tab ?? ownerTab`).
 - **The "+" process.** It is titled after the field ("Add Payment", Classic `OBUISEL_AddNewRecord`) and runs in
   the launcher's tab, record and window (the nested-process stack); the launcher keeps its values while it is open. Its defaults

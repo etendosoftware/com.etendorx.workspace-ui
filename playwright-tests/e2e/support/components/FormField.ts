@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { SampleRecord } from "../registry/data";
-import { runAndWaitForFormInitialization } from "../wait";
+import { fetchedIds, runAndWaitForFieldOptions, runAndWaitForFormInitialization } from "../wait";
 import { atLevel, exactText, standaloneText, type TabLevel } from "./level";
 
 const FIELD_TIMEOUT = 15_000;
@@ -9,6 +9,7 @@ const VERIFY_TIMEOUT = 2_000;
 const RETRY_TIMEOUT = 30_000;
 /** Search box shown inside the dropdown of selectors with many options (list or table selectors). */
 const OPTION_SEARCH = 'input[aria-label="Search options"]:visible, input[placeholder="Search..."]:visible';
+const CLEAR_SELECTION = "Clear selection";
 const OPTION_ITEM_PREFIX = "OptionItem__";
 const OPTION_ITEMS = `[data-testid^="${OPTION_ITEM_PREFIX}"]`;
 /** Controls of a read-only field: disabled inputs and buttons, and selectors marked aria-disabled. */
@@ -208,6 +209,45 @@ export class FormField {
   async openOptions(label: string, options: FieldOptions = {}): Promise<void> {
     await this.openSelector(label, options);
     await this.page.locator(OPTION_ITEMS).first().waitFor({ state: "visible", timeout: FIELD_TIMEOUT });
+  }
+
+  /** Texts of the options the open dropdown shows, in order. */
+  private async shownOptions(): Promise<string[]> {
+    const texts = await this.page.locator(OPTION_ITEMS).filter({ visible: true }).allInnerTexts();
+    return texts.map((text) => text.trim());
+  }
+
+  /**
+   * Opens the dropdown of a field, checks the options the server answers with and the ones it shows, and closes it.
+   * The answer is checked too because the dropdown may keep the previous options on screen for an instant.
+   * @param property - Property of the field in the request; the label, as in the parameters of a process, by default.
+   */
+  async expectOptions(label: string, expected: readonly SampleRecord[], property = label): Promise<void> {
+    const response = await runAndWaitForFieldOptions(this.page, property, () => this.openOptions(label));
+    expect(fetchedIds(await response.json()).sort(), `options of ${label} in the answer`).toEqual(
+      expected.map((record) => record.id).sort()
+    );
+    await expect
+      .poll(async () => (await this.shownOptions()).sort(), { message: `options shown by ${label}` })
+      .toEqual(expected.map((record) => record.name).sort());
+    await this.closeOptions();
+  }
+
+  /** Searches `search` in the dropdown of a field, checks the options it shows are exactly `expected`, and closes it. */
+  async expectSearchedOptions(label: string, search: string, expected: readonly string[]): Promise<void> {
+    await this.openOptions(label);
+    await this.typeInOptionSearch(search);
+    await expect
+      .poll(async () => (await this.shownOptions()).sort(), { message: `options of ${label} for "${search}"` })
+      .toEqual([...expected].sort());
+    await this.closeOptions();
+  }
+
+  /** Empties a selector with its clear icon, which shows while the pointer is over it. */
+  async clearSelection(label: string, { level = "header" }: FieldOptions = {}): Promise<void> {
+    const field = atLevel(this.page.locator(`[aria-label="${label}"]:visible`), level);
+    await field.hover();
+    await field.getByRole("button", { name: CLEAR_SELECTION, exact: true }).click();
   }
 
   /** Scrolls the open dropdown to its last option, where it loads the next ones. */

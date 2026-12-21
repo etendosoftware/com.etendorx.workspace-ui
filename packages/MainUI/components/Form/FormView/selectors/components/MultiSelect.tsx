@@ -24,6 +24,7 @@ import {
   type Option,
 } from "@/utils/selectorUtils";
 import { Checkbox, styled } from "@mui/material";
+import Tooltip from "@workspaceui/componentlibrary/src/components/Tooltip";
 import { memo, useCallback, useMemo, useRef, useState, useEffect } from "react";
 
 import ChevronDown from "../../../../../../ComponentLibrary/src/assets/icons/chevron-down.svg";
@@ -102,7 +103,9 @@ const OptionItem = memo(
         disableRipple
         data-testid="CustomCheckbox__cb81f7"
       />
-      <span className={`truncate ${isSelected ? "text-dynamic-dark" : "text-baseline-90"}`}>{label}</span>
+      <Tooltip title={label} onlyWhenTruncated containerClassName="min-w-0" data-testid="Tooltip__option">
+        <span className={`block truncate ${isSelected ? "text-dynamic-dark" : "text-baseline-90"}`}>{label}</span>
+      </Tooltip>
     </li>
   )
 );
@@ -117,13 +120,14 @@ const MultiSelect = memo(function MultiSelectCmp({
   onLoadMore,
   loading = false,
   hasMore = true,
-  placeholder = "Select options...",
+  placeholder: placeholderProp,
   maxHeight = 240,
   enableTextFilterLogic = false,
   isReadOnly = false,
   minSearchChars = 0,
 }: MultiSelectProps) {
   const { t } = useTranslation();
+  const placeholder = placeholderProp ?? t("common.selectOptions");
   const [searchTerm, setSearchTerm] = useState("");
   const [isDebouncing, setIsDebouncing] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -369,11 +373,17 @@ const MultiSelect = memo(function MultiSelectCmp({
           // Table filters show the selection as a removable chip, like the column filter design.
           <div className="flex min-w-0 max-w-[calc(100%-40px)] items-center gap-1" data-testid="MultiSelect__chips">
             <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-(--ui-chip-bg) px-2 py-0.5 text-xs font-medium text-(--ui-text)">
-              <span className="truncate">{selectedLabels[0]}</span>
+              <Tooltip
+                title={selectedLabels[0]}
+                onlyWhenTruncated
+                containerClassName="min-w-0"
+                data-testid="Tooltip__chip">
+                <span className="block truncate">{selectedLabels[0]}</span>
+              </Tooltip>
               {!isReadOnly && (
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={t("common.remove")}
                   tabIndex={NOT_TABBABLE}
                   onClick={(e) => {
                     e.stopPropagation();

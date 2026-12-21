@@ -14,7 +14,8 @@ export class Breadcrumb {
   constructor(private readonly page: Page) {}
 
   get root(): Locator {
-    return this.page.locator('nav[aria-label="breadcrumb"]:visible');
+    // The accessible name follows the language of the session ("Breadcrumb", "Ruta de navegación")
+    return this.page.getByRole("navigation", { name: /^(Breadcrumb|Ruta de navegación)$/ }).filter({ visible: true });
   }
 
   /**

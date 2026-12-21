@@ -25,7 +25,11 @@ import {
 
 jest.mock("@/hooks/useTranslation", () => ({
   useTranslation: () => ({
-    t: (key: string) => (key === "form.select.minCharsHint" ? "Type at least {{min}} characters to search" : key),
+    t: (key: string) =>
+      ({
+        "form.select.minCharsHint": "Type at least %0 characters to search",
+        "multiselect.searchPlaceholder": "Search...",
+      })[key] ?? key,
   }),
 }));
 

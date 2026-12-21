@@ -16,6 +16,7 @@
  */
 
 import { renderHook } from "@testing-library/react";
+import { focusedFieldSx } from "../../focusedFieldSx";
 import { useStyle } from "../style";
 
 /** Theme whose every palette entry resolves to a colour, so the style can be built without the full theme. */
@@ -37,5 +38,21 @@ describe("Select style", () => {
     ];
 
     expect(inputRules["&.Mui-disabled"].backgroundColor).toBe("transparent");
+  });
+
+  it("marks the option reached with the arrows, also when it is the selected one", () => {
+    const { result } = renderHook(() => useStyle());
+    const option = result.current.sx.listBox["& .MuiAutocomplete-option"];
+
+    expect(option["&.Mui-focused"].backgroundColor).toBe("var(--ui-option-active-bg)");
+    expect(option['&[aria-selected="true"]']["&.Mui-focused"].backgroundColor).toBe("var(--ui-option-active-bg)");
+  });
+
+  it("shows the focus on the whole field, not around its text", () => {
+    const { result } = renderHook(() => useStyle());
+
+    expect(result.current.sx.root).toMatchObject(focusedFieldSx);
+    expect(focusedFieldSx["& .MuiInput-root.Mui-focused"].outline).toContain("--ui-focus-ring");
+    expect(focusedFieldSx["& .MuiInput-root .MuiInput-input:focus-visible"].outline).toBe("none");
   });
 });

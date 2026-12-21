@@ -148,6 +148,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
       )}
 
       <div
+        data-focus-box
         className={`
           flex items-end gap-2 p-2 rounded-2xl border bg-(--ui-card-bg) transition-colors duration-200
           ${isFocused ? "border-(--ui-field-focus-border)" : "border-(--ui-line)"}
@@ -160,7 +161,7 @@ const MessageInput: React.FC<MessageInputProps> = ({
           multiple
           onChange={handleFileChange}
           className="hidden"
-          aria-label="Attach files"
+          aria-label={translations?.attachFiles ?? "Attach files"}
         />
 
         <textarea

@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 
+/** The requests that load the records of a grid, to simulate their answer. */
+export const GRID_DATA = /\/api\/datasource(\?|$)/;
+
 /** A request a spec forbids: whether the page tried to send it. */
 export interface BlockedRequest {
   readonly sent: boolean;

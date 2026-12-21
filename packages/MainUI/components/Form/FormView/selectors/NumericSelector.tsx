@@ -19,7 +19,7 @@ import type { Field } from "@workspaceui/api-client/src/api/types";
 import type React from "react";
 import { useCallback, useRef, useEffect, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
-import { useLanguage } from "@/contexts/language";
+import { getRegionalDecimalSeparator, getRegionalLocale } from "@/utils/regionalFormat";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getNumericFormatOptions } from "@/utils";
 import { evaluateMathExpression, isMathExpression, sanitizeMathExpression } from "@/utils/form/mathExpression";
@@ -55,7 +55,6 @@ export const UnifiedNumericSelector = ({
 }: UnifiedNumericSelectorProps) => {
   const { register, setValue } = useFormContext();
   const editOptions = dirtyOnEdit ? EDITED_VALUE_OPTIONS : undefined;
-  const { language } = useLanguage();
   const { t } = useTranslation();
   const formValue = useWatch({ name: field.hqlName });
   const [localValue, setLocalValue] = useState(formValue === null || formValue === undefined ? "" : String(formValue));
@@ -65,11 +64,8 @@ export const UnifiedNumericSelector = ({
 
   const isInteger = type === "integer" || field.column.reference === "11";
 
-  const getDecimalSeparator = useCallback((): string => {
-    const locale = (language ?? "en_US").replace("_", "-");
-    const parts = new Intl.NumberFormat(locale).formatToParts(1.1);
-    return parts.find((p) => p.type === "decimal")?.value ?? ".";
-  }, [language]);
+  // The decimal symbol is the one of the regional settings of the browser, like the dates, not the session language.
+  const getDecimalSeparator = useCallback((): string => getRegionalDecimalSeparator(), []);
 
   const normalizeDecimalInput = useCallback(
     (value: string): string => {
@@ -86,11 +82,11 @@ export const UnifiedNumericSelector = ({
       if (isInteger) {
         return String(value);
       }
-      const locale = (language ?? "en_US").replace("_", "-");
+      const locale = getRegionalLocale();
       const formatOptions = getNumericFormatOptions(field.column?.reference, field.column?.valueFormat);
       return new Intl.NumberFormat(locale, { ...formatOptions, useGrouping: grouped }).format(value);
     },
-    [isInteger, language, field.column]
+    [isInteger, field.column]
   );
 
   const formatDisplayValue = useCallback((value: number): string => formatValue(value, true), [formatValue]);

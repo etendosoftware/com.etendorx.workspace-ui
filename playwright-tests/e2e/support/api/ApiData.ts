@@ -1,5 +1,6 @@
 import type { APIResponse, Page } from "@playwright/test";
 import type { DatasourceTarget } from "../registry/datasources";
+import type { GridPage } from "../wait";
 
 /** Record values sent to or returned by the datasource, keyed by property name. */
 export type RecordValues = Record<string, unknown>;
@@ -257,6 +258,19 @@ export class ApiData {
       data: datasourceFetchBody(target, query),
     });
     return fetchedRecordsFrom(await response.json(), target.entity);
+  }
+
+  /**
+   * Asks again for a page of records a grid loaded, this time sorted by `sortBy` alone (`-name` descending,
+   * several properties separated by commas): the order the rows of the grid should have.
+   */
+  async fetchSortedBy({ entity, params }: GridPage, sortBy: string): Promise<RecordValues[]> {
+    const { _orderBy: _clause, ...unsorted } = params;
+    const response = await this.page.request.post(DATASOURCE_PATH, {
+      headers: await this.authHeaders(),
+      data: { entity, params: { ...unsorted, _sortBy: sortBy } },
+    });
+    return fetchedRecordsFrom(await response.json(), entity);
   }
 
   /** Deletes a record by id, with the DELETE request the UI sends (a POST "remove" deletes nothing). */

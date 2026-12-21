@@ -140,6 +140,7 @@ export function FormHeader({
           onChange={handleTabChange}
           selectedTab={selectedTab}
           icon={defaultIcon}
+          ariaLabel={t("primaryTabs.label")}
           data-testid="PrimaryTabs__cb26f1"
         />
       )}

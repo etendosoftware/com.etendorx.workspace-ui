@@ -26,7 +26,7 @@ import Tooltip from "../Tooltip";
 import { tabIndicatorProps, useStyle } from "./styles";
 import type { PrimaryTabsProps } from "./types";
 
-const PrimaryTabs: React.FC<PrimaryTabsProps> = React.memo(({ tabs, onChange, icon }) => {
+const PrimaryTabs: React.FC<PrimaryTabsProps> = React.memo(({ tabs, onChange, icon, ariaLabel = "Primary tabs" }) => {
   const [selectedTab, setSelectedTab] = useState(tabs[0]?.id || "");
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -113,7 +113,7 @@ const PrimaryTabs: React.FC<PrimaryTabsProps> = React.memo(({ tabs, onChange, ic
           scrollButtons="auto"
           variant="scrollable"
           TabIndicatorProps={tabIndicatorProps}
-          aria-label="primary tabs"
+          aria-label={ariaLabel}
           sx={sx.tabs}>
           {buildTabs}
         </Tabs>

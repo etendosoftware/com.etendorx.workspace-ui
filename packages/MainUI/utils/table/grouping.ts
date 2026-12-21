@@ -58,7 +58,8 @@ export const NON_GROUPABLE_COLUMN_IDS: readonly string[] = [
 /** Field types classic marks as `canGroupBy: false` (YesNo and Image UI definitions). */
 const NON_GROUPABLE_FIELD_TYPES: readonly string[] = [FieldType.BOOLEAN, FieldType.IMAGE];
 
-const IDENTIFIER_SUFFIX = "$_identifier";
+/** Suffix of the property that holds the visible name of a reference. */
+export const IDENTIFIER_SUFFIX = "$_identifier";
 /** Datasource sort notation: a leading `-` sorts descending and `,` separates the sorted fields. */
 export const SORT_DESC_PREFIX = "-";
 export const SORT_FIELD_SEPARATOR = ",";

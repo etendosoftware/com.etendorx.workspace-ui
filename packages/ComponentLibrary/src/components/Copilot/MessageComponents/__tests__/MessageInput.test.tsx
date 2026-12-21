@@ -21,6 +21,13 @@ describe("MessageInput", () => {
     expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
 
+  it("marks the box of the field so its focus is shown on the whole rounded box (ETC-110)", () => {
+    render(<MessageInput {...defaultProps} />);
+    const box = screen.getByRole("textbox").closest("[data-focus-box]");
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveClass("rounded-2xl");
+  });
+
   it("shows placeholder text", () => {
     render(<MessageInput {...defaultProps} placeholder="Ask something..." />);
     expect(screen.getByPlaceholderText("Ask something...")).toBeInTheDocument();

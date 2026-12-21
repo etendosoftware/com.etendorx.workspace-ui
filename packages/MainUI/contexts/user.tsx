@@ -17,6 +17,7 @@
 
 "use client";
 
+import { formatMessage } from "@/utils/formatMessage";
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logger } from "../utils/logger";
 import { openStartPage } from "@/utils/session/startPage";
@@ -289,7 +290,7 @@ export default function UserProvider(props: React.PropsWithChildren) {
       const redirectUrl = options?.manual ? getLogoutRedirectUrl() : undefined;
       if (redirectUrl) {
         // The new page can take a moment to load: tell the user where they are going while the session closes.
-        toast.info(t("login.logoutRedirect").replace("{{url}}", redirectUrl));
+        toast.info(formatMessage(t("login.logoutRedirect"), redirectUrl));
       }
       clearUserData();
       resetSessionState();

@@ -76,6 +76,25 @@ export const getProcessGridSx = (sx: GridSx, height: number) => ({
   body: sx.tableBody,
 });
 
+/** Selector of the box that holds the label, sort and menu of a header cell. */
+const HEAD_CELL_CONTENT_SELECTOR = "& .Mui-TableHeadCell-Content";
+
+/**
+ * Header sx of a column that needs its own: MRT uses the sx of the column instead of the one of the table, so the
+ * column keeps the header of the grid and only adds its own content style on top.
+ *
+ * @param base header sx of the grid
+ * @param contentSx style of the content box of this column (for example, centered)
+ * @returns one sx object, the header of the grid with the content style merged in
+ */
+export const withHeadCellSx = (base: SxProps<Theme>, contentSx: Record<string, unknown>): SxProps<Theme> => {
+  const baseSx = base as Record<string, unknown>;
+  return {
+    ...baseSx,
+    [HEAD_CELL_CONTENT_SELECTOR]: { ...(baseSx[HEAD_CELL_CONTENT_SELECTOR] as object), ...contentSx },
+  } as SxProps<Theme>;
+};
+
 /**
  * Row style of a process grid: the selected colour of the window grid, nothing for other rows.
  *

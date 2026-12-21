@@ -26,6 +26,7 @@ import { NumericCellEditor } from "./NumericCellEditor";
 import { TableDirCellEditor } from "./TableDirCellEditor";
 import { generateAriaAttributes } from "../utils/accessibilityUtils";
 import { TimeCellEditor } from "./TimeCellEditor";
+import { useTranslation } from "@/hooks/useTranslation";
 
 /**
  * Props for the CellEditorFactory component
@@ -54,6 +55,7 @@ const CellEditorFactoryComponent: FC<CellEditorFactoryProps> = ({
   showTooltip = true,
   ...editorProps
 }) => {
+  const { t } = useTranslation();
   // Get error message for tooltip display
   const errorMessage = editorProps.hasError ? "Validation error" : "";
 
@@ -61,7 +63,7 @@ const CellEditorFactoryComponent: FC<CellEditorFactoryProps> = ({
   if (editorProps.disabled && editorProps.hasError) {
     return (
       <div className="inline-edit-error-container">
-        <span className="inline-edit-error-text">Validation error - please fix before editing</span>
+        <span className="inline-edit-error-text">{t("table.cellEditor.validationError")}</span>
       </div>
     );
   }

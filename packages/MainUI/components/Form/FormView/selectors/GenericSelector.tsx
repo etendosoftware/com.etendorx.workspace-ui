@@ -61,6 +61,7 @@ import ProcessDefinitionModal from "@/components/ProcessModal/ProcessDefinitionM
 import { PROCESS_TYPES } from "@/utils/processes/definition/constants";
 import { useFormContext } from "react-hook-form";
 import { FieldTrailingActionContext, useFieldSearchAction } from "./components/Select/FieldTrailingAction";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export type GenericSelectorProps = {
   field: Field;
@@ -68,6 +69,7 @@ export type GenericSelectorProps = {
 };
 
 const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
+  const { t } = useTranslation();
   const { getValues, setValue } = useFormContext();
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
@@ -357,7 +359,7 @@ const GenericSelectorCmp = ({ field, isReadOnly }: GenericSelectorProps) => {
           <IconButton
             onClick={handleProcessClick}
             className="w-8 h-8 flex-shrink-0"
-            tooltip="Add"
+            tooltip={t("dashboard.addWidget.add")}
             tooltipPosition="top"
             tabIndex={NOT_TABBABLE}
             data-testid={`IconButton__${field.id}`}>

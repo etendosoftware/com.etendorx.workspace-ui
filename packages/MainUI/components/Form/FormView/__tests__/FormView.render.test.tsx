@@ -452,7 +452,7 @@ describe("FormView", () => {
     expect(mockClearCacheForEntity).toHaveBeenCalledWith(mockTab.entityName);
     expect(mockGraph.setSelected).toHaveBeenCalled();
     expect(mockFormInitRefetch).toHaveBeenCalled();
-    expect(mockShowSuccessModal).toHaveBeenCalledWith("Saved");
+    expect(mockShowSuccessModal).toHaveBeenCalledWith("common.saved");
     expect(mockResetFormChanges).toHaveBeenCalled();
     expect(mockUpdateRecordInDatasource).toHaveBeenCalled();
   });

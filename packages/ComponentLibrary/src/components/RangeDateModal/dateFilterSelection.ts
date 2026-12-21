@@ -15,6 +15,12 @@
  *************************************************************************
  */
 
+import {
+  formatRelativeMark,
+  parseRelativeMark,
+  type RelativeDate,
+  resolveRelativeDate,
+} from "@workspaceui/api-client/src/utils/relative-date";
 import { formatBrowserDate, parseLocaleDate, toISODate } from "../../utils/dateFormatter";
 
 /** How the dates of a date filter are chosen: one day, or a range that may be open at either end. */
@@ -25,11 +31,23 @@ export const DATE_FILTER_MODE = {
 
 export type DateFilterMode = (typeof DATE_FILTER_MODE)[keyof typeof DATE_FILTER_MODE];
 
-/** The dates chosen in a date filter. In single mode only `start` is used. */
+/**
+ * The dates chosen in a date filter. In single mode only `start` is used. An end can be a fixed day or a relative
+ * date ("Today", "7 days ago"): then `startRelative` / `endRelative` is set and the date is the day it points to
+ * now, which the window shows and the calendar marks. The filter keeps the relative date, not that day.
+ */
 export interface DateFilterSelection {
   mode: DateFilterMode;
   start: Date | null;
   end: Date | null;
+  startRelative?: RelativeDate | null;
+  endRelative?: RelativeDate | null;
+}
+
+/** One end of a date filter: a fixed day, or a relative date with the day it points to. */
+export interface DateFilterEdgeValue {
+  date: Date | null;
+  relative: RelativeDate | null;
 }
 
 export type DateTranslateFn = (key: string) => string;
@@ -45,69 +63,115 @@ const ISO_FILTER_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const createEmptySelection = (mode: DateFilterMode): DateFilterSelection => ({ mode, start: null, end: null });
 
-const toISOOrEmpty = (date: Date | null): string => (date ? toISODate(date) : "");
+const EMPTY_EDGE: DateFilterEdgeValue = { date: null, relative: null };
+
+/** The selection with the relative dates given, and with none of those fields when an end has no relative date. */
+export const withRelatives = (
+  selection: DateFilterSelection,
+  startRelative?: RelativeDate | null,
+  endRelative?: RelativeDate | null
+): DateFilterSelection => {
+  const { startRelative: _start, endRelative: _end, ...rest } = selection;
+  return { ...rest, ...(startRelative ? { startRelative } : {}), ...(endRelative ? { endRelative } : {}) };
+};
+
+/** What is kept in the filter value for one end: the mark of a relative date, or the ISO day. Empty for no end. */
+const edgeToValue = (date: Date | null, relative?: RelativeDate | null): string => {
+  if (relative) return formatRelativeMark(relative) ?? "";
+  return date ? toISODate(date) : "";
+};
 
 /**
  * Builds the filter value sent for a date column: "YYYY-MM-DD" for one day (the backend filters the whole
- * day, also in date-time columns), or a range with an optional end on each side. Empty when nothing is chosen.
+ * day, also in date-time columns), or a range with an optional end on each side. A relative end is kept as its
+ * mark (`@today`, `@-7d`), so a saved view follows the current day. Empty when nothing is chosen.
  */
-export const buildDateFilterValue = ({ mode, start, end }: DateFilterSelection): string => {
-  if (mode === DATE_FILTER_MODE.SINGLE) return toISOOrEmpty(start);
-  if (!start && !end) return "";
-  return `${toISOOrEmpty(start)}${DATE_RANGE_SEPARATOR}${toISOOrEmpty(end)}`;
+export const buildDateFilterValue = ({ mode, start, end, startRelative, endRelative }: DateFilterSelection): string => {
+  const startValue = edgeToValue(start, startRelative);
+  if (mode === DATE_FILTER_MODE.SINGLE) return startValue;
+  const endValue = edgeToValue(end, endRelative);
+  if (!startValue && !endValue) return "";
+  return `${startValue}${DATE_RANGE_SEPARATOR}${endValue}`;
 };
 
-/** Parses one end of a stored filter value: "" is an open end, anything else must be an ISO date. */
-const parseFilterEnd = (text: string): Date | null | undefined => {
-  if (!text) return null;
+/**
+ * Parses one end of a stored filter value: "" is an open end, a mark is a relative date (with the day it points to
+ * now) and anything else must be an ISO date. Undefined when the text is none of them.
+ */
+const parseFilterEnd = (text: string, now: Date): DateFilterEdgeValue | undefined => {
+  if (!text) return EMPTY_EDGE;
+  const relative = parseRelativeMark(text);
+  if (relative) return { date: resolveRelativeDate(relative, now), relative };
   if (!ISO_FILTER_DATE_PATTERN.test(text)) return undefined;
-  return parseLocaleDate(text) ?? undefined;
+  const date = parseLocaleDate(text);
+  return date ? { date, relative: null } : undefined;
 };
 
-const parseRangeFilterValue = (value: string): DateFilterSelection | null => {
+const parseRangeFilterValue = (value: string, now: Date): DateFilterSelection | null => {
   const separatorIndex = value.indexOf(RANGE_SEPARATOR_MARK);
   if (separatorIndex === -1) return null;
 
-  const start = parseFilterEnd(value.substring(0, separatorIndex).trim());
-  const end = parseFilterEnd(value.substring(separatorIndex + RANGE_SEPARATOR_MARK.length).trim());
-  if (start === undefined || end === undefined || (!start && !end)) return null;
+  const start = parseFilterEnd(value.substring(0, separatorIndex).trim(), now);
+  const end = parseFilterEnd(value.substring(separatorIndex + RANGE_SEPARATOR_MARK.length).trim(), now);
+  if (!start || !end || (!start.date && !end.date)) return null;
 
-  return { mode: DATE_FILTER_MODE.RANGE, start, end };
+  return withRelatives(
+    { mode: DATE_FILTER_MODE.RANGE, start: start.date, end: end.date },
+    start.relative,
+    end.relative
+  );
 };
 
 /**
  * Reads a stored filter value back into a selection. Returns null when the value is not one built by
  * `buildDateFilterValue` (e.g. an expression typed in the column filter such as ">=01/10/2026").
  */
-export const parseDateFilterValue = (value: string | undefined): DateFilterSelection | null => {
+export const parseDateFilterValue = (value: string | undefined, now: Date = new Date()): DateFilterSelection | null => {
   if (!value) return null;
 
   // The untrimmed value is kept for ranges: " - 2026-10-31" needs its leading space to find the separator
   const trimmed = value.trim();
-  if (ISO_FILTER_DATE_PATTERN.test(trimmed)) {
-    const date = parseLocaleDate(trimmed);
-    return date ? { mode: DATE_FILTER_MODE.SINGLE, start: date, end: null } : null;
+  const single = parseFilterEnd(trimmed, now);
+  if (single?.date) {
+    return withRelatives({ mode: DATE_FILTER_MODE.SINGLE, start: single.date, end: null }, single.relative);
   }
 
-  return parseRangeFilterValue(value);
+  return parseRangeFilterValue(value, now);
+};
+
+/**
+ * Text of a relative date in the language of the user ("7 days ago", "Today"). The text of each option is
+ * `dateModal.relative.<option>`, and the ones with a quantity carry `{count}`, which `count` replaces.
+ */
+export const formatRelativeLabel = (relative: RelativeDate, t: DateTranslateFn, count?: string): string => {
+  const text = t(`dateModal.relative.${relative.option}`);
+  if (!text.includes("{count}")) return text;
+  return text.replace("{count}", count ?? String(relative.quantity ?? "N"));
 };
 
 /**
  * Text that says what a selection filters: the day ("13/10/2026"), the range ("01/10/2026 - 31/10/2026"),
  * or an open range ("From 01/10/2026", "To 31/10/2026"). Empty when nothing is chosen.
  */
-export const formatDateFilterLabel = ({ mode, start, end }: DateFilterSelection, t: DateTranslateFn): string => {
-  if (mode === DATE_FILTER_MODE.SINGLE) return formatBrowserDate(start);
-  if (start && end) return `${formatBrowserDate(start)}${DATE_RANGE_SEPARATOR}${formatBrowserDate(end)}`;
-  if (start) return `${t("dateModal.from")} ${formatBrowserDate(start)}`;
-  if (end) return `${t("dateModal.to")} ${formatBrowserDate(end)}`;
+export const formatDateFilterLabel = (
+  { mode, start, end, startRelative, endRelative }: DateFilterSelection,
+  t: DateTranslateFn
+): string => {
+  const edgeText = (date: Date | null, relative?: RelativeDate | null) =>
+    relative ? formatRelativeLabel(relative, t) : formatBrowserDate(date);
+  if (mode === DATE_FILTER_MODE.SINGLE) return start ? edgeText(start, startRelative) : "";
+  if (start && end) return `${edgeText(start, startRelative)}${DATE_RANGE_SEPARATOR}${edgeText(end, endRelative)}`;
+  if (start) return `${t("dateModal.from")} ${edgeText(start, startRelative)}`;
+  if (end) return `${t("dateModal.to")} ${edgeText(end, endRelative)}`;
   return "";
 };
 
-/** Swaps both ends of a range when the end is before the start. */
+/** Swaps both ends of a range, with their relative dates, when the end is before the start. */
 export const orderRange = (selection: DateFilterSelection): DateFilterSelection => {
   const { start, end } = selection;
-  if (start && end && end < start) return { ...selection, start: end, end: start };
+  if (start && end && end < start) {
+    return withRelatives({ ...selection, start: end, end: start }, selection.endRelative, selection.startRelative);
+  }
   return selection;
 };
 
@@ -118,12 +182,36 @@ export const orderRange = (selection: DateFilterSelection): DateFilterSelection 
 export const applyDayToSelection = (selection: DateFilterSelection, day: Date): DateFilterSelection => {
   const { mode, start, end } = selection;
   if (mode === DATE_FILTER_MODE.SINGLE || !start || end) return { mode, start: day, end: null };
-  return orderRange({ mode, start, end: day });
+  return orderRange(withRelatives({ mode, start, end: day }, selection.startRelative));
 };
 
 /** Changes the mode keeping the start; the end only exists in range mode. */
-export const changeSelectionMode = (selection: DateFilterSelection, mode: DateFilterMode): DateFilterSelection => ({
-  mode,
-  start: selection.start,
-  end: mode === DATE_FILTER_MODE.RANGE ? selection.end : null,
-});
+export const changeSelectionMode = (selection: DateFilterSelection, mode: DateFilterMode): DateFilterSelection => {
+  const isRange = mode === DATE_FILTER_MODE.RANGE;
+  return withRelatives(
+    { mode, start: selection.start, end: isRange ? selection.end : null },
+    selection.startRelative,
+    isRange ? selection.endRelative : null
+  );
+};
+
+/** True when a relative date still lacks its quantity or has one outside 0 to 1000: it cannot be applied. */
+export const isRelativeIncomplete = (relative?: RelativeDate | null): boolean =>
+  Boolean(relative) && formatRelativeMark(relative as RelativeDate) === null;
+
+/** Sets or clears the relative date of one end. The end shows the day it points to now, empty while incomplete. */
+export const applyRelativeToSelection = (
+  selection: DateFilterSelection,
+  edge: "start" | "end",
+  relative: RelativeDate | null,
+  now: Date = new Date()
+): DateFilterSelection => {
+  const date = relative ? resolveRelativeDate(relative, now) : null;
+  const isStart = edge === "start";
+  const next = withRelatives(
+    { ...selection, [edge]: date },
+    isStart ? relative : selection.startRelative,
+    isStart ? selection.endRelative : relative
+  );
+  return orderRange(next);
+};

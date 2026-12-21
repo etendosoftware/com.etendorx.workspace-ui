@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Criteria, DatasourceOptions } from "@workspaceui/api-client/src/api/types";
 import { DEFAULT_PAGE_SIZE } from "@/utils/table/constants";
-import { GROUPING_ENABLED_PREFERENCE, getGroupingMaxRecords } from "@/utils/table/grouping";
+import { GROUPING_ENABLED_PREFERENCE, getGroupingMaxRecords, IDENTIFIER_SUFFIX } from "@/utils/table/grouping";
+import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
 import { clearPreferences, savePreferences } from "@/utils/propertyStore";
 import { installLocalStorageMock } from "@/utils/testUtils/localStorageMock";
@@ -15,6 +16,8 @@ import { getSettledTabColumnConfiguration } from "@/utils/savedViews/gridConfigu
 
 const GROUP_COLUMN = "Business Partner";
 const GROUP_FIELD = "businessPartner";
+/** A reference is grouped by its property but sorted by the name it shows. */
+const GROUP_FIELD_NAME = `${GROUP_FIELD}${IDENTIFIER_SUFFIX}`;
 const SORT_COLUMN = "Document No.";
 const SORT_FIELD = "documentNo";
 const ORDER_BY_CLAUSE = "-documentNo, abs(grandTotalAmount) desc, e.businessPartner";
@@ -64,7 +67,11 @@ const mockTab: { hqlorderbyclause?: string; defaultSortField?: string; [key: str
   tabLevel: 0,
   parentColumns: [],
   fields: {
-    [GROUP_FIELD]: { name: GROUP_COLUMN, hqlName: GROUP_FIELD, column: {} },
+    [GROUP_FIELD]: {
+      name: GROUP_COLUMN,
+      hqlName: GROUP_FIELD,
+      column: { reference: FIELD_REFERENCE_CODES.TABLE_DIR_19.id },
+    },
     [SORT_FIELD]: { name: SORT_COLUMN, hqlName: SORT_FIELD, column: {} },
   },
 };
@@ -169,7 +176,7 @@ describe("useTableData grouping query", () => {
       { id: GROUP_COLUMN, desc: false },
     ];
 
-    expect(renderQuery().sortBy).toBe(`-${SORT_FIELD},${GROUP_FIELD}`);
+    expect(renderQuery().sortBy).toBe(`-${SORT_FIELD},${GROUP_FIELD_NAME}`);
   });
 
   it("sorts inside the groups by every other sorted column", () => {
@@ -266,6 +273,16 @@ describe("useTableData grouping query", () => {
   });
 });
 
+describe("useTableData implicit filter", () => {
+  it("does not let the datasource change the filter, so a failed load cannot turn it off", () => {
+    renderQuery();
+
+    const args = mockUseDatasource.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(args.isImplicitFilterApplied).toBe(false);
+    expect(args).not.toHaveProperty("setIsImplicitFilterApplied");
+  });
+});
+
 describe("useTableData default order-by clause", () => {
   beforeEach(() => {
     mockUseDatasource.mockClear();
@@ -325,7 +342,7 @@ describe("useTableData default order-by clause", () => {
 
     const query = renderQuery();
 
-    expect(query.sortBy).toBe(`-${GROUP_FIELD}`);
+    expect(query.sortBy).toBe(`-${GROUP_FIELD_NAME}`);
     expect(query.isSorting).toBe(true);
     expect(query[ORDER_BY_PARAM]).toBe(ORDER_BY_CLAUSE);
   });
@@ -348,6 +365,17 @@ describe("useTableData default order-by clause", () => {
     expect(query.sortBy).toBe(SORT_FIELD);
     expect(query[ORDER_BY_PARAM]).toBeUndefined();
     expect(mockPersistenceSetters.setTableColumnSorting).toHaveBeenCalledWith([{ id: SORT_COLUMN, desc: false }]);
+  });
+
+  it("sorts by the name of the reference when it is the default sort field", () => {
+    mockTab.defaultSortField = GROUP_FIELD;
+
+    const { result } = renderHook(() => useTableData({ isTreeMode: false }));
+
+    expect((mockUseDatasource.mock.calls.at(-1)?.[0] as { params: DatasourceOptions }).params.sortBy).toBe(
+      GROUP_FIELD_NAME
+    );
+    expect(result.current.defaultSorts).toEqual([{ id: GROUP_COLUMN, desc: false }]);
   });
 
   it("sorts by a default sort property without a grid field, without an indicator", () => {

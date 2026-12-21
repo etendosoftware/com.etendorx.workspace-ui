@@ -8,6 +8,7 @@ import AttributeSetInstanceModal from "./AttributeSetInstanceModal";
 import { useProductAttributeSet } from "@/hooks/useProductAttributeSet";
 import { NOT_TABBABLE, TABBABLE } from "@/utils/form/focus";
 import { IDLE_ICON_COLOR } from "@/utils/form/activeFieldColors";
+import { fullTextProps } from "@/utils/form/fullText";
 
 interface AttributeSetInstanceSelectorProps {
   field: Field;
@@ -179,7 +180,8 @@ const AttributeSetInstanceSelector: React.FC<AttributeSetInstanceSelectorProps> 
           }}>
           <div className="flex items-center justify-between gap-2 flex-1 min-w-0">
             <span
-              className={`text-sm truncate font-medium ${displayValue ? "text-(--color-transparent-neutral-80)" : "text-baseline-60"}`}>
+              className={`text-sm truncate font-medium ${displayValue ? "text-(--color-transparent-neutral-80)" : "text-baseline-60"}`}
+              {...fullTextProps()}>
               {displayValue || "Select attribute..."}
             </span>
             {value && !isReadOnly && (
