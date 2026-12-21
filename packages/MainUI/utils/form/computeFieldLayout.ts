@@ -22,6 +22,28 @@ export interface FieldLayoutEntry {
   colStart?: number;
 }
 
+interface FieldPlacement {
+  /** Column where the field starts. */
+  start: number;
+  /** Whether the start must be set explicitly, because CSS auto-placement would not give it. */
+  explicit: boolean;
+}
+
+const fitsInRow = (start: number, colspan: number): boolean => start + colspan - 1 <= FORM_GRID_COLUMNS;
+
+/** Placement of a field that must start in an odd column. */
+function placeInOddColumn(cursor: number, colspan: number): FieldPlacement {
+  if (cursor % 2 === 1 && fitsInRow(cursor, colspan)) return { start: cursor, explicit: false };
+  if (cursor % 2 === 0 && fitsInRow(3, colspan)) return { start: 3, explicit: true };
+  return { start: 1, explicit: true };
+}
+
+function placeField(field: Field, cursor: number, colspan: number): FieldPlacement {
+  if (field.startnewline) return { start: 1, explicit: true };
+  if (field.startinoddcolumn) return placeInOddColumn(cursor, colspan);
+  return { start: fitsInRow(cursor, colspan) ? cursor : 1, explicit: false };
+}
+
 /**
  * Computes explicit CSS grid column-start values for fields that require
  * positional overrides (startnewline, startinoddcolumn).
@@ -40,25 +62,8 @@ export function computeFieldLayout(fields: Field[]): Map<string, FieldLayoutEntr
 
   for (const field of fields) {
     const colspan = getFieldColspan(field);
-    const fits = (start: number) => start + colspan - 1 <= FORM_GRID_COLUMNS;
-    let start: number;
-
-    if (field.startnewline) {
-      start = 1;
-      result.set(field.id, { colStart: 1 });
-    } else if (field.startinoddcolumn) {
-      if (cursor % 2 === 1 && fits(cursor)) {
-        start = cursor;
-      } else if (cursor % 2 === 0 && fits(3)) {
-        start = 3;
-        result.set(field.id, { colStart: 3 });
-      } else {
-        start = 1;
-        result.set(field.id, { colStart: 1 });
-      }
-    } else {
-      start = fits(cursor) ? cursor : 1;
-    }
+    const { start, explicit } = placeField(field, cursor, colspan);
+    if (explicit) result.set(field.id, { colStart: start });
 
     cursor = start + colspan;
     if (cursor > FORM_GRID_COLUMNS) cursor = 1;
