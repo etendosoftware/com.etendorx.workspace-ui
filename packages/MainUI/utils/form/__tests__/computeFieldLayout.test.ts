@@ -87,4 +87,30 @@ describe("computeFieldLayout", () => {
     expect(result.get("b")).toEqual({ colStart: 1 });
     expect(result.get("c")).toEqual({ colStart: 3 });
   });
+
+  it("a wide field that does not fit in the rest of the row goes to the next one", () => {
+    const fields = [
+      makeField({ id: "a" }),
+      makeField({ id: "b" }),
+      makeField({ id: "c", obuiappColspan: 2 }),
+      makeField({ id: "d", startinoddcolumn: true }),
+    ];
+    // a, b fill columns 1-2; c (2 columns) wraps to the next row and ends at column 3, so d starts odd there
+    expect(computeFieldLayout(fields).get("d")).toBeUndefined();
+  });
+
+  it("a wide field takes two columns without an explicit span when its displayed length is greater than 60", () => {
+    const fields = [makeField({ id: "a", displayedLength: 90 }), makeField({ id: "b", startinoddcolumn: true })];
+    expect(computeFieldLayout(fields).get("b")).toBeUndefined();
+  });
+
+  it("a wide field that starts in an odd column never starts where it would overflow", () => {
+    const fields = [makeField({ id: "a" }), makeField({ id: "b", displayedLength: 90, startinoddcolumn: true })];
+    expect(computeFieldLayout(fields).get("b")).toEqual({ colStart: 1 });
+  });
+
+  it("a wide field that starts in an odd column and already is in one stays where it is", () => {
+    const fields = [makeField({ id: "a", displayedLength: 90, startinoddcolumn: true })];
+    expect(computeFieldLayout(fields).get("a")).toBeUndefined();
+  });
 });
