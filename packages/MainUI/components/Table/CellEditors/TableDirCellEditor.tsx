@@ -457,11 +457,20 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
 
       // Handle other keys locally
       switch (e.key) {
-        case "Escape":
+        case "Escape": {
           e.preventDefault();
           setAnchorEl(null);
-          comboboxRef.current?.focus();
+          // The first Escape only closes the list and takes the focus out of the selector, to its row; a second
+          // Escape, now on the row, cancels the edit
+          const row = comboboxRef.current?.closest<HTMLElement>("tr");
+          if (row) {
+            if (!row.hasAttribute("tabindex")) row.tabIndex = -1;
+            row.focus();
+          } else {
+            comboboxRef.current?.focus();
+          }
           break;
+        }
         case "Enter":
           e.preventDefault();
           if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
