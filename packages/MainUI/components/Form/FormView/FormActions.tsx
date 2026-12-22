@@ -38,6 +38,7 @@ import { DIRTY_SOURCE_KINDS, buildDirtySourceKey } from "@/utils/window/dirtySta
 import { useUnsavedChangesTabGuard } from "@/contexts/UnsavedChangesTabGuard";
 import { useTranslation } from "@/hooks/useTranslation";
 import { releaseFocusedFormField, restoreFormFieldFocus } from "@/utils/form/focus";
+import { isEscapeForOpenLayer } from "@/utils/form/keyboard";
 
 /** Placeholder of the field list in the invalid-URL message. */
 
@@ -337,7 +338,7 @@ export function FormActions({
     await saveAndRefreshParents({ showModal: true });
   }, [saveAndRefreshParents, saveButtonState.isSaving]);
 
-  const handleKeyboardEscape = useCallback(() => {
+  const closeForm = useCallback(() => {
     if (saveButtonState.isSaving || saveButtonState.isCalloutLoading) return;
     guardTransition(navigateBack);
   }, [guardTransition, navigateBack, saveButtonState.isSaving, saveButtonState.isCalloutLoading]);
@@ -360,7 +361,13 @@ export function FormActions({
     {
       [SHORTCUT_IDS.TOOLBAR_SAVE]: { handler: handleKeyboardSave, allowInInputs: true },
       [SHORTCUT_IDS.TOOLBAR_SAVE_CLOSE]: { handler: handleSaveAndClose, allowInInputs: true },
-      [SHORTCUT_IDS.STATUS_BAR_CLOSE]: { handler: handleKeyboardEscape },
+      [SHORTCUT_IDS.STATUS_BAR_CLOSE]: {
+        handler: closeForm,
+        // Like Classic's StatusBar_Close: Escape closes the form saving what is pending, also from inside a field,
+        // but not when it belongs to something open on top of it (a field list, a modal, a dialog): that closes first
+        allowInInputs: true,
+        isInScope: (event) => !isEscapeForOpenLayer(event.target),
+      },
     },
     isFocused ?? true
   );
