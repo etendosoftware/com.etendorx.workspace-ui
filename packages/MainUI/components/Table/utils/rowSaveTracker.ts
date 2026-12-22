@@ -27,10 +27,17 @@ export interface RowSaveTracker {
   end(rowId: string, signal: AbortSignal): void;
   /** Aborts the save in progress of the row. Returns whether there was one. */
   abort(rowId: string): boolean;
+  /** The user cancels the row: aborts its save and refuses every save of the row until `clearCancelled`. */
+  cancel(rowId: string): void;
+  /** Whether the row was cancelled and no save of it may start or go on. */
+  isCancelled(rowId: string): boolean;
+  /** The cancel is over: the row can be saved again (an existing row can be edited a second time). */
+  clearCancelled(rowId: string): void;
 }
 
 export function createRowSaveTracker(): RowSaveTracker {
   const controllers = new Map<string, AbortController>();
+  const cancelled = new Set<string>();
 
   return {
     begin(rowId) {
@@ -47,6 +54,14 @@ export function createRowSaveTracker(): RowSaveTracker {
       controller.abort();
       controllers.delete(rowId);
       return true;
+    },
+    cancel(rowId) {
+      cancelled.add(rowId);
+      this.abort(rowId);
+    },
+    isCancelled: (rowId) => cancelled.has(rowId),
+    clearCancelled(rowId) {
+      cancelled.delete(rowId);
     },
   };
 }

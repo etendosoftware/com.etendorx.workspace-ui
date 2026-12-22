@@ -2551,17 +2551,15 @@ const DynamicTable = ({
     ]
   );
 
-  // Saves in progress, to abort the one of a row the user cancels
+  // Saves in progress, to abort the one of a row the user cancels. A cancelled row stays marked while the cancel
+  // finishes (it loads its code first) and while its removal fires the row blur, which saves a new row.
   const rowSaveTrackerRef = useRef(createRowSaveTracker());
-
-  // Rows the user is cancelling. The row stays on screen until the cancel finishes (it loads its code first),
-  // and removing the focused field can fire the row blur, which saves a new row: none of those may save it.
-  const cancelledRowIdsRef = useRef(new Set<string>());
 
   const saveRowOnce = useCallback(
     async (rowId: string, editingRowData: EditingRowData) => {
       // A row the user cancelled while the save waited (validation, imports) is not editing any more
-      const isStillEditing = () => !!editingRowUtils.getEditingRowData(rowId) && !cancelledRowIdsRef.current.has(rowId);
+      const isStillEditing = () =>
+        !!editingRowUtils.getEditingRowData(rowId) && !rowSaveTrackerRef.current.isCancelled(rowId);
 
       const isValid = await validateRow(rowId);
       if (!isStillEditing()) return;
@@ -2658,7 +2656,7 @@ const DynamicTable = ({
   const handleSaveRow = useCallback(
     async (rowId: string) => {
       const editingRowData = editingRowUtils.getEditingRowData(rowId);
-      if (!editingRowData || savingRowIdsRef.current.has(rowId) || cancelledRowIdsRef.current.has(rowId)) return;
+      if (!editingRowData || savingRowIdsRef.current.has(rowId) || rowSaveTrackerRef.current.isCancelled(rowId)) return;
       savingRowIdsRef.current.add(rowId);
       try {
         // A typed cell whose callout waits for its blur (Enter can save before the blur): run it now
@@ -2682,7 +2680,7 @@ const DynamicTable = ({
         }
         // Cancelled while the callouts ran: the row is gone, saving its old copy would persist it anyway
         const latestRowData = editingRowUtils.getEditingRowData(rowId);
-        if (!latestRowData || cancelledRowIdsRef.current.has(rowId)) return;
+        if (!latestRowData || rowSaveTrackerRef.current.isCancelled(rowId)) return;
         await saveRowOnce(rowId, latestRowData);
       } finally {
         savingRowIdsRef.current.delete(rowId);
@@ -2698,8 +2696,7 @@ const DynamicTable = ({
 
       // A save of this row that is still going, or one that starts before the row is gone, must not persist what
       // the user is discarding
-      cancelledRowIdsRef.current.add(rowId);
-      rowSaveTrackerRef.current.abort(rowId);
+      rowSaveTrackerRef.current.cancel(rowId);
 
       // Like the classic UI, cancelling (the ✗ button or Escape) drops the row's edits at once, with no
       // confirmation.
@@ -2717,12 +2714,12 @@ const DynamicTable = ({
         });
       } catch (error) {
         // The row is still there and editable: it can be saved again
-        cancelledRowIdsRef.current.delete(rowId);
+        rowSaveTrackerRef.current.clearCancelled(rowId);
         // Error occurred during cancel operation
         logger.error(`[InlineEditing] Error during cancel operation for row ${rowId}:`, error);
       }
       // Kept past the removal for the blur events it causes; an existing row can be edited again afterwards
-      setTimeout(() => cancelledRowIdsRef.current.delete(rowId), CANCELLED_ROW_GRACE_MS);
+      setTimeout(() => rowSaveTrackerRef.current.clearCancelled(rowId), CANCELLED_ROW_GRACE_MS);
     },
     [editingRowUtils, releaseOptimisticRows]
   );

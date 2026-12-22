@@ -47,4 +47,32 @@ describe("createRowSaveTracker", () => {
     expect(tracker.abort("row-1")).toBe(true);
     expect(newer.aborted).toBe(true);
   });
+
+  it("cancelling a row aborts its save and refuses further saves of it", () => {
+    const tracker = createRowSaveTracker();
+    const signal = tracker.begin("row-1");
+
+    tracker.cancel("row-1");
+
+    expect(signal.aborted).toBe(true);
+    expect(tracker.isCancelled("row-1")).toBe(true);
+    expect(tracker.isCancelled("row-2")).toBe(false);
+  });
+
+  it("cancelling a row with no save in progress still marks it", () => {
+    const tracker = createRowSaveTracker();
+
+    tracker.cancel("row-1");
+
+    expect(tracker.isCancelled("row-1")).toBe(true);
+  });
+
+  it("clears the cancelled mark so the row can be saved again", () => {
+    const tracker = createRowSaveTracker();
+    tracker.cancel("row-1");
+
+    tracker.clearCancelled("row-1");
+
+    expect(tracker.isCancelled("row-1")).toBe(false);
+  });
 });
