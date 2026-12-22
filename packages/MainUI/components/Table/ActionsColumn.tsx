@@ -142,6 +142,9 @@ export const ActionsColumn: React.FC<ActionsColumnProps> = ({
         </IconButton>
         <IconButton
           onClick={onCancel}
+          // Pressing the button must not take the focus from the row: some browsers do not focus a button on
+          // click, so the row blur would save the row the user is discarding
+          onMouseDown={(event) => event.preventDefault()}
           disabled={isSaving}
           title={t("common.cancel")}
           className={`${ROW_ACTION_BUTTON_CLASSES} border border-gray-200 text-red-600 hover:text-red-800 hover:bg-red-200 transition-colors duration-200`}

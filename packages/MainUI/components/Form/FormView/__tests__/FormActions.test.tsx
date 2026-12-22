@@ -763,6 +763,52 @@ describe("FormActions", () => {
       expect(mockClearTabFormState).toHaveBeenCalledWith("WIN1", "TAB1");
     });
 
+    describe("Escape inside a field and with layers open (ETC-34)", () => {
+      afterEach(() => {
+        document.body.innerHTML = "";
+      });
+
+      it("goes back also when the focus is inside a field, like Classic's StatusBar_Close", async () => {
+        renderFormActions(props);
+        const input = document.createElement("input");
+        document.body.appendChild(input);
+        input.focus();
+
+        fireEvent.keyDown(input, { key: "Escape" });
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockGuardTransition).toHaveBeenCalledTimes(1);
+        expect(mockClearTabFormState).toHaveBeenCalledWith("WIN1", "TAB1");
+      });
+
+      it("leaves the key to a field whose list is expanded", async () => {
+        renderFormActions(props);
+        const wrapper = document.createElement("div");
+        wrapper.setAttribute("aria-expanded", "true");
+        const input = document.createElement("input");
+        wrapper.appendChild(input);
+        document.body.appendChild(wrapper);
+
+        fireEvent.keyDown(input, { key: "Escape" });
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockGuardTransition).not.toHaveBeenCalled();
+        expect(mockClearTabFormState).not.toHaveBeenCalled();
+      });
+
+      it("leaves the key to an open dialog", async () => {
+        renderFormActions(props);
+        const dialog = document.createElement("div");
+        dialog.setAttribute("role", "dialog");
+        document.body.appendChild(dialog);
+
+        fireEvent.keyDown(document, { key: "Escape" });
+
+        await new Promise((r) => setTimeout(r, 0));
+        expect(mockGuardTransition).not.toHaveBeenCalled();
+      });
+    });
+
     it("Escape does NOT go back while the guard is asking the user", async () => {
       holdGuardTransition();
       renderFormActions(props);

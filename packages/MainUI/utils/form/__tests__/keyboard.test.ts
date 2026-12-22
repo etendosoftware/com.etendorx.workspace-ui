@@ -22,6 +22,7 @@ import {
   getSelectorPopupShortcutId,
   getTreeTriggerAction,
   handleFieldLinkOutShortcut,
+  isEscapeForOpenLayer,
   isSelectorPopupShortcut,
 } from "@/utils/form/keyboard";
 import { KEYBOARD_SHORTCUTS_PREFERENCE, SHORTCUT_IDS } from "@/utils/keyboard/shortcutIds";
@@ -139,5 +140,35 @@ describe("form keyboard predicates", () => {
       expect(keyDownOn(field, option, CTRL_ALT_ENTER).handled).toBe(false);
       expect(click).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("isEscapeForOpenLayer", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("is false for a plain field", () => {
+    document.body.innerHTML = '<input id="f" />';
+
+    expect(isEscapeForOpenLayer(document.getElementById("f"))).toBe(false);
+  });
+
+  it("is true for a field whose list is expanded", () => {
+    document.body.innerHTML = '<div aria-expanded="true"><input id="f" /></div>';
+
+    expect(isEscapeForOpenLayer(document.getElementById("f"))).toBe(true);
+  });
+
+  it("is true inside a dialog", () => {
+    document.body.innerHTML = '<div role="dialog"><input id="f" /></div>';
+
+    expect(isEscapeForOpenLayer(document.getElementById("f"))).toBe(true);
+  });
+
+  it("is true while a selector list is open, even if the focus stayed on the field", () => {
+    document.body.innerHTML = '<input id="f" /><ul data-dropdown-portal="x"></ul>';
+
+    expect(isEscapeForOpenLayer(document.getElementById("f"))).toBe(true);
   });
 });

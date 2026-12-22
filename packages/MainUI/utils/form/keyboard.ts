@@ -115,3 +115,17 @@ export const getTreeTriggerAction = (event: KeyEventLike, isTreeOpen: boolean): 
   }
   return null;
 };
+
+/** Layers drawn on top of the form that close themselves with Escape: modals, dialogs and the lists of the selectors. */
+const OPEN_LAYER_SELECTOR = `.MuiModal-root, [role="dialog"], [role="alertdialog"], [${DROPDOWN_PORTAL_ATTRIBUTE}]`;
+
+/**
+ * Whether an Escape pressed in the form belongs to something open on top of it, not to the form: the key is inside a
+ * modal or a list, a field with its list expanded, or a modal or list is open anywhere (its trigger keeps the focus).
+ */
+export const isEscapeForOpenLayer = (target: EventTarget | null): boolean => {
+  if (target instanceof Element) {
+    if (target.closest(OPEN_LAYER_SELECTOR) || target.closest('[aria-expanded="true"]')) return true;
+  }
+  return document.querySelector(OPEN_LAYER_SELECTOR) !== null;
+};
