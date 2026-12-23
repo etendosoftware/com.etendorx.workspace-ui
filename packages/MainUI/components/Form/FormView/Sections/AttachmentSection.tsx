@@ -41,6 +41,7 @@ import {
 import { useTranslation } from "@/hooks/useTranslation";
 import { useUserStore } from "@/stores/userStore";
 import { AddAttachmentModal } from "./AddAttachmentModal";
+import { formatClassicDate } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 
 const TYPOGRAPHY_TEST_ID = "Typography__ce37c8";
 const TRASH_ICON_TEST_ID = "TrashIcon__ce37c8";
@@ -529,7 +530,7 @@ const AttachmentSection = ({
                 <span>{previewAttachment.createdBy$_identifier}</span>
               </div>
               <div className="text-gray-400">•</div>
-              <div>{new Date(previewAttachment.creationDate).toLocaleDateString()}</div>
+              <div>{formatClassicDate(previewAttachment.creationDate, false)}</div>
             </div>
 
             <div className="space-y-3 ">

@@ -1,4 +1,4 @@
-# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287)
+# UI Visual Consistency — Alignment, Contrast and Shared Styles (ETP-6287, ETC-94, ETC-97)
 
 A visual pass over the new UI (login, home, sidebar, header menus, grid, form, child tabs, modals and
 dark mode, at 1440 × 900 and 1280 × 720) found details that did not match the design or each other.
@@ -81,8 +81,36 @@ Form fields and process parameters share `FieldLabelRow`: label, dotted leader a
   1280px). A field spanning several columns keeps the same absolute label width.
 - The required mark sits at the end of the column, in a slot that is kept empty for optional fields,
   so the asterisks of a column line up.
-- The leader keeps a minimum width, so it never shrinks to a few stray dots or disappears.
+- The leader keeps a minimum width, so it never shrinks to a few stray dots. It is hidden only when the label column
+  is narrower than 144px (a form shown next to its grid): the label needs that space more, and would break words
+  such as "Currency" in two (ETC-97).
 - The mark is the same SVG asterisk in forms and process modals (accessible name `required`).
+- A long name uses up to three lines of 16px (`components/Label`), which fit in the 48px of a field row, so it never
+  moves other fields. Two lines were not enough: at 1440px they cut "Number Of Days Overdue: Group One" right before
+  the word that tells the four fields of Payables Aging Schedule apart. A name that fits in one line keeps its place
+  (ETC-97).
+
+### Cut texts can always be read
+
+The name and the value of a field can still be longer than their space. `FieldFullTextTooltip` wraps the name and the
+control of every form field (`BaseSelector`) and process parameter (`ProcessParameterSelector`), and shows the full
+text of those that are cut, in one tooltip, when the pointer is over the field or the keyboard reaches it (ETC-97).
+When everything fits, it does nothing.
+
+- A component declares a text that can be cut with `fullTextProps()` (`utils/form/fullText.ts`). Marked today: the
+  field name, the value of the list, table, search, tree and attribute set selectors, the chips of the multiple
+  selector and read-only text inputs. A hidden password is never marked. A new selector only needs the mark.
+- The text is measured and read from the screen when the tooltip is about to show, so it follows the width of the
+  window, the labels set by scripts and the last value picked.
+- The tooltip wraps the whole field because a read-only control ignores the pointer.
+- The help of a field is the native `title` of its row. While something is cut, the tooltip replaces it and shows the
+  help below the full text, so two tooltips never show at once. The keyboard focus shows only the full text: help on
+  every Tab would get in the way.
+- With the tooltip open by the keyboard, the first Escape closes the tooltip and the next one the process window.
+- The options of a dropdown with a single column, and of the tree selector, use as many lines as they need. The
+  lists with several columns still cut each cell.
+
+`Tooltip` (ComponentLibrary) supports it with `resolveTitle`, which computes the title each time.
 
 ### Actions inside the input box
 
@@ -92,6 +120,30 @@ and the `Select` host it; the host registers before paint, and an input that can
 action outside, as before. The Classic popup search of `LegacySelectorAffix` uses the same mechanism.
 The action goes after the clear icon: that icon appears on hover, and a press must not move the
 action between mouse down and mouse up.
+
+Process selectors (`ProcessSelectorActions`) offer their magnifier through the same context, so a selector in a
+process window has the width, icons and states of the same selector in a form; the "+" stays beside the box, as in
+the form (ETC-94). The multiple selector (`MultiRecordSelector`, form and process) draws its magnifier inside its
+chips box with the same classes (`getSearchActionClassName(true)`). Before, both showed a 32px round button beside
+the box, which made those fields narrower than the text fields of the same window.
+
+The whole box of the multiple selector opens its popup, not only the magnifier (ETC-94): a click anywhere but on a
+chip, or Enter, Space or Ctrl+Enter with the focus on the box. Empty, it shows the same "Select an option" text as
+the other selectors. The click area is a real button that lies behind the chips instead of wrapping them, because a
+button cannot contain other controls (the delete icon of each chip). It is the only tab stop of the box besides the
+chips, so the magnifier, which does the same, is for the mouse only. Read-only, the box opens nothing.
+
+### Process fields look like form fields
+
+Process parameters reuse the selectors of the form, and must not differ from them (ETC-94):
+
+- A text parameter (and any reference without a selector of its own, such as Long Text) is drawn with the form
+  `TextInput` (`ProcessModal/selectors/GenericSelector.tsx`): bottom line, 42px height, clear icon, and the dotted
+  disabled style. It had its own full grey border and a grey read-only fill. Its value, validation and registration
+  (`register(name, { required, disabled })`) are unchanged.
+- A quantity parameter receives its read-only state (`QuantitySelector isReadOnly`); it was never passed.
+- Long Text, Window and attribute set parameters stay one-line text inputs: the form uses a text area or the
+  attribute selector for them, which is a behavior change out of the scope of this rule.
 
 ### Toolbar icons
 
@@ -163,6 +215,11 @@ The grids of process modals (`WindowReferenceGrid`) use the styles of the window
 (`components/Table/styles.ts`) through `ProcessModal/processGridStyles.ts`: two-band header (labels,
 then filters), 32px rows, 13px text, column actions and sort icons shown on hover, empty filters at
 rest and the selected row colour. Their filters were already the same components (`useColumns`).
+Material React Table uses the header sx of a column instead of the one of the table, so a system column that sets
+its own header sx loses the bands. The Actions column merges its centering into the grid header
+(`withHeadCellSx`), and the checkbox column of the selector popup (`SelectorModal`) sets no sx at all: the grid
+rules already center a checkbox column (ETC-94). Before, both headers looked different from the rest of the row
+(the popup one had a fixed grey fill).
 Differences kept on purpose: the grid has a fixed height and a closed frame, because it stands alone in
 the modal, and a small bar above it (selection count, add row, implicit filter, filters, columns,
 fullscreen) in the toolbar button style, since a modal has no window toolbar. Summary functions and
@@ -195,13 +252,26 @@ window grid height.
   bell (`useOpenAlertManagement`).
 - Home: widgets move left into columns left empty by hidden or unavailable widgets
   (`closeHorizontalGaps`, render only; positions are stored only when the user moves a widget).
+- The window tab bar shows its scroll arrows and the list of open windows whenever the tabs do not fit
+  (`contexts/tabs.tsx`). Opening, closing or renaming a tab changes the width of the tabs, not the one of the bar,
+  so a `MutationObserver` on the tab strip updates the buttons; before, they only updated when the browser window
+  was resized and the last tabs could not be reached (its scrollbar is hidden). The active tab is scrolled into view
+  by its window identifier, the key its tab is registered with. Unchanged button states do not re-render the bar
+  (`tabsStore.setScrollButtonsState`) (ETC-94).
+- The list of open windows (`»`, `NavigationTabs/MenuTabs`) selects a window by its window identifier and closes
+  after the pick. It used the window id, which every copy of a window shares and which is not a key of the window
+  store, so picking an entry opened a new untitled window ("Loading...") instead of moving to the chosen one. The
+  entries are keyed by window identifier and titled like the tabs (`getTitleForWindow`) (ETC-94).
 - The status bar of the form wraps instead of hiding the fields past the right edge.
 - The child tab panel starts at the same left edge as the parent grid and form.
 - The login error hangs below the card, so the card does not move when it appears.
 
 ## Differences with Classic
 
-None in behavior. Visual changes only.
+None in behavior, except for long texts. Classic places the name above the field, where it has more room, and shows
+the full value of a selector or a disabled text field only with the mouse (`itemHoverHTML`); here the keyboard shows it
+too. As in Classic, read-only fields are out of the tab order, so their full value is read with the mouse or a screen
+reader.
 
 ## Not changed
 
@@ -218,8 +288,10 @@ None in behavior. Visual changes only.
 | Tokens | `packages/MainUI/app/styles/global.css` |
 | Primitives | `ComponentLibrary/src/components/{Tooltip,Menu,Button,BasicModal,Tag,Toggle,Input/Select}` |
 | Grid | `hooks/table/useColumns.tsx`, `utils/tableColumns.tsx`, `utils/table/numericAlignment.ts`, `components/Table/{styles.ts,ActionsColumn.tsx}`, `utils/menuClasses.ts` |
+| Cut texts | `utils/form/fullText.ts`, `Form/FormView/selectors/components/FieldFullTextTooltip.tsx`, `components/Label/index.tsx`, `ComponentLibrary/src/components/Tooltip` |
+| Process fields | `ProcessModal/selectors/{ProcessSelectorActions,GenericSelector,ProcessParameterSelector}.tsx`, `Form/FormView/selectors/MultiRecordSelector.tsx` |
 | Toolbar | `utils/toolbar/actionIcons.ts`, `components/Toolbar/{TopToolbar,ToolbarSection,SearchPortal}` |
 | Form | `selectors/components/FieldLabelRow.tsx`, `selectors/components/Select/FieldTrailingAction.tsx`, `selectors/{BaseSelector,GenericSelector}.tsx`, `FormView/StatusBar.tsx` |
-| Modals | `utils/form/selectors/selectorColumns.tsx`, `ProcessModal/{WindowReferenceGrid.tsx,processGridStyles.ts}`, `ProcessModal/Custom/shared/ProcessModalShared.tsx`, `ComponentLibrary/.../{Modal/CustomModal.tsx,StatusModal}` |
-| Shell | `components/{layout,ThemeToggle}.tsx`, `utils/workspaceEdge.ts`, `NavigationTabs/WindowTabs.tsx`, `window/SubTabsSwitch.tsx`, `ComponentLibrary/.../Copilot/CopilotPopup`, `HelpDrawer/HelpDrawer.tsx`, `Drawer/RecentlyViewed`, `ComponentLibrary/.../Drawer/MenuTitle` |
+| Modals | `utils/form/selectors/selectorColumns.tsx`, `Form/FormView/selectors/SelectorModal.tsx`, `ProcessModal/{WindowReferenceGrid.tsx,processGridStyles.ts}`, `ProcessModal/Custom/shared/ProcessModalShared.tsx`, `ComponentLibrary/.../{Modal/CustomModal.tsx,StatusModal}` |
+| Shell | `components/{layout,ThemeToggle}.tsx`, `utils/workspaceEdge.ts`, `NavigationTabs/WindowTabs.tsx`, `contexts/tabs.tsx`, `stores/tabsStore.ts`, `window/SubTabsSwitch.tsx`, `ComponentLibrary/.../Copilot/CopilotPopup`, `HelpDrawer/HelpDrawer.tsx`, `Drawer/RecentlyViewed`, `ComponentLibrary/.../Drawer/MenuTitle` |
 | Home | `screens/Home/widgets/{DashboardGrid,WidgetCard,CTABanner,AddWidgetDialog}.tsx`, `renderers/chipClasses.ts` |

@@ -86,7 +86,7 @@ export function createOBShim(deps: OBShimDeps = {}): OBShim {
   return {
     PropertyStore: createPropertyStore(deps.windowId),
     I18N: createI18N(deps),
-    Format: createFormat(deps.language),
+    Format: createFormat(),
     Utilities: {
       Number: { JSToOBMasked },
       Action: createAction({ dispatchBuiltinAction: deps.dispatchBuiltinAction }),

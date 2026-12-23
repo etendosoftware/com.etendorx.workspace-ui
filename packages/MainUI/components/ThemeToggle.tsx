@@ -17,6 +17,7 @@
 
 "use client";
 
+import { useTranslation } from "@/hooks/useTranslation";
 import { setThemeMode, useThemeMode } from "@workspaceui/componentlibrary/src/theme/mode";
 
 /** Same 24px icon box as the other header buttons (alerts, Copilot, settings). */
@@ -50,9 +51,10 @@ const MoonIcon = () => (
 
 /** Light/dark switch for the top bar. The preference is stored in localStorage. */
 export default function ThemeToggle() {
+  const { t } = useTranslation();
   const mode = useThemeMode();
   const isDark = mode === "dark";
-  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+  const label = isDark ? t("common.switchToLightMode") : t("common.switchToDarkMode");
 
   return (
     <button

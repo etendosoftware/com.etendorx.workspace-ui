@@ -448,6 +448,7 @@ const mockDatasourceHook: {
   refetch: jest.fn(),
   loading: false,
   hasMoreRecords: false,
+  defaultSorts: [{ id: "name", desc: false }],
 };
 
 jest.mock("@/hooks/useDatasource", () => ({
@@ -1865,7 +1866,11 @@ describe("DynamicTable", () => {
       act(() => getOptions().onSortingChange?.(sorting));
 
       expect(mockTableDataHook.handleMRTSortingChange).toHaveBeenCalledWith(sorting);
-      expect(scheduleGridConfigurationSave).toHaveBeenCalledWith("test-window-id_123456789", expect.any(String));
+      expect(scheduleGridConfigurationSave).toHaveBeenCalledWith(
+        "test-window-id_123456789",
+        expect.any(String),
+        mockTableDataHook.defaultSorts
+      );
     });
 
     it("stores a visibility change made by the user", () => {
@@ -1874,7 +1879,11 @@ describe("DynamicTable", () => {
       changeVisibility();
       changeVisibility();
 
-      expect(scheduleGridConfigurationSave).toHaveBeenCalledWith("test-window-id_123456789", expect.any(String));
+      expect(scheduleGridConfigurationSave).toHaveBeenCalledWith(
+        "test-window-id_123456789",
+        expect.any(String),
+        mockTableDataHook.defaultSorts
+      );
     });
   });
 });

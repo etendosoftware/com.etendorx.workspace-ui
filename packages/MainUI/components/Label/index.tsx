@@ -16,6 +16,14 @@
  */
 
 import { NOT_TABBABLE } from "@/utils/form/focus";
+import { useTranslation } from "@/hooks/useTranslation";
+import { fullTextProps } from "@/utils/form/fullText";
+
+/**
+ * Up to three lines of 16px, which fit in the height of a field row (48px), so a long name never moves other fields.
+ * The vertical margin keeps a one-line name as tall as a 20px line.
+ */
+const LABEL_TEXT_CLASSES = "line-clamp-3 break-words my-0.5 pr-[2px] text-sm leading-4 font-medium select-none";
 
 interface LabelProps {
   htmlFor: string;
@@ -26,16 +34,18 @@ interface LabelProps {
 }
 
 export default function Label({ htmlFor, name, onClick, onKeyDown, link }: LabelProps) {
+  const { t } = useTranslation();
   return (
     <label
       htmlFor={htmlFor}
-      className={`overflow-hidden text-ellipsis whitespace-nowrap block text-sm font-medium select-none truncate pr-[2px] ${link ? "text-(--ui-link) cursor-pointer" : "text-gray-700"}`}
+      className={`${LABEL_TEXT_CLASSES} ${link ? "text-(--ui-link) cursor-pointer" : "text-gray-700"}`}
+      {...fullTextProps()}
       onClick={(e) => onClick?.(e)}
       onKeyDown={(e) => onKeyDown?.(e)}
       {...(link
         ? // Out of the tab sequence, as in Classic: a field is a single tab stop and its
           // label never takes the keyboard. The click still navigates.
-          { role: "button", tabIndex: NOT_TABBABLE, "aria-label": "Navigate to referenced window" }
+          { role: "button", tabIndex: NOT_TABBABLE, "aria-label": t("table.columns.navigateToWindow") }
         : {})}>
       {name}
     </label>

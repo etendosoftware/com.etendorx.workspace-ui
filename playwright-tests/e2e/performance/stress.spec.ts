@@ -132,7 +132,7 @@ test.describe("Stress Tests", () => {
         await page.locator("#password").clear();
         await page.locator("#password").fill(`invalid_pass_${i}`);
         // Wait for the server's answer to each attempt instead of a fixed second
-        await runAndWaitForResponse(page, isLoginRequest, () => page.getByRole("button", { name: /Log In/i }).click());
+        await runAndWaitForResponse(page, isLoginRequest, () => page.getByRole("button", { name: /Login/i }).click());
         console.log(`Failed login attempt ${i + 1}/${attempts}`);
       }
 

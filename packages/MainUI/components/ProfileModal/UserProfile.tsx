@@ -50,7 +50,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ photoUrl, name, onBeforeSignO
     <div className="flex flex-col items-center justify-center h-[9.5rem]">
       <BackgroundImage
         className={"absolute h-[9.5rem]"}
-        alt="Background Gradient"
+        alt={t("navigation.profile.backgroundAlt")}
         data-testid="BackgroundImage__d71b83"
       />
       <div className="top-4 right-4 z-10 absolute">
@@ -68,7 +68,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ photoUrl, name, onBeforeSignO
             src={photoUrl}
             height={window.innerHeight}
             width={window.innerWidth}
-            alt="Profile"
+            alt={t("navigation.profile.profileLabel")}
             className="w-full h-full rounded-full relative z-[2]"
             data-testid="Image__d71b83"
           />

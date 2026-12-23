@@ -23,6 +23,8 @@
  * active language, which decides the cache key the dictionary is stored under.
  */
 
+import { formatBrowserDate } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
+import { getDecimalsByReference } from "@/utils/regionalFormat";
 import { render, screen, waitFor } from "@testing-library/react";
 import { Metadata } from "@workspaceui/api-client/src/api/metadata";
 import { getNumericFilterFormat, setNumericFilterFormat } from "@workspaceui/api-client/src/utils/numeric-filter-utils";
@@ -76,6 +78,7 @@ describe("LanguageProvider", () => {
     mockStoredLanguage = LANGUAGE;
     useUserStore.setState({ token: "jwt-token" });
     setNumericFilterFormat(DEFAULT_NUMBER_FORMAT);
+    mockMetadata.getFormats.mockResolvedValue({ masks: {} });
 
     mockMetadata.setLanguage.mockImplementation(() => {
       callOrder.push("setLanguage");
@@ -120,9 +123,39 @@ describe("LanguageProvider", () => {
     expect(getNumericFilterFormat()).toEqual(DEFAULT_NUMBER_FORMAT);
   });
 
-  it("aligns the numeric filter format with the language's separators", async () => {
-    renderWithLabel(MESSAGE_KEY);
+  it("aligns the numeric filter format with the separators of the regional settings of the browser", async () => {
+    const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+    try {
+      renderWithLabel(MESSAGE_KEY);
 
-    await waitFor(() => expect(getNumericFilterFormat()).toEqual({ decimalSymbol: ",", groupingSymbol: "." }));
+      await waitFor(() => expect(getNumericFilterFormat()).toEqual({ decimalSymbol: ",", groupingSymbol: "." }));
+    } finally {
+      languages.mockRestore();
+    }
+  });
+
+  it("takes the decimals of each kind of number from the installation, and the defaults when it cannot", async () => {
+    mockMetadata.getFormats.mockResolvedValue({ masks: { quantity: "#,##0.#####" } });
+    const { unmount } = renderWithLabel(MESSAGE_KEY);
+
+    await waitFor(() => expect(getDecimalsByReference("29").maximumFractionDigits).toBe(5));
+    expect(getDecimalsByReference("12").maximumFractionDigits).toBe(2);
+    unmount();
+
+    mockMetadata.getFormats.mockRejectedValue(new Error("no endpoint"));
+    renderWithLabel(MESSAGE_KEY);
+    await waitFor(() => expect(getDecimalsByReference("29").maximumFractionDigits).toBe(3));
+  });
+
+  it("shows the dates as the installation does, and as the browser does when it cannot", async () => {
+    mockMetadata.getFormats.mockResolvedValue({ masks: {}, dateFormat: "dd-MM-yyyy" });
+    const { unmount } = renderWithLabel(MESSAGE_KEY);
+
+    await waitFor(() => expect(formatBrowserDate(new Date(2015, 5, 22))).toBe("22-06-2015"));
+    unmount();
+
+    mockMetadata.getFormats.mockRejectedValue(new Error("no endpoint"));
+    renderWithLabel(MESSAGE_KEY);
+    await waitFor(() => expect(formatBrowserDate(new Date(2015, 5, 22))).not.toBe("22-06-2015"));
   });
 });

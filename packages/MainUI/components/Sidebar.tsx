@@ -243,8 +243,10 @@ export default function Sidebar() {
       toggle: (item: Menu) => {
         if (item.windowId) toggle(item.id, item.windowId);
       },
+      addLabel: t("common.addToFavorites"),
+      removeLabel: t("common.removeFromFavorites"),
     }),
-    [isFavorite, toggle]
+    [isFavorite, toggle, t]
   );
 
   return (
@@ -258,6 +260,7 @@ export default function Sidebar() {
           title={t("common.etendo")}
           menuToggleLabels={{ open: t("drawer.openMenu"), close: t("drawer.closeMenu") }}
           searchLabel={t("drawer.search")}
+          searchPlaceholder={t("table.tooltips.search")}
           items={menu}
           onClick={handleClick}
           onReportClick={handleClick}

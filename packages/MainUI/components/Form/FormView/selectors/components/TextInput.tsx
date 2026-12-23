@@ -8,6 +8,7 @@ import {
 } from "@/utils/form/focus";
 import type { TextInputProps } from "./types";
 import { fieldIconColor } from "@/utils/form/activeFieldColors";
+import { fullTextProps } from "@/utils/form/fullText";
 
 export const TextInput = ({
   leftIcon,
@@ -96,6 +97,8 @@ export const TextInput = ({
 
   const finalClassName = className ? `${inputBaseClassNames} ${className}` : inputBaseClassNames;
   const currentValue = normalizedValue;
+  // A read-only text cannot be scrolled with the caret, so its field shows the full text. Never for a hidden password.
+  const readOnlyTextProps = isDisabled && props.type !== "password" ? fullTextProps() : undefined;
   const showClear = showClearButton && !!currentValue && !isDisabled;
 
   return (
@@ -133,6 +136,7 @@ export const TextInput = ({
           onKeyDown={handleKeyDown}
           value={normalizedValue}
           {...props}
+          {...readOnlyTextProps}
         />
 
         {showClear && (

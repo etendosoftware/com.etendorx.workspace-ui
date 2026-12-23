@@ -63,6 +63,15 @@ type DropdownMenuProps = {
    * Optional styles to override or add to the menu container.
    */
   style?: React.CSSProperties;
+  /**
+   * Accessible name of a popup that holds a form instead of a list of actions. It is then a dialog, not a menu:
+   * Tab and Shift+Tab move between its fields and stay inside, instead of closing it.
+   */
+  dialogLabel?: string;
+  /**
+   * CSS selector of the element that takes the focus when the menu opens. Defaults to the first reachable one.
+   */
+  initialFocusSelector?: string;
 };
 
 /**
@@ -83,7 +92,10 @@ const Menu: React.FC<DropdownMenuProps> = ({
   offsetY,
   menuRef: externalMenuRef,
   style,
+  dialogLabel,
+  initialFocusSelector,
 }) => {
+  const isDialog = Boolean(dialogLabel);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [visible, setVisible] = useState(false);
 
@@ -215,13 +227,17 @@ const Menu: React.FC<DropdownMenuProps> = ({
   }, []);
 
   // The focus goes into the menu when it opens and back to the button that opened it when it closes (ETP-6304)
-  useFocusScope(menuRef, visible);
+  const { onKeyDown: trapTab } = useFocusScope(menuRef, visible, { trap: isDialog, initialFocusSelector });
   useEffect(() => {
     if (anchorEl && menuRef.current) setFocusReturnTarget(menuRef.current, anchorEl);
   }, [anchorEl, visible]);
 
   const NAVIGATION_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Tab" && isDialog) {
+      trapTab(event);
+      return;
+    }
     if (event.key === "Tab") {
       // Tab leaves the menu: it closes and the focus goes back to its button
       event.preventDefault();
@@ -253,7 +269,8 @@ const Menu: React.FC<DropdownMenuProps> = ({
     anchorEl &&
     createPortal(
       <div
-        role="menu"
+        role={isDialog ? "dialog" : "menu"}
+        aria-label={dialogLabel}
         ref={menuRef}
         onKeyDown={handleKeyDown}
         className={`${cleanDefaultClasses(DEFAULT_MENU_CLASSES, className)}`}

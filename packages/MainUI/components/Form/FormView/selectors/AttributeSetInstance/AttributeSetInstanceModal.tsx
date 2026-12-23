@@ -14,6 +14,7 @@ import { logger } from "@/utils/logger";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import type { Option } from "@workspaceui/componentlibrary/src/components/Input/Select/types";
 import type { AttributeSetInstanceFormData, CustomAttribute } from "./types";
+import { useTranslation } from "@/hooks/useTranslation";
 
 interface AttributeSetInstanceModalProps {
   open: boolean;
@@ -83,6 +84,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
   field,
   isResolvingAttributeSet = false,
 }) => {
+  const { t } = useTranslation();
   const {
     config,
     customAttributes,
@@ -209,7 +211,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
       <>
         {config.isLot && (
           <TextInput
-            label="Lot Name"
+            label={t("attributeSetInstance.lotName")}
             field={{ ...field, isMandatory: false, name: "lot", hqlName: "lot" }}
             value={formData.lot}
             onChange={(e) => handleInputChange("lot", e.target.value)}
@@ -219,7 +221,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
         )}
         {config.isSerNo && (
           <TextInput
-            label="Serial Number"
+            label={t("attributeSetInstance.serialNumber")}
             field={{ ...field, isMandatory: false, name: "serialNo", hqlName: "serialNo" }}
             value={formData.serialNo}
             onChange={(e) => handleInputChange("serialNo", e.target.value)}
@@ -230,7 +232,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
         {config.isExpirationDate && (
           <div className="w-full font-['Inter'] font-medium">
             <DateInput
-              label="Expiration Date"
+              label={t("attributeSetInstance.expirationDate")}
               field={{ ...field, isMandatory: false, name: "expirationDate", hqlName: "expirationDate" }}
               value={formData.expirationDate}
               currentValue={formData.expirationDate}
@@ -242,7 +244,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
         {config.isGuaranteeDate && (
           <div className="w-full font-['Inter'] font-medium">
             <DateInput
-              label="Guarantee Date"
+              label={t("attributeSetInstance.guaranteeDate")}
               field={{ ...field, isMandatory: false, name: "guaranteeDate", hqlName: "guaranteeDate" }}
               value={formData.guaranteeDate}
               currentValue={formData.guaranteeDate}
@@ -252,7 +254,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
           </div>
         )}
         <TextInput
-          label="Description"
+          label={t("forms.attachments.description")}
           field={{ ...field, isMandatory: false, name: "description", hqlName: "description" }}
           value={computedDescription}
           readOnly
@@ -368,7 +370,7 @@ const AttributeSetInstanceModal: React.FC<AttributeSetInstanceModalProps> = ({
             {saving ? (
               <div className="flex items-center gap-2">
                 <Spinner data-testid={"Spinner__" + field.id} />
-                <span>Saving...</span>
+                <span>{t("form.saving")}</span>
               </div>
             ) : (
               "OK"

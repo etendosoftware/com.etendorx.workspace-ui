@@ -255,9 +255,9 @@ describe("utils/index", () => {
     it.each([
       ["12", 2, 2],
       ["800008", 2, 2],
-      ["800019", 2, 10],
-      ["22", 0, 2],
-      ["29", 0, 2],
+      ["800019", 0, 6],
+      ["22", 0, 6],
+      ["29", 0, 3],
       ["11", 0, 0],
       ["unknown", 0, 2],
     ])("falls back to reference %s options", (reference, min, max) => {
@@ -269,8 +269,21 @@ describe("utils/index", () => {
   });
 
   describe("formatNumber", () => {
-    it("formats a number using the given locale and reference", () => {
-      expect(formatNumber(1234.5, "en-US", "12")).toBe("1,234.50");
+    it("formats a number with the regional settings of the browser and the decimals of its reference", () => {
+      expect(formatNumber(1234.5, "12")).toBe("1,234.50");
+      expect(formatNumber(99999, "29")).toBe("99,999");
+      expect(formatNumber(1.23456, "29")).toBe("1.235");
+      expect(formatNumber(1.2345678, "800019")).toBe("1.234568");
+    });
+
+    it("uses the decimal and grouping symbols of a Spanish (Spain) browser, whatever the session language", () => {
+      const languages = jest.spyOn(window.navigator, "languages", "get").mockReturnValue(["es-ES"]);
+      try {
+        expect(formatNumber(203997.96, "12")).toBe("203.997,96");
+        expect(formatNumber(99999, "29")).toBe("99.999");
+      } finally {
+        languages.mockRestore();
+      }
     });
   });
 

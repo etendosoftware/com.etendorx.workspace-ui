@@ -11,6 +11,7 @@ export const LOADING_OVERLAY = "div.absolute.h-screen.w-screen";
 
 const FORM_INITIALIZATION_URL = /FormInitializationComponent/;
 const DATASOURCE_URL = /api\/datasource/;
+const GRID_CONFIGURATION_URL = /api\/erp\/meta\/grid-configuration/;
 const DEFAULT_RESPONSE_TIMEOUT = 30_000;
 const OVERLAY_TIMEOUT = 20_000;
 /**
@@ -47,6 +48,21 @@ export function runAndWaitForFormInitialization(page: Page, action: () => Promis
 /** Runs `action` (e.g. applying a grid filter) and waits for the datasource response. */
 export function runAndWaitForDatasource(page: Page, action: () => Promise<unknown>, timeout?: number) {
   return runAndWaitForResponse(page, DATASOURCE_URL, action, timeout);
+}
+
+/**
+ * Runs `action` (e.g. sorting a grid) and waits until the UI stored the columns of the grid for the user, with or
+ * without a sort, a moment after the change: a reload before that would not find it.
+ */
+export function runAndWaitForGridSortSave(page: Page, sorted: boolean, action: () => Promise<unknown>) {
+  const isSave = (response: Response) => {
+    const request = response.request();
+    if (!GRID_CONFIGURATION_URL.test(response.url()) || request.method() !== "PUT") {
+      return false;
+    }
+    return "sorting" in (request.postDataJSON()?.configuration ?? {}) === sorted;
+  };
+  return runAndWaitForResponse(page, isSave, action);
 }
 
 /** Params the UI posts to `/api/datasource` (`{ entity, params }`), e.g. `_orderBy` or `_sortBy`. */
@@ -95,10 +111,31 @@ export async function runAndCaptureGridFetch(
   action: () => Promise<unknown>,
   timeout?: number
 ): Promise<DatasourceRequestParams> {
+  return (await runAndCaptureGridPage(page, tabId, action, timeout)).params;
+}
+
+/** A page of records a grid loaded: its request, to send it again, and the rows of the answer. */
+export interface GridPage {
+  entity: string;
+  params: DatasourceRequestParams;
+  rows: Record<string, unknown>[];
+}
+
+/**
+ * Runs `action` (e.g. opening a tab) and returns the page of records the grid of `tabId` loads with it: what the
+ * UI asked for and the rows it got, in order.
+ */
+export async function runAndCaptureGridPage(
+  page: Page,
+  tabId: string,
+  action: () => Promise<unknown>,
+  timeout?: number
+): Promise<GridPage> {
   const isGridFetch = (response: Response) =>
     DATASOURCE_URL.test(response.url()) && gridFetchParams(response.request().postDataJSON(), tabId) !== undefined;
   const response = await runAndWaitForResponse(page, isGridFetch, action, timeout);
-  return gridFetchParams(response.request().postDataJSON(), tabId) ?? {};
+  const body = response.request().postDataJSON() as { entity: string };
+  return { entity: body.entity, params: gridFetchParams(body, tabId) ?? {}, rows: fetchedRows(await response.json()) };
 }
 
 /**
@@ -171,8 +208,8 @@ export function fetchedIds(body: unknown): string[] {
 }
 
 /** Rows of a datasource response body. */
-function fetchedRows(body: unknown): Array<{ id?: unknown }> {
-  return (body as { response?: { data?: Array<{ id?: unknown }> } } | null)?.response?.data ?? [];
+function fetchedRows(body: unknown): Record<string, unknown>[] {
+  return (body as { response?: { data?: Record<string, unknown>[] } } | null)?.response?.data ?? [];
 }
 
 /**

@@ -353,13 +353,10 @@ const SelectorModal = ({
     displayColumnDefOptions: {
       "mrt-row-select": {
         size: 48,
+        // No sx of its own: MRT would use it instead of the header sx of the table, and the checkbox header would
+        // lose the look of the rest of the header row. The grid styles already center the checkbox column.
         muiTableHeadCellProps: {
           align: "center",
-          sx: {
-            backgroundColor: "rgba(0, 3, 13, 0.05)",
-            verticalAlign: "middle",
-            "& .Mui-TableHeadCell-Content": { justifyContent: "center", alignItems: "center" },
-          },
         },
         muiTableBodyCellProps: {
           align: "center",

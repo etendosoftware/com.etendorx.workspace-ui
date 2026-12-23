@@ -16,6 +16,7 @@
  */
 
 import { formatCellValue } from "../dateUtils";
+import { setInstallationDatePatterns } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import type { Field } from "@workspaceui/api-client/src/api/types";
 import { FIELD_REFERENCE_CODES } from "../form/constants";
 
@@ -96,6 +97,22 @@ describe("dateUtils", () => {
 
         expect(result).toMatch(/01\/15\/2024/);
         expect(result).toMatch(/\d{2}:\d{2}:\d{2}/);
+      });
+
+      it("should format audit dates with the pattern of the installation when it sent one", () => {
+        const field = {
+          name: "creationDate",
+          columnName: "creationDate",
+          hqlName: "creationDate",
+          id: "creation-date-id",
+          _identifier: "creation-date-id",
+        } as unknown as Field;
+        setInstallationDatePatterns({ date: "dd-MM-yyyy", dateTime: "dd-MM-yyyy HH:mm:ss" });
+        try {
+          expect(formatCellValue("2024-01-15T14:30:45", field)).toBe("15-01-2024 14:30:45");
+        } finally {
+          setInstallationDatePatterns(null);
+        }
       });
 
       it("should format audit updated field with timestamp", () => {
@@ -223,7 +240,7 @@ describe("dateUtils", () => {
 
         const result = formatCellValue(1234, field);
 
-        expect(result).toBe("1.234");
+        expect(result).toBe("1,234");
       });
 
       it("should format decimal values with 2 decimal places", () => {

@@ -75,7 +75,7 @@ describe("TimeCellEditor", () => {
 
       const input = screen.getByLabelText("Test Time");
       expect(input).toBeInTheDocument();
-      expect(input).toHaveAttribute("type", "time");
+      expect(input).toHaveAttribute("type", "text");
     });
 
     it("should render clock icon button when not disabled", () => {
@@ -113,6 +113,7 @@ describe("TimeCellEditor", () => {
 
       const input = screen.getByLabelText("Test Time");
       fireEvent.change(input, { target: { value: "14:30:00" } });
+      fireEvent.keyDown(input, { key: "Enter" });
 
       expect(mockOnChange).toHaveBeenCalledWith("2025-01-28T14:30:00");
     });
@@ -122,6 +123,7 @@ describe("TimeCellEditor", () => {
 
       const input = screen.getByLabelText("Test Time");
       fireEvent.change(input, { target: { value: "" } });
+      fireEvent.keyDown(input, { key: "Enter" });
 
       expect(mockOnChange).toHaveBeenCalledWith(null);
     });
@@ -206,18 +208,12 @@ describe("TimeCellEditor", () => {
   });
 
   describe("Icon button functionality", () => {
-    it("should trigger showPicker when icon button is clicked", () => {
+    it("should open the application's own time picker when icon button is clicked", () => {
       render(<TimeCellEditor {...defaultProps} />);
 
-      const button = screen.getByRole("button");
-      const input = screen.getByLabelText("Test Time") as HTMLInputElement;
+      fireEvent.click(screen.getByRole("button"));
 
-      // Mock showPicker
-      input.showPicker = jest.fn();
-
-      fireEvent.click(button);
-
-      expect(input.showPicker).toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
     it("should not trigger showPicker when disabled", () => {
@@ -236,19 +232,19 @@ describe("TimeCellEditor", () => {
       expect(input).toBeInTheDocument();
     });
 
-    it("should use 'Time Input' as default aria-label when field.name is not provided", () => {
+    it("should use 'Time input' as default aria-label when field.name is not provided", () => {
       const fieldWithoutName = createMockTimeField({ name: undefined as unknown as string });
       render(<TimeCellEditor {...defaultProps} field={fieldWithoutName} />);
 
-      const input = screen.getByLabelText("Time Input");
+      const input = screen.getByLabelText("Time input");
       expect(input).toBeInTheDocument();
     });
 
-    it("should have step attribute for seconds support", () => {
+    it("should hint the time format with seconds", () => {
       render(<TimeCellEditor {...defaultProps} />);
 
       const input = screen.getByLabelText("Test Time");
-      expect(input).toHaveAttribute("step", "1");
+      expect(input).toHaveAttribute("placeholder", "hh:mm:ss");
     });
   });
 
@@ -304,6 +300,7 @@ describe("TimeCellEditor", () => {
       render(<TimeCellEditor {...defaultProps} field={absoluteField} />);
 
       fireEvent.change(screen.getByLabelText("Test Time"), { target: { value: "14:15:00" } });
+      fireEvent.keyDown(screen.getByLabelText("Test Time"), { key: "Enter" });
 
       expect(mockOnChange).toHaveBeenCalledWith("2025-06-01T14:15:00");
     });

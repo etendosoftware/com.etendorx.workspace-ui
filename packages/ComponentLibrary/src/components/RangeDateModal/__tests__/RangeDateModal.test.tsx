@@ -129,9 +129,8 @@ describe("DateRangeModal", () => {
     it("applies a typed date and moves the calendar to its month", () => {
       const onConfirm = renderModal();
       typeDate(0, TYPED_MARCH_5);
-      const [monthSelect, yearSelect] = screen.getAllByRole("combobox");
-      expect(monthSelect).toHaveValue("2");
-      expect(yearSelect).toHaveValue("2027");
+      expect(screen.getByTestId("DateRangeModal__month")).toHaveValue("2");
+      expect(screen.getByTestId("DateRangeModal__year")).toHaveValue("2027");
       expect(screen.getByRole("textbox")).toHaveValue(formatBrowserDate(MARCH_5));
       confirm();
       expect(onConfirm).toHaveBeenCalledWith(MARCH_5, null, SINGLE);

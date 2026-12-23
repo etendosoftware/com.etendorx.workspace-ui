@@ -48,8 +48,10 @@ import useFormParent from "@/hooks/useFormParent";
 import { toClassicBoolean } from "@/utils/toClassicBoolean";
 import { FIELD_REFERENCE_CODES, CALLOUT_TRIGGERS } from "@/utils/form/constants";
 import { FORM_FIELD_NAME_ATTRIBUTE } from "@/utils/form/focus";
+import { getFieldColspan } from "@/utils/form/fieldColspan";
 import { handleFieldLinkOutShortcut } from "@/utils/form/keyboard";
 import FieldLabelRow from "./components/FieldLabelRow";
+import FieldFullTextTooltip from "./components/FieldFullTextTooltip";
 
 // Module-level cache: expressions come from fixed application-dictionary metadata and
 // never change at runtime, so a compiled Function can be reused indefinitely.
@@ -185,6 +187,8 @@ const labelWidthClass = (colSpan: number | null | undefined): string =>
   LABEL_WIDTH_CLASS[colSpan ?? 1] ?? LABEL_WIDTH_CLASS[1];
 const inputWidthClass = (colSpan: number | null | undefined): string =>
   INPUT_WIDTH_CLASS[colSpan ?? 1] ?? INPUT_WIDTH_CLASS[1];
+const fieldRowClass = (isExpandedField: boolean): string =>
+  `flex w-full ${isExpandedField ? "items-start" : "items-center"}`;
 const ROW_SPAN_CLASS: Record<number, string> = {
   1: "row-span-1",
   2: "row-span-2",
@@ -577,13 +581,14 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
     const isRichText = field.column.reference === FIELD_REFERENCE_CODES.RICH_TEXT.id;
     const isMultiSelector = field.column.reference === FIELD_REFERENCE_CODES.MULTI_SELECTOR.id;
     const isExpandedField = isTextLong || isMemo || isImage || isRichText || isMultiSelector;
+    const colspan = getFieldColspan(field);
     const rowspanFromMeta = field.obuiappRowspan != null ? ROW_SPAN_CLASS[field.obuiappRowspan] : null;
     const containerClasses = isExpandedField
       ? `${rowspanFromMeta ?? "row-span-4"} flex items-start pt-2`
       : "h-12 flex items-center";
     const layoutClasses = [
       colStart != null ? COL_START_CLASS[colStart] : undefined,
-      field.obuiappColspan != null ? COL_SPAN_CLASS[field.obuiappColspan] : undefined,
+      colspan > 1 || field.obuiappColspan != null ? COL_SPAN_CLASS[colspan] : undefined,
       !isExpandedField && field.obuiappRowspan != null ? ROW_SPAN_CLASS[field.obuiappRowspan] : undefined,
     ]
       .filter(Boolean)
@@ -603,26 +608,31 @@ const BaseSelectorComp = ({ field, formMode = FormMode.EDIT, forceReadOnly, colS
           }
         }}
         onKeyDown={handleFieldLinkOutShortcut}>
-        <FieldLabelRow
-          label={<Label field={field} data-testid="Label__38060a" />}
-          mandatory={Boolean(field.isMandatory)}
-          widthClassName={labelWidthClass(field.obuiappColspan)}
-          asteriskTestId={`Asterisk__${field.id}`}
-          data-testid={`FieldLabelRow__${field.id}`}
-        />
-        <div className={`${inputWidthClass(field.obuiappColspan)} relative`}>
-          <GenericSelector field={field} isReadOnly={isReadOnly} data-testid="GenericSelector__38060a" />
-          <CalloutHighlightOverlay
-            scope={getFormHighlightScope(tab.id)}
-            fieldName={field.hqlName}
-            data-testid={"CalloutHighlightOverlay__" + field.id}
+        <FieldFullTextTooltip
+          help={field.helpComment}
+          className={fieldRowClass(isExpandedField)}
+          data-testid={`FieldFullTextTooltip__${field.id}`}>
+          <FieldLabelRow
+            label={<Label field={field} data-testid="Label__38060a" />}
+            mandatory={Boolean(field.isMandatory)}
+            widthClassName={labelWidthClass(colspan)}
+            asteriskTestId={`Asterisk__${field.id}`}
+            data-testid={`FieldLabelRow__${field.id}`}
           />
-          <ServerFieldErrorOverlay
-            scope={getFormHighlightScope(tab.id)}
-            fieldName={field.hqlName}
-            data-testid={`ServerFieldErrorOverlay__${field.id}`}
-          />
-        </div>
+          <div className={`${inputWidthClass(colspan)} relative`}>
+            <GenericSelector field={field} isReadOnly={isReadOnly} data-testid="GenericSelector__38060a" />
+            <CalloutHighlightOverlay
+              scope={getFormHighlightScope(tab.id)}
+              fieldName={field.hqlName}
+              data-testid={"CalloutHighlightOverlay__" + field.id}
+            />
+            <ServerFieldErrorOverlay
+              scope={getFormHighlightScope(tab.id)}
+              fieldName={field.hqlName}
+              data-testid={`ServerFieldErrorOverlay__${field.id}`}
+            />
+          </div>
+        </FieldFullTextTooltip>
       </div>
     );
   }

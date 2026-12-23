@@ -457,11 +457,20 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
 
       // Handle other keys locally
       switch (e.key) {
-        case "Escape":
+        case "Escape": {
           e.preventDefault();
           setAnchorEl(null);
-          comboboxRef.current?.focus();
+          // The first Escape only closes the list and takes the focus out of the selector, to its row; a second
+          // Escape, now on the row, cancels the edit
+          const row = comboboxRef.current?.closest<HTMLElement>("tr");
+          if (row) {
+            if (!row.hasAttribute("tabindex")) row.tabIndex = -1;
+            row.focus();
+          } else {
+            comboboxRef.current?.focus();
+          }
           break;
+        }
         case "Enter":
           e.preventDefault();
           if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
@@ -582,7 +591,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
                 width={16}
                 height={16}
                 className={SELECTED_CHECK_CLASSES}
-                aria-label="Selected"
+                aria-label={t("table.cellEditor.selected")}
                 data-testid={`Image__${field.id}`}
               />
             )}
@@ -631,7 +640,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
           ${anchorEl ? "ring-2 ring-blue-500 border-blue-500" : ""}
         `}
-        title={showTooltip && hasError ? "This field has validation errors" : undefined}
+        title={showTooltip && hasError ? t("table.cellEditor.hasValidationErrors") : undefined}
         aria-label={field.name}
         aria-invalid={hasError}
         aria-expanded={!!anchorEl}
@@ -687,7 +696,7 @@ const TableDirCellEditorComponent: React.FC<CellEditorProps> = ({
                   width={16}
                   height={16}
                   className={SELECTED_CHECK_CLASSES}
-                  aria-label="Selected"
+                  aria-label={t("table.cellEditor.selected")}
                   data-testid={"Image__" + field.id}
                 />
               )}

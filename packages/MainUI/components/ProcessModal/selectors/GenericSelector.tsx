@@ -16,12 +16,32 @@
  */
 
 import { getFieldReference } from "@/utils";
-import { FieldType, type ProcessParameter } from "@workspaceui/api-client/src/api/types";
+import { type Field, FieldType, type ProcessParameter } from "@workspaceui/api-client/src/api/types";
 import { useFormContext } from "react-hook-form";
+import { TextInput } from "@/components/Form/FormView/selectors/components/TextInput";
 import RadioSelector from "./RadioSelector";
 
-const GenericSelector = ({ parameter, readOnly }: { parameter: ProcessParameter; readOnly?: boolean }) => {
-  const { register, watch } = useFormContext();
+interface GenericSelectorProps {
+  parameter: ProcessParameter;
+  readOnly?: boolean;
+  /** The parameter as a form field (`ProcessParameterMapper`); built from the parameter when not given. */
+  field?: Field;
+}
+
+/** The form field the text input needs (its accessible name and required mark), from the parameter itself. */
+const toTextField = (parameter: ProcessParameter): Field =>
+  ({
+    name: parameter.name,
+    isMandatory: Boolean(parameter.mandatory),
+  }) as Field;
+
+/**
+ * Text parameter, and fallback of any reference without a selector of its own. It is drawn with the text input of
+ * the form, so it looks exactly like a form field in its normal, focused and disabled states; its value, validation
+ * and registration are the ones it always had.
+ */
+const GenericSelector = ({ parameter, readOnly, field }: GenericSelectorProps) => {
+  const { register, watch, setValue } = useFormContext();
   const reference = getFieldReference(parameter.reference);
 
   if (reference === FieldType.LIST) {
@@ -37,14 +57,16 @@ const GenericSelector = ({ parameter, readOnly }: { parameter: ProcessParameter;
   const fieldValue = watch(parameter.name);
 
   return (
-    <input
+    <TextInput
+      field={field ?? toTextField(parameter)}
       readOnly={readOnly}
-      className={`w-full px-3 py-2 border border-gray-200 rounded-md focus:outline-none focus:border-(--color-etendo-main) ${readOnly ? "bg-(--color-baseline-10) font-medium text-zinc-500" : ""}`}
       value={identifierValue || fieldValue || ""}
+      setValue={(value: string) => setValue(parameter.name, value, { shouldDirty: true, shouldValidate: true })}
       {...register(parameter.name, {
         required: parameter.required,
         disabled: readOnly,
       })}
+      data-testid={`TextInput__${parameter.name}`}
     />
   );
 };

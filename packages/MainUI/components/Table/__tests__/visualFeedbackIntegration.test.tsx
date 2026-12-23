@@ -34,6 +34,9 @@ jest.mock("@/hooks/useTranslation", () => ({
         "table.editing.hasError": "Has error",
         "table.editing.multipleErrors": `${params?.count} errors`,
         "table.editing.inProgress": "Editing",
+        "table.editingState.editing": "Editing",
+        "form.saving": "Saving...",
+        "table.cellEditor.validationError": "Validation error - please fix before editing",
         "common.loading": "Loading",
       };
       return translations[key] || key;

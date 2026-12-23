@@ -720,6 +720,9 @@ The disabled `IconButton` is wrapped in a `<span>` so MUI's `Tooltip` can receiv
 
 The grid passes `isImplicitFilterApplied ?? true` to `useDatasource` so the default-before-interaction is "filter on". When the value flips, the `refetchKey` recomputes (it includes `isImplicitFilterApplied`) → a real refetch fires.
 
+A failed load never changes the filter: the error shows in a toast with Retry and the grid stays on screen, as in
+Classic. See [Grid implicit filter and failed loads](../../features/grid-implicit-filter/README.md).
+
 ### 8.15 Selector dropdown — default filters with caching
 
 In-cell selector editors (TableDir / Search / Product / Selector references) can have a Selector Definition with `defaultFilters` configured server-side. The dropdown opens with those filters pre-applied so the user sees a sensible initial slice.
@@ -966,6 +969,8 @@ The new UI reproduces this with a dedicated context type and a build helper that
 export interface ProcessSelectorContext {
   processId: string;
   values: Record<string, EntityValue>;  // raw form values, keyed by dBColumnName
+  recordValues?: Record<string, unknown>;  // record the process was opened from (buildSelectorRecordValues)
+  hasMultipleRecords?: boolean;  // the process was opened with several records selected
 }
 ```
 
@@ -977,12 +982,17 @@ The context is created with `useMemo` and returns `undefined` when `processId` i
 
 | Key | Source | Why |
 |---|---|---|
+| `inp*` (e.g. `inpadOrgId`, `inpcCurrencyId`) | `recordValues` | the record the process was opened from, for the `@inp…@` placeholders of the filter. Its other keys are not sent: the server could take them for a property of the selector entity |
+| key column name (e.g. `Fin_Financial_Account_ID`) | id of the record, added by `buildSelectorRecordValues` | some filters read the id by the name of the column, as *Payment* in *Add Transaction* and *New Storage Bin* in *Box* |
 | `...values` (raw `dBColumnName` keys, e.g. `payment_method`, `received_in`) | the context's `values` map | server-side filter HQL reads them via `OB.getParameters().get('<dbColumnName>')` |
 | `_processDefinitionId` | `processContext.processId` | resolves the selector's validation rule to the right process row |
 | `_selectorFieldId` | `field.id` | disambiguates which selector inside the process is being fetched |
 | `columnName` | `field.columnName \|\| field.hqlName \|\| field.name` | server expects the raw `dBColumnName` of the parameter being fetched |
 | `IsSelectorItem: true` | constant | signals to Classic that this is a selector-item call, not a generic list fetch |
-| `_org`, `inpadOrgId` | `values.ad_org_id` if non-empty | needed by org-scoped HQL placeholders; omitted entirely when the form has no `ad_org_id` yet |
+| `_org`, `inpadOrgId` | `recordValues.inpadOrgId`; `values.ad_org_id` only when the record has none (a process opened from the menu) | needed by org-scoped HQL placeholders; omitted entirely when neither has a value |
+| `_calculateOrgs: true` | several records selected | replaces `_org`, as there is no single organization to filter by: the server uses the ones the role can read |
+
+**Record values and parameter values are kept apart (ETC-95).** A parameter can mean the same as a field of the record: *Add Transaction* has an *Organization*, and so has the account it is opened from. Classic always computes the options from the record, whatever the user picks, and sends the parameters only under their own names. So `inpadOrgId` is the organization of the account and `ad_org_id` the one chosen in the process, and *Organization* keeps offering the same organizations after choosing another one. Dependencies between parameters (*Payment Method* → *Financial Account*) are not affected, as their filters read the parameter names. The search popup of the selector uses the same overlay.
 
 The overlay is applied **last**, after every other transform, so its raw keys overwrite any empty fallbacks the standard pipeline produced. The implementation is exported (`buildProcessSelectorOverlay`) and covered by `buildProcessSelectorOverlay.test.ts` and `useTableDirDatasource.processContext.test.ts`.
 

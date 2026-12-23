@@ -25,6 +25,7 @@ import type React from "react";
 import { createContext, useCallback, useContext, useLayoutEffect, useState } from "react";
 import SearchIcon from "@workspaceui/componentlibrary/src/assets/icons/search.svg";
 import IconButton from "@workspaceui/componentlibrary/src/components/IconButton";
+import { useTranslation } from "@/hooks/useTranslation";
 
 export interface FieldTrailingActionValue {
   /** The action to show at the end of the input box. */
@@ -84,6 +85,7 @@ interface FieldSearchActionOptions {
  *   the context value to provide around the input
  */
 export const useFieldSearchAction = ({ enabled, fieldId, onOpen, tabIndex }: FieldSearchActionOptions) => {
+  const { t } = useTranslation();
   const [isHosted, setHosted] = useState(false);
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -100,7 +102,7 @@ export const useFieldSearchAction = ({ enabled, fieldId, onOpen, tabIndex }: Fie
     <IconButton
       onClick={handleClick}
       className={getSearchActionClassName(isHosted)}
-      tooltip="Search"
+      tooltip={t("table.tooltips.search")}
       tooltipPosition="top"
       tabIndex={tabIndex}
       data-testid={`IconButton__${fieldId}`}>

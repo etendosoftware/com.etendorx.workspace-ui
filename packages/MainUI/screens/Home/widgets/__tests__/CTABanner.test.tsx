@@ -22,7 +22,27 @@ jest.mock("@/hooks/useTranslation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+let mockLanguage: string | null = "en_US";
+jest.mock("@/contexts/language", () => ({
+  useLanguage: () => ({ language: mockLanguage }),
+}));
+
 describe("CTABanner", () => {
+  afterEach(() => {
+    mockLanguage = "en_US";
+  });
+
+  it("links to the news in the language of the session when the documentation has it", () => {
+    mockLanguage = "es_ES";
+    const { unmount } = render(<CTABanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "https://docs.etendo.software/es/whats-new/etendo-news/");
+    unmount();
+
+    mockLanguage = "en_US";
+    render(<CTABanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "https://docs.etendo.software/whats-new/etendo-news/");
+  });
+
   it("uses the banner tokens, which keep their contrast on the dark banner in both themes", () => {
     render(<CTABanner />);
 

@@ -34,6 +34,13 @@ export type { Etendo };
 /** Settings of the clients whose screens show their own message when a request fails. */
 const OWN_ERROR_CLIENT_SETTINGS = { handlesOwnError: true };
 
+/** What `meta/formats` answers: the number masks by kind and the date patterns, in Java notation, of the installation. */
+export interface InstallationFormats {
+  masks: Record<string, string>;
+  dateFormat?: string;
+  dateTimeFormat?: string;
+}
+
 export class Metadata {
   public static client = new Client();
   /**
@@ -243,6 +250,20 @@ export class Metadata {
 
     Metadata.pendingRequests.set(key, promise);
     return promise;
+  }
+
+  /**
+   * Formats of the installation: the number masks (`Format.xml`) by kind of number and the date patterns
+   * (`dateFormat.java`, `dateTimeFormat.java`). A mask or pattern the server does not hold is left out, and an older
+   * backend without the endpoint answers an error: the caller keeps its defaults.
+   */
+  public static async getFormats(): Promise<InstallationFormats> {
+    const { data } = await Metadata.client.request("meta/formats");
+    return {
+      masks: (data?.masks as Record<string, string> | undefined) ?? {},
+      dateFormat: data?.dateFormat as string | undefined,
+      dateTimeFormat: data?.dateTimeFormat as string | undefined,
+    };
   }
 
   public static async getLabels(): Promise<Etendo.Labels> {

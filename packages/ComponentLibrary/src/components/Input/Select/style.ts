@@ -17,6 +17,9 @@
 
 import { useMemo } from "react";
 import { type Theme, type SxProps, useTheme } from "@mui/material";
+import { focusedFieldSx } from "../focusedFieldSx";
+
+const OPTION_ACTIVE_BG = "var(--ui-option-active-bg)";
 
 export const useStyle = () => {
   const theme = useTheme();
@@ -52,13 +55,8 @@ export const useStyle = () => {
                 borderBottom: `1px dotted ${theme.palette.baselineColor.transparentNeutral[70]}`,
               },
             },
-            "&:focus-within": {
-              "&:after": {
-                borderColor: theme.palette.baselineColor.etendoPrimary.main,
-                borderWidth: "0 0 2px",
-              },
-            },
           },
+          ...focusedFieldSx,
           "& .MuiInputLabel-root": {
             color: theme.palette.baselineColor.neutral[80],
             fontWeight: "bold",
@@ -106,43 +104,43 @@ export const useStyle = () => {
           height: "0.875rem",
           marginRight: "0.188rem",
         },
+        // The list and its options look like the ones of the form fields (`DropdownPortal` and `OptionItem`).
         optionsContainer: {
-          borderRadius: "0.75rem",
-          border: "1px",
-          boxShadow: `0px 0.25rem 0.625rem 0px ${theme.palette.baselineColor.transparentNeutral[10]}`,
-          padding: "0.5rem",
-          "& .MuiAutocomplete-listbox .MuiAutocomplete-option.Mui-focused": {
-            bgcolor: theme.palette.baselineColor.neutral[0],
-          },
-          "& .MuiAutocomplete-listbox .MuiAutocomplete-option.Mui-focused .textOption": {
-            color: theme.palette.dynamicColor.dark,
-          },
-        },
-        optionContainer: {
-          padding: "0.5rem",
-          marginRight: "0.5rem",
-          borderRadius: "0.5rem",
-          display: "flex",
-          alignItems: "center",
-          marginBottom: "0.5rem",
+          borderRadius: "0.25rem",
+          border: "1px solid var(--ui-line)",
+          backgroundColor: "var(--ui-card-bg)",
+          backgroundImage: "none",
+          boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
         },
         optionText: {
           flex: 1,
+          minWidth: 0,
           fontSize: "0.875rem",
-          fontWeight: 500,
+          fontWeight: "inherit",
           lineHeight: "1.25rem",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
+          color: "inherit",
+          overflowWrap: "anywhere",
         },
         dropdownIcons: {
           width: "0.875rem",
           height: "0.875rem",
         },
         checkIcon: {
-          width: "0.875rem",
-          height: "0.875rem",
+          width: "1rem",
+          height: "1rem",
           marginLeft: "0.5rem",
+          color: "var(--color-dynamic-main)",
+        },
+        // The field always shows the selected option, so it has neither a caret nor selected text.
+        notEditable: {
+          "& .MuiInput-root .MuiInput-input": {
+            caretColor: "transparent",
+            cursor: "pointer",
+            "&::selection": {
+              color: "var(--ui-field-focus-fg)",
+              backgroundColor: "transparent",
+            },
+          },
         },
         autocomplete: {
           "& .MuiAutocomplete-endAdornment": {
@@ -153,6 +151,24 @@ export const useStyle = () => {
           },
         },
         listBox: {
+          maxHeight: "15rem",
+          padding: 0,
+          "& .MuiAutocomplete-option": {
+            padding: "0.75rem 1rem",
+            color: "var(--color-baseline-90)",
+            // Reached with the arrows or the mouse
+            "&.Mui-focused": {
+              backgroundColor: OPTION_ACTIVE_BG,
+            },
+            '&[aria-selected="true"]': {
+              color: "var(--ui-option-selected-fg)",
+              fontWeight: 500,
+              backgroundColor: OPTION_ACTIVE_BG,
+              "&.Mui-focused": {
+                backgroundColor: OPTION_ACTIVE_BG,
+              },
+            },
+          },
           "&::-webkit-scrollbar": {
             width: "0.375rem",
           },

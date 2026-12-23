@@ -79,6 +79,11 @@ export const FINANCIAL_ACCOUNT = {
   ACCOUNTING_DOCUMENTS_DOLLAR: { id: "FF808081328278B50132828C8AC70058", name: "Accounting Documents DOLLAR" },
 } as const satisfies Record<string, SampleRecord>;
 
+/** FIN_Matching_Algorithm_ID: Match Statement shows only in accounts that have one. */
+export const MATCHING_ALGORITHM_ID = {
+  STANDARD: "FF8080812C2ABFC6012C2B65265E00C9",
+} as const;
+
 /** G/L items of the sample data. */
 export const GL_ITEM = {
   SALARIES: { id: "9325117728F843FE9F77A67886C99541", name: "Salaries" },
@@ -182,7 +187,10 @@ export const USER_ID = {
 /** AD_Org_ID of the sample organizations, for records the `api` fixture creates. */
 export const ORGANIZATION_ID = {
   ALL: "0",
+  /** Parent of Spain and USA. */
+  MAIN: "43D590B4814049C6B85C6545E8264E37",
   SPAIN: "357947E87C284935AD1D783CF6F099A1",
+  USA: "5EFF95EB540740A3B10510D9814EFAD5",
 } as const;
 
 /** C_UOM_ID of the units of measure of the sample products. */

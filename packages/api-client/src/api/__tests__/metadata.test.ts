@@ -334,6 +334,29 @@ describe("Metadata", () => {
     });
   });
 
+  describe("getFormats", () => {
+    it("returns the masks and date patterns of the installation, and none when the server sends none", async () => {
+      const request = jest.spyOn(Metadata.client, "request");
+      request.mockResolvedValueOnce({
+        data: { masks: { quantity: "#,##0.###" }, dateFormat: "dd-MM-yyyy", dateTimeFormat: "dd-MM-yyyy HH:mm:ss" },
+      } as any);
+      await expect(Metadata.getFormats()).resolves.toEqual({
+        masks: { quantity: "#,##0.###" },
+        dateFormat: "dd-MM-yyyy",
+        dateTimeFormat: "dd-MM-yyyy HH:mm:ss",
+      });
+      expect(request).toHaveBeenCalledWith("meta/formats");
+
+      request.mockResolvedValueOnce({ data: {} } as any);
+      await expect(Metadata.getFormats()).resolves.toEqual({
+        masks: {},
+        dateFormat: undefined,
+        dateTimeFormat: undefined,
+      });
+      request.mockRestore();
+    });
+  });
+
   describe("getColumns", () => {
     it("should return empty array if tab not in cache", () => {
       const columns = Metadata.getColumns("non-existent-tab");

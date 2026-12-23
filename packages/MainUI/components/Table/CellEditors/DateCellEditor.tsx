@@ -19,14 +19,23 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { FieldType } from "@workspaceui/api-client/src/api/types";
 import type { CellEditorProps } from "../types/inlineEditing";
 import { useKeyboardNavigation } from "../utils/keyboardNavigation";
-import { formatClassicDate, getLocaleDatePlaceholder } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
+import {
+  formatClassicDate,
+  getLocaleDatePlaceholder,
+  getLocaleDatetimePlaceholder,
+} from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import CalendarIcon from "../../../../ComponentLibrary/src/assets/icons/calendar.svg";
+import { useTranslation } from "@/hooks/useTranslation";
+import DateTimePicker from "@workspaceui/componentlibrary/src/components/DateTimePicker";
+import { autocompleteDate, toLocalIsoDate } from "@/utils/dateAutocomplete";
+import { formatDateTimeText, parseTypedDateTime, toDatetimeLocalValue } from "@/utils/date/typedDateTime";
 
 /**
  * Date input editor for date/datetime fields
  * Uses a dual-input approach like FormView DateInput:
- * - Visible input: Shows formatted date in browser locale
- * - Hidden input: Native HTML5 date/datetime picker
+ * - Visible input: Shows the date in the pattern of the installation; it can be typed
+ * - Hidden input: Holds the ISO value; the date is chosen in the application's own picker, whose month and day
+ *   names follow the session language
  * Memoized for performance optimization
  */
 const DateCellEditorComponent: React.FC<CellEditorProps> = ({
@@ -41,10 +50,13 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const visibleInputRef = useRef<HTMLInputElement>(null);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const [displayValue, setDisplayValue] = useState<string>("");
   const [validationError, setValidationError] = useState<string>("");
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const isTypingRef = useRef(false);
 
   // Keyboard navigation hook
   const { handleKeyDown: handleNavigationKeyDown, setFocused } = useKeyboardNavigation(
@@ -58,10 +70,9 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
 
   // Auto-focus only when shouldAutoFocus is true
   useEffect(() => {
-    if (hiddenInputRef.current && !disabled && shouldAutoFocus) {
-      // Focus and open the picker
-      hiddenInputRef.current.focus();
-      hiddenInputRef.current.showPicker?.();
+    if (visibleInputRef.current && !disabled && shouldAutoFocus) {
+      // Focus the field so the date can be typed; the picker opens with its button or Alt+Down
+      visibleInputRef.current.focus();
       // Register this cell as focused
       setFocused();
     }
@@ -131,10 +142,10 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
       if (isDateTime) {
         // For DATETIME fields, input format is: yyyy-MM-ddTHH:mm
         // We need to add seconds: yyyy-MM-ddTHH:mm:ss
-        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inputValue)) {
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(inputValue)) {
           // Clear any previous validation errors
           setValidationError("");
-          return `${inputValue}:00`; // Add :00 for seconds
+          return inputValue.length === 16 ? `${inputValue}:00` : inputValue; // Add :00 for seconds when missing
         }
 
         setValidationError("Invalid datetime format");
@@ -157,9 +168,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
     }
   };
 
-  const handleHiddenInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newValue = e.target.value;
-
+  const applyValue = (newValue: string) => {
     // Update the formatted display value immediately
     if (newValue) {
       const formatted = formatClassicDate(newValue, isDateTime);
@@ -173,27 +182,96 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
     onChange(parsedValue);
   };
 
-  const handleBlur = useCallback(() => {
-    onBlur();
-  }, [onBlur]);
+  const handleHiddenInputChange = (e: React.ChangeEvent<HTMLInputElement>) => applyValue(e.target.value);
+
+  const pickerValue = (): Date | null => {
+    const iso = formatDateForInput(value);
+    if (!iso) return null;
+    const [datePart, timePart = ""] = iso.split("T");
+    const [year, month, day] = datePart.split("-").map(Number);
+    const [hours = 0, minutes = 0, seconds = 0] = timePart.split(":").map(Number);
+    return new Date(year, month - 1, day, hours, minutes, seconds);
+  };
+
+  const dateToFieldText = (date: Date | null): string => {
+    if (!date) return "";
+    return isDateTime ? toDatetimeLocalValue(date) : toLocalIsoDate(date);
+  };
+
+  const handlePickerChange = (date: Date | null) => {
+    isTypingRef.current = false;
+    const text = dateToFieldText(date);
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.value = text;
+    }
+    applyValue(text);
+  };
+
+  // Typed text becomes the value, or an error message of the application when it is not a date
+  // Returns false when the text is not a date: the row must not be saved with the previous value
+  const commitTypedText = (text: string): boolean => {
+    isTypingRef.current = false;
+    if (!text.trim()) {
+      applyValue("");
+      return true;
+    }
+    const date = isDateTime ? parseTypedDateTime(text) : autocompleteDate(text, getLocaleDatePlaceholder());
+    if (!date) {
+      setValidationError(t("dateModal.invalidDate") as string);
+      return false;
+    }
+    handlePickerChange(date);
+    setDisplayValue(isDateTime ? formatDateTimeText(date) : formatClassicDate(date, false));
+    return true;
+  };
+
+  const handleBlur = useCallback(
+    (e?: React.FocusEvent<HTMLInputElement>) => {
+      // The focus goes to the picker: the cell is still being edited
+      if ((e?.relatedTarget as HTMLElement | null)?.closest?.("[data-testid='DateTimePicker']")) return;
+      if (isTypingRef.current && visibleInputRef.current) commitTypedText(visibleInputRef.current.value);
+      onBlur();
+    },
+    // biome-ignore lint/correctness/useExhaustiveDependencies: commitTypedText only reads props and refs
+    [onBlur]
+  );
 
   const handleVisibleInputClick = useCallback(() => {
-    // When clicking the visible input, open the hidden date picker
-    if (!disabled && hiddenInputRef.current) {
-      hiddenInputRef.current.showPicker?.();
-      hiddenInputRef.current.focus();
-    }
+    // A click on the text only puts the cursor in it, so the date can be typed
     setFocused();
-  }, [disabled, setFocused]);
+  }, [setFocused]);
 
   const handleCalendarClick = useCallback(() => {
-    if (!disabled && hiddenInputRef.current) {
-      hiddenInputRef.current.showPicker?.();
-      hiddenInputRef.current.focus();
-    }
+    if (!disabled) setIsPickerOpen((open) => !open);
   }, [disabled]);
 
+  // Escape: the value of the cell comes back and the typed text is dropped
+  const restoreValue = () => {
+    const isoValue = formatDateForInput(value);
+    if (hiddenInputRef.current) {
+      hiddenInputRef.current.value = isoValue;
+    }
+    setDisplayValue(isoValue ? formatClassicDate(value, isDateTime) : "");
+    setValidationError("");
+    isTypingRef.current = false;
+    visibleInputRef.current?.blur();
+  };
+
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.altKey && e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!disabled) setIsPickerOpen(true);
+      return;
+    }
+    // What was typed is the value when the user presses Enter
+    if (e.key === "Enter" && isTypingRef.current && !commitTypedText(e.currentTarget.value)) {
+      // The error stays on the cell and the row is not saved
+      isTypingRef.current = true;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
     // First try keyboard navigation
     const navigationHandled = await handleNavigationKeyDown(e.nativeEvent);
 
@@ -203,23 +281,12 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
         case "Enter":
           // This should be handled by navigation, but fallback to blur
           e.preventDefault();
-          hiddenInputRef.current?.blur();
+          visibleInputRef.current?.blur();
           break;
         case "Escape":
           // This should be handled by navigation, but fallback to restore value
           e.preventDefault();
-          const isoValue = formatDateForInput(value);
-          if (hiddenInputRef.current) {
-            hiddenInputRef.current.value = isoValue;
-          }
-          if (isoValue) {
-            const formatted = formatClassicDate(value, isDateTime);
-            setDisplayValue(formatted);
-          } else {
-            setDisplayValue("");
-          }
-          setValidationError("");
-          hiddenInputRef.current?.blur();
+          restoreValue();
           break;
         default:
           // Allow normal date input behavior
@@ -234,12 +301,18 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
 
   return (
     <div className="inline-edit-date-container relative flex items-center">
-      {/* Visible input showing formatted date in browser locale */}
+      {/* Visible input showing the date in the pattern of the installation; it can be typed */}
       <input
         ref={visibleInputRef}
         type="text"
         value={displayValue}
-        readOnly
+        onChange={(e) => {
+          isTypingRef.current = true;
+          setValidationError("");
+          setDisplayValue(e.target.value);
+        }}
+        onKeyDown={handleKeyDown}
+        aria-haspopup="dialog"
         onClick={handleVisibleInputClick}
         onBlur={handleBlur}
         data-row-id={rowId}
@@ -262,13 +335,13 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
           ${hasValidationError ? "border-red-500 bg-red-50 text-red-900" : "border-gray-300 bg-white"}
           ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400"}
         `}
-        title={hasValidationError ? validationError || "This field has validation errors" : field.name}
+        title={hasValidationError ? validationError || t("table.cellEditor.hasValidationErrors") : field.name}
         aria-label={field.name}
         aria-invalid={hasValidationError}
         aria-describedby={hasValidationError ? `${field.name}-error` : undefined}
-        placeholder={datePlaceholder}
+        placeholder={isDateTime ? getLocaleDatetimePlaceholder() : datePlaceholder}
       />
-      {/* Hidden native date/datetime picker */}
+      {/* Hidden input that holds the ISO value; the user never reaches it */}
       <input
         ref={hiddenInputRef}
         type={inputType}
@@ -277,7 +350,7 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
         data-row-id={rowId}
         data-column-id={columnId}
         disabled={disabled}
-        className="absolute top-0 left-0 w-full h-full opacity-0 cursor-pointer"
+        className="absolute top-0 left-0 w-full h-full opacity-0 pointer-events-none"
         tabIndex={-1}
         aria-hidden="true"
       />
@@ -287,9 +360,21 @@ const DateCellEditorComponent: React.FC<CellEditorProps> = ({
         onClick={handleCalendarClick}
         disabled={disabled}
         className="absolute right-2 top-1/2 transform -translate-y-1/2 flex items-center justify-center text-gray-500 hover:text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
-        aria-label="Open date picker">
+        aria-label={t("table.cellEditor.openDatePicker")}>
         <CalendarIcon fill="currentColor" className="h-4 w-4" data-testid={"CalendarIcon__" + field.id} />
       </button>
+      {isPickerOpen && (
+        <DateTimePicker
+          mode={isDateTime ? "datetime" : "date"}
+          value={pickerValue()}
+          anchorEl={visibleInputRef.current}
+          onChange={handlePickerChange}
+          onClose={() => setIsPickerOpen(false)}
+          t={t as (key: string) => string}
+          label={field.name}
+          data-testid={"DateTimePicker__" + field.id}
+        />
+      )}
       {/* Show validation error message */}
       {validationError && (
         <div

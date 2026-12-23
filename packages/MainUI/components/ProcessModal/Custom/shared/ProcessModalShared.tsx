@@ -25,6 +25,7 @@ import Button from "@workspaceui/componentlibrary/src/components/Button/Button";
 import CheckIcon from "@workspaceui/componentlibrary/src/assets/icons/check-circle.svg";
 import AlertIcon from "@workspaceui/componentlibrary/src/assets/icons/alert-circle.svg";
 import Loading from "../../../loading";
+import { useTranslation } from "@/hooks/useTranslation";
 import type { ConfirmDialogState, ResultMessage } from "./processModalUtils";
 
 // ---------------------------------------------------------------------------
@@ -194,36 +195,57 @@ interface BoxSelectorProps {
   onNext: () => void;
 }
 
-export const BoxSelector: React.FC<BoxSelectorProps> = ({ label, currentBox, boxCount, onPrev, onNext }) => (
-  <div className="col-span-12 sm:col-span-2">
-    <span className="flex items-center gap-1 font-medium text-sm leading-5 tracking-normal text-(--color-baseline-80) mb-1 select-none">
-      {label}
-    </span>
-    <div className="flex items-center h-10.5 rounded-t bg-(--color-transparent-neutral-5) border-0 border-b-2 border-(--color-transparent-neutral-30)">
-      <button
-        type="button"
-        onClick={onPrev}
-        disabled={currentBox <= 1}
-        className="flex items-center justify-center w-9 h-full text-(--color-transparent-neutral-60) hover:text-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10) disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" role="img" aria-label="Previous box">
-          <path d="M8 3L4 7l4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      <span className="flex-1 flex items-center justify-center font-medium text-sm text-(--color-transparent-neutral-80) select-none tabular-nums">
-        {currentBox}/{boxCount}
+export const BoxSelector: React.FC<BoxSelectorProps> = ({ label, currentBox, boxCount, onPrev, onNext }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="col-span-12 sm:col-span-2">
+      <span className="flex items-center gap-1 font-medium text-sm leading-5 tracking-normal text-(--color-baseline-80) mb-1 select-none">
+        {label}
       </span>
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={currentBox >= boxCount}
-        className="flex items-center justify-center w-9 h-full text-(--color-transparent-neutral-60) hover:text-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10) disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" role="img" aria-label="Next box">
-          <path d="M6 3l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      <div className="flex items-center h-10.5 rounded-t bg-(--color-transparent-neutral-5) border-0 border-b-2 border-(--color-transparent-neutral-30)">
+        <button
+          type="button"
+          onClick={onPrev}
+          disabled={currentBox <= 1}
+          className="flex items-center justify-center w-9 h-full text-(--color-transparent-neutral-60) hover:text-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10) disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            fill="none"
+            role="img"
+            aria-label={t("processModal.previousBox")}>
+            <path
+              d="M8 3L4 7l4 4"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <span className="flex-1 flex items-center justify-center font-medium text-sm text-(--color-transparent-neutral-80) select-none tabular-nums">
+          {currentBox}/{boxCount}
+        </span>
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={currentBox >= boxCount}
+          className="flex items-center justify-center w-9 h-full text-(--color-transparent-neutral-60) hover:text-(--color-transparent-neutral-100) hover:bg-(--color-transparent-neutral-10) disabled:opacity-30 disabled:cursor-not-allowed transition-colors select-none">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" role="img" aria-label={t("processModal.nextBox")}>
+            <path
+              d="M6 3l4 4-4 4"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 // ---------------------------------------------------------------------------
 // AddBoxButton

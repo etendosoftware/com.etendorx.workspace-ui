@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { CellEditorProps } from "../types/inlineEditing";
 import type { RefListField } from "@workspaceui/api-client/src/api/types";
@@ -49,6 +50,7 @@ const SelectCellEditorComponent: React.FC<CellEditorProps> = ({
   showTooltip = true,
   // isLoadingOptions - not currently used, available for future enhancements
 }) => {
+  const { t } = useTranslation();
   const selectRef = useRef<HTMLSelectElement>(null);
   const [localValue, setLocalValue] = useState<string>(String(value || ""));
   const [dynamicOptions, setDynamicOptions] = useState<RefListField[]>([]);
@@ -240,7 +242,7 @@ const SelectCellEditorComponent: React.FC<CellEditorProps> = ({
           ${getErrorClasses()}
           ${getDisabledClasses()}
         `}
-        title={showTooltip && hasError ? "This field has validation errors (TABLEDIR fallback)" : undefined}
+        title={showTooltip && hasError ? t("table.cellEditor.hasValidationErrors") : undefined}
         aria-label={`${field.name} (TABLEDIR)`}
         aria-invalid={hasError}
         aria-describedby={hasError ? `${field.name}-error` : undefined}
@@ -279,7 +281,7 @@ const SelectCellEditorComponent: React.FC<CellEditorProps> = ({
         ${getErrorClasses()}
         ${disabled ? "bg-gray-100 text-gray-500 cursor-not-allowed" : "hover:border-gray-400 cursor-pointer"}
       `}
-      title={showTooltip && hasError ? "This field has validation errors" : undefined}
+      title={showTooltip && hasError ? t("table.cellEditor.hasValidationErrors") : undefined}
       aria-label={field.name}
       aria-invalid={hasError}
       aria-describedby={hasError ? `${field.name}-error` : undefined}>

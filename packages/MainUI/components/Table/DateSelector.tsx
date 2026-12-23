@@ -1,6 +1,8 @@
+import { formatMessage } from "@/utils/formatMessage";
 import type React from "react";
 import { useState, useEffect, useRef } from "react";
 import type { Column } from "@workspaceui/api-client/src/api/types";
+import type { RelativeDate } from "@workspaceui/api-client/src/utils/relative-date";
 import DateRangeModal from "../../../ComponentLibrary/src/components/RangeDateModal/RangeDateModal";
 import {
   buildDateFilterValue,
@@ -89,8 +91,19 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
     setIsModalOpen(false);
   };
 
-  const handleDateConfirm = (start: Date | null, end: Date | null, mode: DateFilterMode) => {
-    const confirmed: DateFilterSelection = { mode, start, end };
+  const handleDateConfirm = (
+    start: Date | null,
+    end: Date | null,
+    mode: DateFilterMode,
+    relatives?: { startRelative: RelativeDate | null; endRelative: RelativeDate | null }
+  ) => {
+    const confirmed: DateFilterSelection = {
+      mode,
+      start,
+      end,
+      startRelative: relatives?.startRelative ?? null,
+      endRelative: relatives?.endRelative ?? null,
+    };
     debouncedApply.cancel();
     typedValueRef.current = undefined;
     isEditingRef.current = false;
@@ -111,7 +124,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
         title={hasInvalidDate ? invalidDateMessage : undefined}>
         <input
           type="text"
-          placeholder={`Filter ${columnLabel}...`}
+          placeholder={formatMessage(t("table.placeholders.filterBy"), columnLabel)}
           value={inputValue}
           aria-invalid={hasInvalidDate}
           onChange={handleInputChange}
@@ -123,7 +136,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
           type="button"
           onClick={handleDatePickerClick}
           className="flex-shrink-0 text-xl hover:opacity-70 transition-opacity"
-          title={`Open date picker for ${columnLabel}`}>
+          title={formatMessage(t("table.actions.openDatePickerFor"), columnLabel)}>
           <CalendarIcon className={"fill-(--color-baseline-110)"} data-testid="CalendarIcon__72491e" />
         </button>
       </div>
@@ -133,6 +146,8 @@ export const DateSelector: React.FC<DateSelectorProps> = ({ column, onFilterChan
         onConfirm={handleDateConfirm}
         initialStartDate={selection?.start ?? undefined}
         initialEndDate={selection?.end ?? undefined}
+        initialStartRelative={selection?.startRelative}
+        initialEndRelative={selection?.endRelative}
         initialMode={selection?.mode}
         t={translate}
         data-testid="DateRangeModal__72491e"

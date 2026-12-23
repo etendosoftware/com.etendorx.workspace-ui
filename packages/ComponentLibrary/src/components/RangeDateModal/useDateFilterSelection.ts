@@ -15,16 +15,20 @@
  *************************************************************************
  */
 
+import { type RelativeDate, resolveRelativeDate } from "@workspaceui/api-client/src/utils/relative-date";
 import { useCallback, useEffect, useState } from "react";
 import { parseLocaleDate } from "../../utils/dateFormatter";
 import {
   applyDayToSelection,
+  applyRelativeToSelection,
   changeSelectionMode,
   createEmptySelection,
   DATE_FILTER_MODE,
   type DateFilterMode,
   type DateFilterSelection,
+  isRelativeIncomplete,
   orderRange,
+  withRelatives,
 } from "./dateFilterSelection";
 
 /** End of the selection a typed date belongs to. Single mode uses `start`. */
@@ -39,6 +43,9 @@ interface UseDateFilterSelectionParams {
   initialMode?: DateFilterMode;
   initialStartDate?: Date;
   initialEndDate?: Date;
+  /** Relative date the start / end was applied with; its day is `initialStartDate` / `initialEndDate`. */
+  initialStartRelative?: RelativeDate | null;
+  initialEndRelative?: RelativeDate | null;
 }
 
 const firstDayOfMonth = (date: Date): Date => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -47,9 +54,15 @@ const buildInitialSelection = ({
   initialMode = DATE_FILTER_MODE.SINGLE,
   initialStartDate,
   initialEndDate,
+  initialStartRelative,
+  initialEndRelative,
 }: UseDateFilterSelectionParams): DateFilterSelection =>
   changeSelectionMode(
-    { mode: DATE_FILTER_MODE.RANGE, start: initialStartDate ?? null, end: initialEndDate ?? null },
+    withRelatives(
+      { mode: DATE_FILTER_MODE.RANGE, start: initialStartDate ?? null, end: initialEndDate ?? null },
+      initialStartRelative,
+      initialEndRelative
+    ),
     initialMode
   );
 
@@ -58,7 +71,7 @@ const buildInitialSelection = ({
  * could not be read. The dates can be picked in the calendar or typed; a typed date moves the calendar to it.
  */
 export const useDateFilterSelection = (params: UseDateFilterSelectionParams) => {
-  const { isOpen, initialMode, initialStartDate, initialEndDate } = params;
+  const { isOpen, initialMode, initialStartDate, initialEndDate, initialStartRelative, initialEndRelative } = params;
   const [selection, setSelection] = useState<DateFilterSelection>(() => buildInitialSelection(params));
   const [visibleMonth, setVisibleMonth] = useState<Date>(() => firstDayOfMonth(initialStartDate ?? new Date()));
   const [invalidEdges, setInvalidEdges] = useState<InvalidEdges>(NO_INVALID_EDGES);
@@ -66,10 +79,19 @@ export const useDateFilterSelection = (params: UseDateFilterSelectionParams) => 
   // Every time the window opens it starts again from the applied filter
   useEffect(() => {
     if (!isOpen) return;
-    setSelection(buildInitialSelection({ isOpen, initialMode, initialStartDate, initialEndDate }));
+    setSelection(
+      buildInitialSelection({
+        isOpen,
+        initialMode,
+        initialStartDate,
+        initialEndDate,
+        initialStartRelative,
+        initialEndRelative,
+      })
+    );
     setVisibleMonth(firstDayOfMonth(initialStartDate ?? new Date()));
     setInvalidEdges(NO_INVALID_EDGES);
-  }, [isOpen, initialMode, initialStartDate, initialEndDate]);
+  }, [isOpen, initialMode, initialStartDate, initialEndDate, initialStartRelative, initialEndRelative]);
 
   const showMonthOf = useCallback((date: Date) => setVisibleMonth(firstDayOfMonth(date)), []);
 
@@ -96,8 +118,28 @@ export const useDateFilterSelection = (params: UseDateFilterSelectionParams) => 
       setInvalidEdges((previous) => ({ ...previous, [edge]: isInvalid }));
       if (isInvalid) return;
 
-      setSelection((previous) => orderRange({ ...previous, [edge]: date }));
+      // A typed date replaces the relative date of that end
+      setSelection((previous) =>
+        orderRange(
+          withRelatives(
+            { ...previous, [edge]: date },
+            edge === "start" ? null : previous.startRelative,
+            edge === "end" ? null : previous.endRelative
+          )
+        )
+      );
       if (date) showMonthOf(date);
+    },
+    [showMonthOf]
+  );
+
+  /** Chooses a relative date for one end ("Today", "7 days ago"), or goes back to a fixed date with null. */
+  const setRelativeDate = useCallback(
+    (edge: DateSelectionEdge, relative: RelativeDate | null) => {
+      setSelection((previous) => applyRelativeToSelection(previous, edge, relative));
+      setInvalidEdges((previous) => ({ ...previous, [edge]: false }));
+      const day = relative ? resolveRelativeDate(relative) : null;
+      if (day) showMonthOf(day);
     },
     [showMonthOf]
   );
@@ -113,9 +155,13 @@ export const useDateFilterSelection = (params: UseDateFilterSelectionParams) => 
     setVisibleMonth,
     invalidEdges,
     hasInvalidDate: invalidEdges.start || invalidEdges.end,
+    hasIncompleteRelative:
+      isRelativeIncomplete(selection.startRelative) ||
+      (selection.mode === DATE_FILTER_MODE.RANGE && isRelativeIncomplete(selection.endRelative)),
     selectDay,
     setMode,
     commitTypedDate,
+    setRelativeDate,
     clearSelection,
   };
 };

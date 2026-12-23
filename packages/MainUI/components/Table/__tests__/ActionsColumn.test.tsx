@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MRT_Row } from "material-react-table";
 import type { EntityData } from "@workspaceui/api-client/src/api/types";
@@ -14,6 +14,14 @@ jest.mock("@/hooks/useTranslation", () => ({
         "table.actions.cancel": "Cancel",
         "table.actions.editInGrid": "Edit in grid",
         "table.actions.openFormView": "Open form view",
+        "table.actions.rowEditingActions": "Row editing actions",
+        "table.actions.rowActions": "Row actions",
+        "common.cancel": "Cancel",
+        "common.save": "Save",
+        "table.actions.fixValidationErrorsBeforeSaving": "Fix validation errors before saving",
+        "table.actions.editDisabledReadOnly": "Edit disabled (Read Only)",
+        "table.actions.rowValidationErrors": "Validation errors for row %0",
+        "table.actions.serverErrorBadge": "SERVER",
         "table.actions.saveDisabledErrors": "Fix validation errors before saving",
         "table.actions.validationErrors": "Validation errors present",
       };
@@ -24,10 +32,11 @@ jest.mock("@/hooks/useTranslation", () => ({
 
 // Mock the IconButton component
 jest.mock("@workspaceui/componentlibrary/src/components", () => ({
-  IconButton: ({ children, onClick, disabled, title, className, size, "data-testid": testId }: any) => (
+  IconButton: ({ children, onClick, onMouseDown, disabled, title, className, size, "data-testid": testId }: any) => (
     <button
       type="button"
       onClick={onClick}
+      onMouseDown={onMouseDown}
       disabled={disabled}
       title={title}
       className={className}
@@ -179,6 +188,16 @@ describe("ActionsColumn", () => {
       await user.click(saveButton);
 
       expect(mockCallbacks.onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("should not take the focus from the row when the cancel button is pressed", () => {
+      render(<ActionsColumn row={mockRow} isEditing={true} isSaving={false} hasErrors={false} {...mockCallbacks} />);
+
+      const cancelButton = screen.getByTestId("cancel-button-test-row-123");
+      const wasNotPrevented = fireEvent.mouseDown(cancelButton);
+
+      // preventDefault on mousedown keeps the focus where it was, so the row blur does not save the row
+      expect(wasNotPrevented).toBe(false);
     });
 
     it("should call onCancel when cancel button is clicked", async () => {

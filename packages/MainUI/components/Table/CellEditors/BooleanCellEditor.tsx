@@ -15,6 +15,7 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import React, { useEffect, useRef, useState } from "react";
 import type { CellEditorProps } from "../types/inlineEditing";
 import { useKeyboardNavigation } from "../utils/keyboardNavigation";
@@ -53,6 +54,7 @@ const BooleanCellEditorComponent: React.FC<CellEditorProps> = ({
   keyboardNavigationManager,
   shouldAutoFocus = false,
 }) => {
+  const { t } = useTranslation();
   const checkboxRef = useRef<HTMLInputElement>(null);
   const [localValue, setLocalValue] = useState<boolean>(() => convertToBoolean(value));
 
@@ -178,7 +180,7 @@ const BooleanCellEditorComponent: React.FC<CellEditorProps> = ({
             ${hasError ? "focus:ring-red-500" : "focus:ring-blue-500"}
             ${disabled ? "cursor-not-allowed opacity-50" : "hover:border-gray-500 cursor-pointer"}
           `}
-          title={hasError ? "This field has validation errors" : field.name}
+          title={hasError ? t("table.cellEditor.hasValidationErrors") : field.name}
           aria-label={field.name}
           aria-invalid={hasError}
           aria-describedby={hasError ? `${field.name}-error` : undefined}

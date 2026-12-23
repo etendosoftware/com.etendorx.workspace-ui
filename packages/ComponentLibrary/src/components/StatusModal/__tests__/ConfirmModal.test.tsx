@@ -98,6 +98,14 @@ describe("ConfirmModal", () => {
     expect(defaultProps.onCancel).toHaveBeenCalled();
   });
 
+  it("cancels when the modal is closed with Escape or the backdrop", () => {
+    mockModalProps.mockClear();
+    render(<ConfirmModal {...defaultProps} />);
+    const { onClose } = mockModalProps.mock.calls[0][0];
+    onClose();
+    expect(defaultProps.onCancel).toHaveBeenCalled();
+  });
+
   it("does not render when open is false", () => {
     render(<ConfirmModal {...defaultProps} open={false} />);
     expect(screen.queryByTestId("mock-modal")).not.toBeInTheDocument();

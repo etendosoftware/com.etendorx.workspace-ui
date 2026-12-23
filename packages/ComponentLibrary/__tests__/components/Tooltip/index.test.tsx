@@ -698,7 +698,7 @@ describe("Tooltip", () => {
       });
 
       const tooltip = screen.getByRole("tooltip");
-      expect(tooltip).toHaveClass("fixed", "z-[1000]", "opacity-100");
+      expect(tooltip).toHaveClass("fixed", "z-[10000]", "opacity-100");
 
       // Select the content div specifically: div.relative > div:last-child
       const content = tooltip.querySelector("div.relative > div:last-child");
@@ -1070,7 +1070,7 @@ describe("Tooltip", () => {
       });
 
       const tooltip = screen.getByRole("tooltip");
-      expect(tooltip).toHaveClass("z-[1000]");
+      expect(tooltip).toHaveClass("z-[10000]");
     });
 
     it("has proper opacity and transition classes", async () => {

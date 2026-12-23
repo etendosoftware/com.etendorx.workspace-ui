@@ -175,7 +175,7 @@ export default function WidgetCard({
         {/* Drag handle — only this area initiates drag */}
         <span
           className="widget-drag-handle flex items-center gap-2 flex-1 min-w-0 cursor-grab active:cursor-grabbing select-none"
-          title="Arrastrar widget"
+          title={t("dashboard.widget.drag")}
           data-testid={`WidgetCard__drag_${instance.instanceId}`}>
           <span className={`shrink-0 ${theme.iconHover} opacity-50 hover:opacity-100 transition-opacity`}>
             <DragIcon data-testid="DragIcon__cb8729" />
@@ -214,7 +214,7 @@ export default function WidgetCard({
               type="button"
               onClick={() => onEditParams(instance.instanceId)}
               className={`${theme.icon} transition-colors cursor-pointer rounded p-0.5`}
-              title="Configure widget"
+              title={t("dashboard.widget.configure")}
               data-testid={`WidgetCard__settings_${instance.instanceId}`}>
               <SettingsIcon data-testid="SettingsIcon__cb8729" />
             </button>
@@ -223,7 +223,7 @@ export default function WidgetCard({
             type="button"
             onClick={() => onRemove(instance.instanceId)}
             className={`${theme.icon} transition-colors cursor-pointer rounded p-0.5`}
-            title={isLocked ? "Ocultar widget" : "Eliminar widget"}
+            title={isLocked ? t("dashboard.widget.hide") : t("dashboard.widget.remove")}
             data-testid={`WidgetCard__remove_${instance.instanceId}`}>
             <CloseIcon data-testid="CloseIcon__cb8729" />
           </button>

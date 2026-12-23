@@ -27,6 +27,8 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 import { getLanguageFlag } from "../utils/languageFlags";
 import { createFormat } from "../utils/ob/format";
+import { setInstallationMasks } from "../utils/regionalFormat";
+import { setInstallationDatePatterns, setSessionLocale } from "@workspaceui/componentlibrary/src/utils/dateFormatter";
 import type { Language, LanguageContextType } from "./types";
 
 export const LanguageContext = createContext({} as LanguageContextType);
@@ -41,12 +43,39 @@ export default function LanguageProvider({ children }: React.PropsWithChildren) 
   // Metadata.setLanguage wipes the metadata cache when the language changes. Fetching the labels
   // first would cache them under the previous language key and have them dropped right after.
   useEffect(() => {
+    // The names of months and days of the date pickers follow the language of the session
+    setSessionLocale(language);
     if (language) {
       Metadata.setLanguage(language);
-      const { defaultDecimalSymbol, defaultGroupingSymbol } = createFormat(language);
+      const { defaultDecimalSymbol, defaultGroupingSymbol } = createFormat();
       setNumericFilterFormat({ decimalSymbol: defaultDecimalSymbol, groupingSymbol: defaultGroupingSymbol });
     }
   }, [language]);
+
+  // The decimals of each kind of number belong to the installation, not to the language: loaded once per login. A
+  // backend without the endpoint keeps the defaults of Classic.
+  useEffect(() => {
+    if (!token) {
+      // Logged out: the next user must not start with the decimals of the previous installation
+      setInstallationMasks(null);
+      setInstallationDatePatterns(null);
+      return;
+    }
+    let cancelled = false;
+    Metadata.getFormats()
+      .then((formats) => {
+        if (cancelled) return;
+        setInstallationMasks(formats.masks);
+        setInstallationDatePatterns({ date: formats.dateFormat, dateTime: formats.dateTimeFormat });
+      })
+      .catch(() => {
+        setInstallationMasks(null);
+        setInstallationDatePatterns(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const [labels, setLabels] = useBackendLabels(language, token);
 

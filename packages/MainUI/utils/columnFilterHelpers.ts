@@ -15,9 +15,52 @@
  *************************************************************************
  */
 
-import type { Column } from "@workspaceui/api-client/src/api/types";
+import type { BaseCriteria, Column, DatasourceOptions } from "@workspaceui/api-client/src/api/types";
 import { ColumnFilterUtils, type FilterOption } from "@workspaceui/api-client/src/utils/column-filter-utils";
 import type { FetchFilterOptionsParams } from "@workspaceui/api-client/src/hooks/useColumnFilterData";
+import { GRID_ONLY_PARAMS } from "@/utils/export/csvExport";
+import { toCriteriaList } from "@/utils/table/characteristicsFilter";
+import { ORDER_BY_PARAM } from "@/utils/table/defaultOrderBy";
+
+/** Grid params the options of a column filter do not use: the page, the order and the extra columns of the grid. */
+const PARAMS_WITHOUT_USE_IN_OPTIONS = new Set<string>([
+  ...GRID_ONLY_PARAMS,
+  "criteria",
+  "sortBy",
+  "isSorting",
+  ORDER_BY_PARAM,
+  "_extraProperties",
+]);
+
+/** Property every entity has. The server reads the name of each criterion but only filters by its nested ones. */
+const NESTED_CRITERIA_FIELD = "id";
+
+/**
+ * The server ignores the criteria without `fieldName` when it looks for the distinct values of a column, and the
+ * groups of criteria (several values of a filter, the global search, the advanced filter) do not have one.
+ */
+const nameNestedCriteria = (criterion: object): object =>
+  "criteria" in criterion ? { fieldName: NESTED_CRITERIA_FIELD, ...criterion } : criterion;
+
+/**
+ * Params that limit the options of a column filter to the records the grid can show, as Classic does: the parent
+ * record, the context and the other filters. The filter of the column itself is left out, so more values can be added
+ * to it.
+ *
+ * @param gridParams params of the current query of the grid (`useDatasource.getRequestParams`)
+ * @param columnCriteria criteria the filter of the column adds to that query
+ */
+export const buildGridFilterParams = (
+  gridParams: DatasourceOptions,
+  columnCriteria: BaseCriteria[]
+): Record<string, unknown> => {
+  const ownCriteria = new Set(columnCriteria.map((criterion) => JSON.stringify(criterion)));
+  const criteria = toCriteriaList(gridParams.criteria)
+    .filter((criterion) => !ownCriteria.has(JSON.stringify(criterion)))
+    .map(nameNestedCriteria);
+  const params = Object.entries(gridParams).filter(([key]) => !PARAMS_WITHOUT_USE_IN_OPTIONS.has(key));
+  return { ...Object.fromEntries(params), criteria };
+};
 
 type FetchFilterOptionsFunction = (params: FetchFilterOptionsParams) => Promise<FilterOption[]>;
 

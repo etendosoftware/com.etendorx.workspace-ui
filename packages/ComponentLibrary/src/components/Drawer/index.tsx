@@ -87,6 +87,7 @@ const Drawer: React.FC<DrawerProps> = ({
   searchContext,
   menuToggleLabels,
   searchLabel,
+  searchPlaceholder = "Search",
   noResultsLabel,
 }) => {
   const [open, setOpen] = useState<boolean>(() => {
@@ -270,7 +271,7 @@ const Drawer: React.FC<DrawerProps> = ({
               <TextInputAutocomplete
                 value={searchValue}
                 setValue={setSearchValue}
-                placeholder="Search"
+                placeholder={searchPlaceholder}
                 leftIconAriaLabel={searchLabel}
                 autoCompleteTexts={allItemTitles}
                 inputRef={searchInputRef}

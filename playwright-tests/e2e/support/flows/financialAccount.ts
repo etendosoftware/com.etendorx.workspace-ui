@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import type { ApiData } from "../api/ApiData";
+import type { ApiData, RecordValues } from "../api/ApiData";
 import type { App } from "../components";
 import { CURRENCY_ID, ORGANIZATION_ID } from "../registry/data";
 import { DATASOURCE } from "../registry/datasources";
@@ -16,17 +16,18 @@ export async function shownBalance(app: App, row: Locator): Promise<number> {
 }
 
 /**
- * Creates a bank account of Spain (EUR) of its own. The balance of the accounts of the sample data moves with the
+ * Creates a bank account (EUR) of its own, of Spain unless `values` gives another organization. The balance of the accounts of the sample data moves with the
  * specs that run side by side, so a spec that checks a balance works on an account nobody else uses.
  * @returns the id of the account, to remove it when the spec ends.
  */
-export async function createFinancialAccount(api: ApiData, name: string): Promise<string> {
+export async function createFinancialAccount(api: ApiData, name: string, values: RecordValues = {}): Promise<string> {
   const account = await api.add(DATASOURCE.FINANCIAL_ACCOUNT, {
     organization: ORGANIZATION_ID.SPAIN,
     currency: CURRENCY_ID.EUR,
     name,
     type: "B",
     initialBalance: 0,
+    ...values,
   });
   return String(account.id);
 }

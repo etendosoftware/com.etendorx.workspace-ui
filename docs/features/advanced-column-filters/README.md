@@ -104,6 +104,30 @@ graph TD
 - **Options**: Fetched from server using selector definitions
 - **Filtering**: Server-side search with debounced input
 
+#### Which options are offered (ETC-94)
+
+As in Classic, the dropdown offers the values of the records the grid can show, not those of the whole table. The
+options request (`_distinct`) reuses the params of the grid query (`useDatasource.getRequestParams`), through
+`buildGridFilterParams` (`packages/MainUI/utils/columnFilterHelpers.ts`):
+
+- **Kept**: the parent record, the session context, the implicit filter, the search, the advanced filter and the
+  filters of the other columns.
+- **Left out**: the filter of the column itself, so more values can be added to it, and what only the grid uses
+  (page, direct navigation, order and extra properties).
+- The server ignores a criterion without `fieldName` in a `_distinct` request, and the groups of criteria (a filter
+  with several values, for example) have none. They are sent with `fieldName: "id"`, a property of every entity; only
+  their nested criteria filter.
+
+Example: in *Windows, Tabs, and Fields*, typing "aum" in the *Column* filter of the fields of *Sales Order > Lines*
+offers `Aumqty` and `C_Aum`. Without the parent it offered the columns of every tab, with repeated names.
+
+Pick and Execute grids build their own params (`filterExtraParams` in `WindowReferenceGrid.tsx`).
+
+#### Long names
+
+An option or a selected value cut by the width of the column shows its full text in a tooltip. Tooltips are drawn over
+the dropdown lists.
+
 ## Filter Criteria Format
 
 The system creates filter criteria that match Etendo Classic format:

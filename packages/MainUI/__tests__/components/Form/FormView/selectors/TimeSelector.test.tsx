@@ -78,7 +78,8 @@ describe("TimeSelector", () => {
 
       const input = screen.getByLabelText("Test Time");
       expect(input).toBeInTheDocument();
-      expect(input).toHaveAttribute("type", "time");
+      // Typed in the format of the installation and chosen in the application's own picker, not the browser's
+      expect(input).toHaveAttribute("type", "text");
     });
 
     it("should render with label when provided", () => {
@@ -182,6 +183,7 @@ describe("TimeSelector", () => {
 
       const input = screen.getByLabelText("Test Time");
       fireEvent.change(input, { target: { value: "15:45:00" } });
+      fireEvent.blur(input);
 
       // Verify the conversion function was called with the new time
       expect(mockFormatLocalTimeToUTCPayload).toHaveBeenCalledWith("15:45:00");
@@ -324,7 +326,7 @@ describe("TimeSelector", () => {
   });
 
   describe("Icon button functionality", () => {
-    it("should trigger showPicker when icon button is clicked", () => {
+    it("should open the application's own time picker when icon button is clicked", () => {
       render(
         <TestWrapper>
           <TimeSelector field={mockField} />
@@ -332,14 +334,10 @@ describe("TimeSelector", () => {
       );
 
       const button = screen.getByRole("button");
-      const input = screen.getByLabelText("Test Time") as HTMLInputElement;
-
-      // Mock showPicker
-      input.showPicker = jest.fn();
-
       fireEvent.click(button);
 
-      expect(input.showPicker).toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByLabelText(/hours/i)).toBeInTheDocument();
     });
 
     it("should not trigger showPicker when read-only", () => {
@@ -394,7 +392,7 @@ describe("TimeSelector", () => {
       expect(input).toHaveAttribute("aria-invalid", "true");
     });
 
-    it("should have step attribute for seconds support", () => {
+    it("should hint the time format with seconds", () => {
       render(
         <TestWrapper>
           <TimeSelector field={mockField} />
@@ -402,7 +400,7 @@ describe("TimeSelector", () => {
       );
 
       const input = screen.getByLabelText("Test Time");
-      expect(input).toHaveAttribute("step", "1");
+      expect(input).toHaveAttribute("placeholder", "hh:mm:ss");
     });
 
     it("should have htmlFor attribute on label pointing to input", () => {
@@ -499,6 +497,7 @@ describe("TimeSelector", () => {
       );
 
       fireEvent.change(screen.getByLabelText("Test Time"), { target: { value: "14:15:00" } });
+      fireEvent.keyDown(screen.getByLabelText("Test Time"), { key: "Enter" });
 
       expect(dateUtils.formatDisplayToAbsoluteTimePayload).toHaveBeenCalledWith("14:15:00");
       expect(dateUtils.formatLocalTimeToUTCPayload).not.toHaveBeenCalledWith("14:15:00");

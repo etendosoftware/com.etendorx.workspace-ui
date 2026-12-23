@@ -15,11 +15,14 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
 import type React from "react";
 import { useRef, useState, useEffect, useMemo } from "react";
 import type { CellEditorProps } from "../types/inlineEditing";
 import ClockIcon from "@workspaceui/componentlibrary/src/assets/icons/clock.svg";
 import { getTimeFormatters } from "@/utils/date/utils";
+import DateTimePicker from "@workspaceui/componentlibrary/src/components/DateTimePicker";
+import { formatTimeText, parseTypedTime } from "@/utils/date/typedDateTime";
 import { FIELD_REFERENCE_CODES } from "@/utils/form/constants";
 
 export const TimeCellEditor: React.FC<CellEditorProps> = ({
@@ -31,10 +34,14 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
   shouldAutoFocus,
   field,
 }) => {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [displayValue, setDisplayValue] = useState<string>("");
   const [isFocused, setIsFocused] = useState(false);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [invalidText, setInvalidText] = useState(false);
+  const isTypingRef = useRef(false);
 
   // Absolute Time skips the UTC round-trip; detect it from the field reference.
   const absolute = field?.column?.reference === FIELD_REFERENCE_CODES.ABSOLUTE_TIME.id;
@@ -58,31 +65,67 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
     }
   }, [shouldAutoFocus, disabled]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const timeValue = e.target.value;
+  const commitTime = (timeValue: string) => {
+    isTypingRef.current = false;
+    setInvalidText(false);
     setDisplayValue(timeValue);
+    onChange(timeValue ? toPayload(timeValue) : null);
+  };
 
-    if (!timeValue) {
-      onChange(null);
-      return;
+  // What was typed is the time ("HH:mm" or "HH:mm:ss"), or an error message of the application
+  // Returns false when the text is not a time: the row must not be saved with the previous value
+  const commitText = (text: string): boolean => {
+    if (!text.trim()) {
+      commitTime("");
+      return true;
     }
+    const time = parseTypedTime(text);
+    if (!time) {
+      setInvalidText(true);
+      return false;
+    }
+    commitTime(formatTimeText(time.hours, time.minutes, time.seconds));
+    return true;
+  };
 
-    onChange(toPayload(timeValue));
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    isTypingRef.current = true;
+    setInvalidText(false);
+    setDisplayValue(e.target.value);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.altKey && e.key === "ArrowDown" && !disabled) {
+      e.preventDefault();
+      setIsPickerOpen(true);
+    } else if (e.key === "Enter" && isTypingRef.current && !commitText(e.currentTarget.value)) {
+      // The error stays on the cell and the row is not saved
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
 
   const handleBlur = (e: React.FocusEvent) => {
+    // The focus goes to the picker: the cell is still being edited
+    if ((e.relatedTarget as HTMLElement | null)?.closest?.("[data-testid='DateTimePicker']")) return;
     // Only trigger blur if we are moving focus outside the container
     if (!containerRef.current?.contains(e.relatedTarget as Node)) {
+      if (isTypingRef.current) commitText(inputRef.current?.value ?? "");
       setIsFocused(false);
       onBlur();
     }
   };
 
   const handleIconClick = () => {
-    if (!disabled && inputRef.current) {
-      inputRef.current.showPicker();
-      inputRef.current.focus();
-    }
+    if (!disabled) setIsPickerOpen((open) => !open);
+  };
+
+  const handlePickerChange = (date: Date | null) =>
+    commitTime(date ? formatTimeText(date.getHours(), date.getMinutes(), date.getSeconds()) : "");
+
+  const pickerValue = (): Date | null => {
+    const time = parseTypedTime(displayValue);
+    return time ? new Date(2000, 0, 1, time.hours, time.minutes, time.seconds) : null;
   };
 
   const inputClassNames = `
@@ -103,25 +146,42 @@ export const TimeCellEditor: React.FC<CellEditorProps> = ({
       `}>
       <input
         ref={inputRef}
-        type="time"
-        step="1"
+        type="text"
+        placeholder="hh:mm:ss"
         value={displayValue}
         onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        aria-haspopup="dialog"
+        aria-invalid={hasError || invalidText}
+        title={invalidText ? (t("datePicker.invalidTime") as string) : undefined}
         onFocus={() => setIsFocused(true)}
         onBlur={handleBlur}
         disabled={disabled}
         readOnly={disabled}
         className={inputClassNames}
-        aria-label={field?.name || "Time Input"}
+        aria-label={field?.name || t("table.cellEditor.timeInput")}
       />
       {!disabled && (
         <button
           type="button"
           onClick={handleIconClick}
+          aria-label={t("common.openTimePicker")}
           className="absolute right-2 p-0.5 text-gray-500 hover:text-primary-main focus:outline-none flex items-center justify-center"
           tabIndex={-1}>
           <ClockIcon fill="currentColor" className="h-4 w-4" data-testid={"ClockIcon__" + field.id} />
         </button>
+      )}
+      {isPickerOpen && (
+        <DateTimePicker
+          mode="time"
+          value={pickerValue()}
+          anchorEl={inputRef.current}
+          onChange={handlePickerChange}
+          onClose={() => setIsPickerOpen(false)}
+          t={t as (key: string) => string}
+          label={field?.name}
+          data-testid={"DateTimePicker__" + field.id}
+        />
       )}
     </div>
   );

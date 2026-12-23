@@ -15,6 +15,8 @@
  *************************************************************************
  */
 
+import { useTranslation } from "@/hooks/useTranslation";
+import { formatMessage } from "@/utils/formatMessage";
 import { useState, useCallback } from "react";
 import type { StatusType } from "@workspaceui/componentlibrary/src/components/StatusModal/types";
 
@@ -46,6 +48,7 @@ interface ConfirmationOptions {
  * Replaces the old useConfirmationDialog hook with StatusModal-based confirmations
  */
 export function useTableConfirmation() {
+  const { t } = useTranslation();
   const [confirmationState, setConfirmationState] = useState<ConfirmationState>({
     isOpen: false,
     statusType: "info",
@@ -92,16 +95,16 @@ export function useTableConfirmation() {
       showConfirmation(
         {
           type: "warning",
-          title: "Discard Changes",
-          message: "You have unsaved changes that will be lost. Are you sure you want to continue?",
-          confirmText: "Discard",
-          cancelText: "Keep Editing",
+          title: t("table.confirmation.discardTitle"),
+          message: t("table.confirmation.discardMessage"),
+          confirmText: t("table.confirmation.discard"),
+          cancelText: t("table.confirmation.keepEditing"),
         },
         onConfirm,
         onCancel
       );
     },
-    [showConfirmation]
+    [showConfirmation, t]
   );
 
   const confirmSaveWithErrors = useCallback(
@@ -110,16 +113,16 @@ export function useTableConfirmation() {
       showConfirmation(
         {
           type: "warning",
-          title: "Validation Errors",
-          message: `The following validation errors were found:\n\n• ${errorList}\n\nPlease fix these errors before saving.`,
-          confirmText: "Fix Errors",
+          title: t("table.confirmation.validationTitle"),
+          message: formatMessage(t("table.confirmation.validationMessage"), errorList),
+          confirmText: t("table.confirmation.fixErrors"),
           showCancel: false,
         },
         onCancel || (() => {}), // Use onCancel as the "fix errors" action
         onCancel
       );
     },
-    [showConfirmation]
+    [showConfirmation, t]
   );
 
   const confirmRetryAfterError = useCallback(
@@ -127,16 +130,16 @@ export function useTableConfirmation() {
       showConfirmation(
         {
           type: "error",
-          title: "Save Failed",
-          message: `Failed to save the record:\n\n${errorMessage}\n\nWould you like to try again?`,
-          confirmText: "Retry",
-          cancelText: "Cancel",
+          title: t("table.confirmation.saveFailedTitle"),
+          message: formatMessage(t("table.confirmation.saveFailedMessage"), errorMessage),
+          confirmText: t("table.confirmation.retry"),
+          cancelText: t("common.cancel"),
         },
         onRetry,
         onCancel
       );
     },
-    [showConfirmation]
+    [showConfirmation, t]
   );
 
   const showSuccessMessage = useCallback(
@@ -144,16 +147,16 @@ export function useTableConfirmation() {
       showConfirmation(
         {
           type: "success",
-          title: "Success",
+          title: t("table.confirmation.successTitle"),
           message,
-          confirmText: "OK",
+          confirmText: t("table.confirmation.ok"),
           showCancel: false,
         },
         onOk || (() => {}),
         onOk
       );
     },
-    [showConfirmation]
+    [showConfirmation, t]
   );
 
   const confirmNavigateWithUnsavedChanges = useCallback(
@@ -161,17 +164,16 @@ export function useTableConfirmation() {
       showConfirmation(
         {
           type: "warning",
-          title: "Unsaved Changes",
-          message:
-            "You have unsaved changes in the grid. Navigating away will discard these changes. Do you want to continue?",
-          confirmText: "Leave Page",
-          cancelText: "Stay",
+          title: t("table.confirmation.unsavedTitle"),
+          message: t("table.confirmation.unsavedMessage"),
+          confirmText: t("table.confirmation.leavePage"),
+          cancelText: t("table.confirmation.stay"),
         },
         onConfirm,
         onCancel
       );
     },
-    [showConfirmation]
+    [showConfirmation, t]
   );
 
   return {

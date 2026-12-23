@@ -1,4 +1,6 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { FULL_TEXT_ATTRIBUTE } from "@/utils/form/fullText";
+import { cutText } from "@/utils/testUtils/elementSize";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { FormProvider, useForm } from "react-hook-form";
 import { ProcessParameterSelector } from "../ProcessParameterSelector";
 import { REQUIRED_MARK_LABEL } from "@/components/Form/FormView/selectors/components/FieldLabelRow";
@@ -51,8 +53,10 @@ jest.mock("@/components/Form/FormView/selectors/TableDirSelector", () => ({
 }));
 
 jest.mock("@/components/Form/FormView/selectors/QuantitySelector", () => {
-  return function QuantitySelector({ field }: { field: { hqlName: string } }) {
-    return <input data-testid="quantity-selector" name={field.hqlName} type="number" step="any" />;
+  return function QuantitySelector({ field, isReadOnly }: { field: { hqlName: string }; isReadOnly?: boolean }) {
+    return (
+      <input data-testid="quantity-selector" name={field.hqlName} type="number" step="any" readOnly={isReadOnly} />
+    );
   };
 });
 
@@ -65,8 +69,10 @@ jest.mock("@/components/Form/FormView/selectors/ImageSelector", () => ({
 }));
 
 jest.mock("../GenericSelector", () => {
-  return function GenericSelector({ parameter }: any) {
-    return <input data-testid="generic-selector" name={parameter.name} />;
+  return function GenericSelector({ parameter, field, readOnly }: any) {
+    return (
+      <input data-testid="generic-selector" name={parameter.name} data-field={field?.hqlName} readOnly={readOnly} />
+    );
   };
 });
 
@@ -90,6 +96,8 @@ jest.mock("../ProcessSelectorActions", () => ({
       data-testid="selector-actions"
       data-tab={currentTab?.id ?? ""}
       data-process={processContext?.processId ?? ""}
+      data-record={JSON.stringify(processContext?.recordValues ?? {})}
+      data-multiple={String(Boolean(processContext?.hasMultipleRecords))}
       data-can-open={String(Boolean(onOpenProcess))}>
       {children}
     </div>
@@ -242,6 +250,29 @@ describe("ProcessParameterSelector", () => {
     expect(screen.getByTestId("generic-selector")).toBeInTheDocument();
   });
 
+  it("passes the parameter as a form field to GenericSelector, so it draws the text input of the form", () => {
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector parameter={{ ...baseParameter, reference: "String" }} />
+      </TestWrapper>
+    );
+
+    expect(screen.getByTestId("generic-selector")).toHaveAttribute("data-field", baseParameter.name);
+  });
+
+  it("shows a read-only quantity parameter as read-only", () => {
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector
+          parameter={{ ...baseParameter, reference: "Quantity" }}
+          logicFields={{ [`${baseParameter.name}.readonly`]: true }}
+        />
+      </TestWrapper>
+    );
+
+    expect(screen.getByTestId("quantity-selector")).toHaveAttribute("readonly");
+  });
+
   it("should render GenericSelector as fallback for unknown references", () => {
     const unknownParameter = { ...baseParameter, reference: "UnknownType" };
 
@@ -279,6 +310,27 @@ describe("ProcessParameterSelector", () => {
 
     const container = screen.getByTitle("This is a test parameter description");
     expect(container).toBeInTheDocument();
+  });
+
+  it("shows the full value of a cut field with its description, as in the form", () => {
+    jest.useFakeTimers();
+    const description = "Document type of the report";
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector parameter={{ ...baseParameter, description }} />
+      </TestWrapper>
+    );
+    const label = screen.getByTestId("parameter-label");
+    label.setAttribute(FULL_TEXT_ATTRIBUTE, "");
+    cutText(label);
+
+    fireEvent.mouseEnter(label);
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+
+    expect(screen.getByRole("tooltip").textContent).toBe(`${baseParameter.name}\n\n${description}`);
+    jest.useRealTimers();
   });
 
   it("should handle integer reference as numeric type", () => {
@@ -427,6 +479,32 @@ describe("ProcessParameterSelector", () => {
     expect(actions).toHaveAttribute("data-process", "PROCESS-1");
     expect(actions).toHaveAttribute("data-can-open", "true");
     expect(screen.getByTestId("tabledir-selector")).toBeInTheDocument();
+  });
+
+  it.each([
+    [1, "false"],
+    [2, "true"],
+  ])("hands the values of the origin record to the selector with %s selected", (selectedRecordsCount, isMultiple) => {
+    const recordValues = { inpadOrgId: "ORG-1" };
+
+    render(
+      <TestWrapper>
+        <ProcessParameterSelector
+          parameter={{
+            ...baseParameter,
+            reference: "Product",
+            selector: { datasourceName: "Organization", hasTableRelated: true },
+          }}
+          processId="PROCESS-1"
+          recordValues={recordValues}
+          selectedRecordsCount={selectedRecordsCount}
+        />
+      </TestWrapper>
+    );
+
+    const actions = screen.getByTestId("selector-actions");
+    expect(actions).toHaveAttribute("data-record", JSON.stringify(recordValues));
+    expect(actions).toHaveAttribute("data-multiple", isMultiple);
   });
 
   it("keeps the legacy search affix, without the search and add buttons, when legacySearchUrl exists", () => {

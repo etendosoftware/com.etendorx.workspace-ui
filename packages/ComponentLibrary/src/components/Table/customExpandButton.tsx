@@ -26,10 +26,12 @@ import ChevronRightIcon from "../../assets/icons/chevron-right.svg";
 type Organization = any;
 
 interface CustomExpandButtonProps {
+  /** Tooltips of the button; English when not given. */
+  labels?: { collapse: string; expand: string };
   row: MRT_Row<Organization>;
 }
 
-const CustomExpandButton: React.FC<CustomExpandButtonProps> = ({ row }) => {
+const CustomExpandButton: React.FC<CustomExpandButtonProps> = ({ row, labels }) => {
   const isExpanded = row.getIsExpanded();
   const canExpand = row.getCanExpand();
 
@@ -44,7 +46,7 @@ const CustomExpandButton: React.FC<CustomExpandButtonProps> = ({ row }) => {
   return (
     <IconButton
       onClick={row.getToggleExpandedHandler()}
-      tooltip={isExpanded ? "Collapse" : "Expand"}
+      tooltip={isExpanded ? (labels?.collapse ?? "Collapse") : (labels?.expand ?? "Expand")}
       className="w-4 h-4">
       {isExpanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
     </IconButton>

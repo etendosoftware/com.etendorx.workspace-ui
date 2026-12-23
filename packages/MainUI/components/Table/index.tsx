@@ -56,6 +56,7 @@ import { useFocusContext } from "@/contexts/focus";
 import { useGridShortcuts } from "./hooks/useGridShortcuts";
 import { useRowKeyboardNavigation } from "./hooks/useRowKeyboardNavigation";
 import { TableErrorDisplay } from "./TableErrorDisplay";
+import { useTableLocalization } from "@/hooks/table/useTableLocalization";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useTabContext } from "@/contexts/tab";
 import { useTopBarSlots } from "@/contexts/TitleActionsSlot";
@@ -100,6 +101,7 @@ import { openRecordInForm } from "@/utils/table/openRecordInForm";
 import { scrollRowIntoContainer } from "@/utils/table/scrollRowIntoContainer";
 import { getCalloutChangedFieldNames, processCalloutColumnValues } from "./utils/calloutUtils";
 import { getRowToSaveOnRowClick, shouldSaveOnRowBlur } from "./utils/rowLeave";
+import { createRowSaveTracker } from "./utils/rowSaveTracker";
 import {
   ACTION_FORM_INITIALIZATION,
   MODE_CHANGE,
@@ -176,6 +178,9 @@ import GridFilterMessage from "./GridFilterMessage";
 import { getSrAutoOpenDecision } from "./utils/srAutoOpen";
 import { notifyStaleObjectAwareError } from "./utils/saveOperations";
 import { buildTabExtraProperties } from "@/utils/table/extraProperties";
+
+/** How long a cancelled row stays marked, to ignore the blur events its removal causes. */
+const CANCELLED_ROW_GRACE_MS = 1000;
 
 // Lazy load CellEditorFactory once at module level to avoid recreating on every render
 const CellEditorFactory = React.lazy(() => import("./CellEditors/CellEditorFactory"));
@@ -304,6 +309,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
   tabFields,
   parentContext,
 }) => {
+  const { t } = useTranslation();
   const currentValue =
     fieldKey in editingData.modifiedData ? editingData.modifiedData[fieldKey] : editingData.originalData[fieldKey];
 
@@ -333,7 +339,7 @@ const EditableCellContent: React.FC<EditableCellContentProps> = ({
       <React.Suspense
         fallback={
           <div className="inline-edit-loading">
-            <span className="text-gray-500 text-sm">Loading...</span>
+            <span className="text-gray-500 text-sm">{t("common.loading")}</span>
           </div>
         }>
         <CellEditorFactory
@@ -844,7 +850,7 @@ const renderGridTopToolbar = ({
           type="button"
           onClick={() => mrtTable.setIsFullScreen(false)}
           className="ml-1 p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-900 text-lg leading-none"
-          aria-label="Exit fullscreen">
+          aria-label={t("table.tooltips.exitFullscreen")}>
           ✕
         </button>
       </div>
@@ -1289,6 +1295,7 @@ const DynamicTable = ({
     fetchSummary,
     handleDateTextFilterChange,
     getRequestParams,
+    defaultSorts,
   } = useTableData({
     isTreeMode,
   });
@@ -2369,7 +2376,7 @@ const DynamicTable = ({
         triggerParentRefreshes(tab.tabLevel);
       }
 
-      const successMessage = editingRowData.isNew ? "Created" : "Saved";
+      const successMessage = editingRowData.isNew ? t("common.created") : t("common.saved");
       showSuccessModal(successMessage);
 
       if (screenReaderAnnouncer) {
@@ -2544,21 +2551,32 @@ const DynamicTable = ({
     ]
   );
 
+  // Saves in progress, to abort the one of a row the user cancels. A cancelled row stays marked while the cancel
+  // finishes (it loads its code first) and while its removal fires the row blur, which saves a new row.
+  const rowSaveTrackerRef = useRef(createRowSaveTracker());
+
   const saveRowOnce = useCallback(
     async (rowId: string, editingRowData: EditingRowData) => {
+      // A row the user cancelled while the save waited (validation, imports) is not editing any more
+      const isStillEditing = () =>
+        !!editingRowUtils.getEditingRowData(rowId) && !rowSaveTrackerRef.current.isCancelled(rowId);
+
       const isValid = await validateRow(rowId);
+      if (!isStillEditing()) return;
       if (!isValid) {
         // validateRow just stored the errors: read them back, the snapshot taken before has none
         handleValidationErrors(rowId, editingRowUtils.getEditingRowData(rowId) ?? editingRowData);
         return;
       }
 
+      const saveSignal = rowSaveTrackerRef.current.begin(rowId);
       try {
-        editingRowUtils.setRowSaving(rowId, true);
-
         const { saveRecord, createSaveOperation, processSaveErrors, getGeneralErrorMessage, validateRecordBeforeSave } =
           await import("./utils/saveOperations");
         const { createOptimisticUpdateManager } = await import("./utils/optimisticUpdates");
+        if (!isStillEditing()) return;
+
+        editingRowUtils.setRowSaving(rowId, true);
 
         const optimisticManager = createOptimisticUpdateManager();
         const saveOperation = createSaveOperation(rowId, editingRowData);
@@ -2590,7 +2608,11 @@ const DynamicTable = ({
           tab,
           windowMetadata: undefined,
           userId: user?.id || "",
+          signal: saveSignal,
         });
+
+        // Cancelled while the request was in flight: the cancel already dropped the row
+        if (saveSignal.aborted) return;
 
         if (saveResult.success && saveResult.data) {
           handleSaveSuccess(rowId, editingRowData, saveResult, updatedRecords);
@@ -2605,7 +2627,11 @@ const DynamicTable = ({
           );
         }
       } catch (error) {
+        // An aborted request is the user cancelling the row, not a failure to report
+        if (saveSignal.aborted) return;
         handleSaveException(rowId, editingRowData, error);
+      } finally {
+        rowSaveTrackerRef.current.end(rowId, saveSignal);
       }
     },
     [
@@ -2630,7 +2656,7 @@ const DynamicTable = ({
   const handleSaveRow = useCallback(
     async (rowId: string) => {
       const editingRowData = editingRowUtils.getEditingRowData(rowId);
-      if (!editingRowData || savingRowIdsRef.current.has(rowId)) return;
+      if (!editingRowData || savingRowIdsRef.current.has(rowId) || rowSaveTrackerRef.current.isCancelled(rowId)) return;
       savingRowIdsRef.current.add(rowId);
       try {
         // A typed cell whose callout waits for its blur (Enter can save before the blur): run it now
@@ -2652,7 +2678,10 @@ const DynamicTable = ({
         if (calloutState.isRunning || calloutState.pendingCount > 0 || calloutState.queueLength > 0) {
           await globalCalloutManager.waitForIdle();
         }
-        await saveRowOnce(rowId, editingRowUtils.getEditingRowData(rowId) ?? editingRowData);
+        // Cancelled while the callouts ran: the row is gone, saving its old copy would persist it anyway
+        const latestRowData = editingRowUtils.getEditingRowData(rowId);
+        if (!latestRowData || rowSaveTrackerRef.current.isCancelled(rowId)) return;
+        await saveRowOnce(rowId, latestRowData);
       } finally {
         savingRowIdsRef.current.delete(rowId);
       }
@@ -2664,6 +2693,10 @@ const DynamicTable = ({
     async (rowId: string) => {
       const editingRowData = editingRowUtils.getEditingRowData(rowId);
       if (!editingRowData) return;
+
+      // A save of this row that is still going, or one that starts before the row is gone, must not persist what
+      // the user is discarding
+      rowSaveTrackerRef.current.cancel(rowId);
 
       // Like the classic UI, cancelling (the ✗ button or Escape) drops the row's edits at once, with no
       // confirmation.
@@ -2680,9 +2713,13 @@ const DynamicTable = ({
           onConfirm: () => releaseOptimisticRows(rowId),
         });
       } catch (error) {
+        // The row is still there and editable: it can be saved again
+        rowSaveTrackerRef.current.clearCancelled(rowId);
         // Error occurred during cancel operation
         logger.error(`[InlineEditing] Error during cancel operation for row ${rowId}:`, error);
       }
+      // Kept past the removal for the blur events it causes; an existing row can be edited again afterwards
+      setTimeout(() => rowSaveTrackerRef.current.clearCancelled(rowId), CANCELLED_ROW_GRACE_MS);
     },
     [editingRowUtils, releaseOptimisticRows]
   );
@@ -3053,7 +3090,7 @@ const DynamicTable = ({
     // Add actions column as the first column
     const actionsColumn = {
       id: COLUMN_NAMES.ACTIONS,
-      header: "Actions",
+      header: t("table.mrt.actions"),
       accessorFn: () => "", // Actions column doesn't need data
       columnName: COLUMN_NAMES.ACTIONS,
       name: COLUMN_NAMES.ACTIONS,
@@ -3467,8 +3504,9 @@ const DynamicTable = ({
   const editingRowsCount = Object.keys(editingRows).length;
 
   const tableAriaAttributes = useMemo(
-    () => generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount),
-    [effectiveRecords.length, editingRowsCount]
+    () =>
+      generateAriaAttributes.tableContainer(effectiveRecords.length, editingRowsCount, t("table.actions.tableLabel")),
+    [effectiveRecords.length, editingRowsCount, t]
   );
 
   const muiTablePaperProps = useMemo(
@@ -3547,6 +3585,7 @@ const DynamicTable = ({
     tabLevel: tab.tabLevel,
     columnOrder: tableColumnOrder,
     onColumnOrderChange: handleMRTColumnOrderChange,
+    defaultSorts,
   });
 
   const handleColumnVisibilityChange = useCallback(
@@ -3697,6 +3736,7 @@ const DynamicTable = ({
   // Memoize displayColumnDefOptions
   const displayColumnDefOptions = useMemo(() => getDisplayColumnDefOptions({ shouldUseTreeMode }), [shouldUseTreeMode]);
 
+  const tableLocalization = useTableLocalization();
   const table = useMaterialReactTable<EntityData>({
     muiTablePaperProps,
     muiTableHeadCellProps: muiTableHeadCellPropsWithContextMenu,
@@ -3714,6 +3754,7 @@ const DynamicTable = ({
     enableMultiRowSelection: true,
     muiSelectAllCheckboxProps,
     positionToolbarAlertBanner: "none",
+    localization: tableLocalization,
     muiTableBodyRowProps: rowProps,
     muiTableContainerProps,
     enablePagination: false,
